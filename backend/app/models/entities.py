@@ -167,12 +167,26 @@ class Asset(Base):
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True, default=lambda: new_id("asset"))
     kind: Mapped[str] = mapped_column(String(32), index=True, nullable=False)  # image | video | audio
+    title: Mapped[str] = mapped_column(String(200), default="")
+    category: Mapped[str] = mapped_column(String(48), index=True, default="general")
+    # product | host | scene | reference_video | voice | generated | general
+    tags: Mapped[list[str]] = mapped_column(JsonBType, default=list)
     filename: Mapped[str] = mapped_column(String(255), nullable=False)
     content_type: Mapped[str] = mapped_column(String(120), nullable=False)
     size_bytes: Mapped[int] = mapped_column(Integer, default=0)
     sha256: Mapped[str] = mapped_column(String(64), index=True, default="")
     file_path: Mapped[str] = mapped_column(String(1024), nullable=False)
+    source_type: Mapped[str] = mapped_column(String(24), default="upload")  # upload | url | generated
+    source_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    storage_backend: Mapped[str] = mapped_column(String(32), default="local")  # tos | oss | cos | local
+    storage_bucket: Mapped[str | None] = mapped_column(String(180), nullable=True)
     tos_key: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    storage_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    sync_status: Mapped[str] = mapped_column(String(24), default="local_only")  # synced | local_only | failed
+    width: Mapped[int] = mapped_column(Integer, default=0)
+    height: Mapped[int] = mapped_column(Integer, default=0)
+    duration_ms: Mapped[int] = mapped_column(Integer, default=0)
+    poster_asset_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     meta: Mapped[dict[str, Any]] = mapped_column(JsonBType, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 
@@ -188,6 +202,7 @@ class Product(Base):
     detail: Mapped[str] = mapped_column(Text, default="")
     selling_points: Mapped[list[str]] = mapped_column(JsonBType, default=list)
     image_asset_ids: Mapped[list[str]] = mapped_column(JsonBType, default=list)
+    video_asset_ids: Mapped[list[str]] = mapped_column(JsonBType, default=list)
     # Extra structured specs (e.g., sofa ready_to_ship vs made_to_order, dimensions, fabric swatches)
     extra_specs: Mapped[dict[str, Any]] = mapped_column(JsonBType, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
@@ -204,6 +219,8 @@ class HostProfile(Base):
     outfits: Mapped[list[dict[str, Any]]] = mapped_column(JsonBType, default=list)
     default_location: Mapped[str] = mapped_column(String(64), default="P002")
     preview_url: Mapped[str] = mapped_column(String(512), default="")
+    image_asset_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    voice_asset_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     voice_asset_path: Mapped[str] = mapped_column(String(512), default="")
     profile_markdown: Mapped[str] = mapped_column(Text, default="")
     is_builtin: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -218,6 +235,7 @@ class LocationProfile(Base):
     tag: Mapped[str] = mapped_column(String(180), default="")
     description: Mapped[str] = mapped_column(Text, default="")
     preview_url: Mapped[str] = mapped_column(String(512), default="")
+    image_asset_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     image_path: Mapped[str] = mapped_column(String(512), default="")
     profile_markdown: Mapped[str] = mapped_column(Text, default="")
     is_builtin: Mapped[bool] = mapped_column(Boolean, default=False)

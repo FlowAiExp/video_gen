@@ -68,17 +68,47 @@ def reset_engine(database_url: str | None = None) -> None:
 
 
 def init_db() -> None:
-    from sqlalchemy import text
+    from sqlalchemy import inspect, text
     from app.models import entities  # noqa: F401
 
     Base.metadata.create_all(bind=engine)
-    if engine.dialect.name == "postgresql":
-        gin_statements = [
-            "CREATE INDEX IF NOT EXISTS ix_task_steps_input_contract_gin ON task_steps USING GIN (input_contract)",
-            "CREATE INDEX IF NOT EXISTS ix_task_steps_output_contract_gin ON task_steps USING GIN (output_contract)",
-            "CREATE INDEX IF NOT EXISTS ix_tasks_input_snapshot_gin ON tasks USING GIN (input_snapshot)",
-        ]
-        with engine.begin() as conn:
+
+    # Idempotent zero-downtime column migrations for live PostgreSQL / SQLite upgrades
+    insp = inspect(engine)
+    json_type = "JSONB" if engine.dialect.name == "postgresql" else "JSON"
+    migrations: list[tuple[str, str, str]] = [
+        ("assets", "title", "VARCHAR(200) DEFAULT ''"),
+        ("assets", "category", "VARCHAR(48) DEFAULT 'general'"),
+        ("assets", "tags", f"{json_type} DEFAULT '[]'"),
+        ("assets", "source_type", "VARCHAR(24) DEFAULT 'upload'"),
+        ("assets", "source_url", "VARCHAR(1024)"),
+        ("assets", "storage_backend", "VARCHAR(32) DEFAULT 'local'"),
+        ("assets", "storage_bucket", "VARCHAR(180)"),
+        ("assets", "storage_url", "VARCHAR(1024)"),
+        ("assets", "sync_status", "VARCHAR(24) DEFAULT 'local_only'"),
+        ("assets", "width", "INTEGER DEFAULT 0"),
+        ("assets", "height", "INTEGER DEFAULT 0"),
+        ("assets", "duration_ms", "INTEGER DEFAULT 0"),
+        ("assets", "poster_asset_id", "VARCHAR(64)"),
+        ("products", "video_asset_ids", f"{json_type} DEFAULT '[]'"),
+        ("host_profiles", "image_asset_id", "VARCHAR(64)"),
+        ("host_profiles", "voice_asset_id", "VARCHAR(64)"),
+        ("location_profiles", "image_asset_id", "VARCHAR(64)"),
+    ]
+    with engine.begin() as conn:
+        for table, col, ddl in migrations:
+            existing_cols = {c["name"] for c in insp.get_columns(table)}
+            if col not in existing_cols:
+                conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}"))
+
+        if engine.dialect.name == "postgresql":
+            gin_statements = [
+                "CREATE INDEX IF NOT EXISTS ix_task_steps_input_contract_gin ON task_steps USING GIN (input_contract)",
+                "CREATE INDEX IF NOT EXISTS ix_task_steps_output_contract_gin ON task_steps USING GIN (output_contract)",
+                "CREATE INDEX IF NOT EXISTS ix_tasks_input_snapshot_gin ON tasks USING GIN (input_snapshot)",
+                "CREATE INDEX IF NOT EXISTS ix_assets_tags_gin ON assets USING GIN (tags)",
+                "CREATE INDEX IF NOT EXISTS ix_assets_category ON assets (category)",
+            ]
             for stmt in gin_statements:
                 conn.execute(text(stmt))
 

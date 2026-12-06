@@ -1,11 +1,21 @@
-"""Local media storage + Volcengine TOS v4 uploader (for YY reference links) with EXIF/ICC cleaning."""
+"""Enterprise Cloud Object Storage (Volcengine TOS / Aliyun OSS / Tencent COS / Local Read-Through Cache)
++ SSRF-safe remote media URL ingestion + media metadata & video poster extraction."""
 from __future__ import annotations
 
+import base64
+import email.utils
 import hashlib
 import hmac
+import html as html_lib
 import io
+import ipaddress
+import json
+import logging
 import mimetypes
 import re
+import socket
+import subprocess
+import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -13,9 +23,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+import httpx
 from PIL import Image, ImageCms, ImageOps
+from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.core.security import decrypt_secret, mask_secret
+
+logger = logging.getLogger(__name__)
 
 ALLOWED_IMAGE_MIMES = {
     "image/jpeg": ".jpg",
@@ -49,11 +64,74 @@ def sniff_mime(data: bytes, filename: str = "", declared: str | None = None) -> 
     if data.startswith(b"ID3") or (len(data) >= 2 and data[0] == 0xFF and (data[1] & 0xE0) == 0xE0):
         return "audio/mpeg"
     if len(data) >= 12 and data[4:8] == b"ftyp":
-        return "video/quicktime" if data[8:12] == b"qt  " else "video/mp4"
+        brand = data[8:12]
+        if brand == b"qt  ":
+            return "video/quicktime"
+        if brand in {b"M4A ", b"M4B "}:
+            return "audio/mp4"
+        return "video/mp4"
     if data.startswith(b"\x1aE\xdf\xa3"):
         return "video/webm"
     guessed, _ = mimetypes.guess_type(filename)
     return (declared or guessed or "application/octet-stream").split(";")[0].strip().lower()
+
+
+def classify_media_mime(mime: str) -> tuple[str, str] | None:
+    if mime in ALLOWED_IMAGE_MIMES:
+        return "image", ALLOWED_IMAGE_MIMES[mime]
+    if mime in ALLOWED_VIDEO_MIMES:
+        return "video", ALLOWED_VIDEO_MIMES[mime]
+    if mime in ALLOWED_AUDIO_MIMES:
+        return "audio", ALLOWED_AUDIO_MIMES[mime]
+    return None
+
+
+def inspect_media_metadata(local_path: Path, kind: str) -> dict[str, int]:
+    """Extract width, height, and duration_ms cleanly for images, videos, and audio."""
+    meta = {"width": 0, "height": 0, "duration_ms": 0}
+    try:
+        if kind == "image":
+            with Image.open(local_path) as im:
+                im = ImageOps.exif_transpose(im)
+                meta["width"], meta["height"] = im.size
+        elif kind in {"video", "audio"}:
+            cmd = [
+                "ffprobe", "-v", "error", "-print_format", "json",
+                "-show_format", "-show_streams", str(local_path),
+            ]
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
+            if proc.returncode == 0:
+                info = json.loads(proc.stdout or "{}")
+                dur_s = float((info.get("format") or {}).get("duration") or 0)
+                meta["duration_ms"] = max(0, int(round(dur_s * 1000)))
+                for st in info.get("streams") or []:
+                    if st.get("codec_type") == "video":
+                        meta["width"] = int(st.get("width") or 0)
+                        meta["height"] = int(st.get("height") or 0)
+                        break
+    except Exception as exc:
+        logger.debug("inspect_media_metadata skipped for %s: %s", local_path, exc)
+    return meta
+
+
+def extract_video_poster_bytes(video_path: Path) -> bytes | None:
+    """Extract a crisp JPEG thumbnail from a video via FFmpeg (best-effort)."""
+    try:
+        with tempfile.TemporaryDirectory(prefix="fg_poster_") as tmp:
+            out_jpg = Path(tmp) / "poster.jpg"
+            for ss in ("0.5", "0"):
+                cmd = [
+                    "ffmpeg", "-y", "-ss", ss, "-i", str(video_path),
+                    "-frames:v", "1", "-q:v", "3",
+                    "-vf", "scale='min(720,iw)':-2",
+                    str(out_jpg),
+                ]
+                proc = subprocess.run(cmd, capture_output=True, text=True, timeout=25)
+                if proc.returncode == 0 and out_jpg.is_file() and out_jpg.stat().st_size > 200:
+                    return out_jpg.read_bytes()
+    except Exception as exc:
+        logger.debug("extract_video_poster_bytes skipped for %s: %s", video_path, exc)
+    return None
 
 
 def clean_image_for_yy(data: bytes, quality: int = 95, max_edge: int = 4096, min_edge: int = 512) -> tuple[bytes, str]:
@@ -103,6 +181,138 @@ def clean_image_for_yy(data: bytes, quality: int = 95, max_edge: int = 4096, min
     return buf.getvalue(), "image/jpeg"
 
 
+# ==============================================================================
+# SSRF-Safe Remote Media URL Fetcher
+# ==============================================================================
+def _validate_public_url(url: str) -> urllib.parse.ParseResult:
+    parsed = urllib.parse.urlparse((url or "").strip())
+    if parsed.scheme not in {"http", "https"}:
+        raise ValueError("仅支持 http:// 或 https:// 链接")
+    host = (parsed.hostname or "").strip().lower()
+    if not host or host in {"localhost", "metadata.google.internal"}:
+        raise ValueError("不允许访问内网或本机地址")
+    try:
+        infos = socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme == "https" else 80), proto=socket.IPPROTO_TCP)
+    except socket.gaierror as exc:
+        raise ValueError(f"无法解析链接域名：{host}") from exc
+    if not infos:
+        raise ValueError(f"无法解析链接域名：{host}")
+    for info in infos:
+        ip_str = info[4][0]
+        ip = ipaddress.ip_address(ip_str)
+        if (
+            ip.is_private
+            or ip.is_loopback
+            or ip.is_link_local
+            or ip.is_multicast
+            or ip.is_reserved
+            or ip.is_unspecified
+        ):
+            raise ValueError("安全策略拦截：禁止抓取内网/保留 IP 地址")
+    return parsed
+
+
+def _filename_from_url_and_headers(url: str, headers: httpx.Headers, fallback_ext: str) -> str:
+    cd = headers.get("content-disposition") or ""
+    m = re.search(r'filename\*?=(?:UTF-8\'\')?"?([^";\r\n]+)"?', cd, flags=re.IGNORECASE)
+    if m:
+        name = urllib.parse.unquote(m.group(1)).strip()
+        if name:
+            return name[:200]
+    path = urllib.parse.unquote(urllib.parse.urlparse(url).path or "")
+    base = Path(path).name.strip()
+    if base and "." in base and len(base) <= 180:
+        return base
+    return f"url_import{fallback_ext}"
+
+
+def _extract_og_media_url(page_url: str, html_text: str) -> str | None:
+    patterns = [
+        r'<meta[^>]+property=["\']og:video(?::secure_url|:url)?["\'][^>]+content=["\']([^"\']+)["\']',
+        r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+property=["\']og:video(?::secure_url|:url)?["\']',
+        r'<meta[^>]+property=["\']og:image(?::secure_url|:url)?["\'][^>]+content=["\']([^"\']+)["\']',
+        r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+property=["\']og:image(?::secure_url|:url)?["\']',
+    ]
+    for pat in patterns:
+        m = re.search(pat, html_text, flags=re.IGNORECASE)
+        if m:
+            raw = html_lib.unescape(m.group(1).strip())
+            if raw:
+                return urllib.parse.urljoin(page_url, raw)
+    return None
+
+
+def fetch_remote_media(url: str, *, max_bytes: int = 100 * 1024 * 1024, timeout: float = 45.0, _depth: int = 0) -> dict[str, Any]:
+    """
+    Safely download an external image, video, or audio URL with full SSRF checks on every hop,
+    strict streaming size cap, OpenGraph fallback for webpage URLs, and magic-byte MIME validation.
+    """
+    current_url = (url or "").strip()
+    if not current_url:
+        raise ValueError("链接不能为空")
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36",
+        "Accept": "image/*,video/*,audio/*,application/octet-stream;q=0.9,text/html;q=0.5,*/*;q=0.3",
+    }
+
+    with httpx.Client(timeout=timeout, follow_redirects=False) as client:
+        for _hop in range(6):
+            _validate_public_url(current_url)
+            with client.stream("GET", current_url, headers=headers) as resp:
+                if resp.status_code in {301, 302, 303, 307, 308} and resp.headers.get("location"):
+                    current_url = urllib.parse.urljoin(current_url, resp.headers["location"].strip())
+                    continue
+                if resp.status_code >= 400:
+                    raise ValueError(f"远端链接返回 HTTP {resp.status_code}，请确认链接可公开访问")
+
+                declared_ct = (resp.headers.get("content-type") or "").split(";")[0].strip().lower()
+                cl = resp.headers.get("content-length")
+                if cl and cl.isdigit() and int(cl) > max_bytes:
+                    raise ValueError(f"远端文件体积超出上限（最大 {max_bytes // (1024 * 1024)} MB）")
+
+                buf = bytearray()
+                limit = 300_000 if "html" in declared_ct else max_bytes
+                for chunk in resp.iter_bytes(chunk_size=65536):
+                    buf.extend(chunk)
+                    if len(buf) > limit:
+                        if "html" in declared_ct:
+                            break
+                        raise ValueError(f"远端文件体积超出上限（最大 {max_bytes // (1024 * 1024)} MB）")
+
+                raw = bytes(buf)
+                if not raw:
+                    raise ValueError("远端链接返回空内容")
+
+                # If caller pasted a webpage URL (e.g. product detail page), try extracting og:video / og:image once
+                if ("html" in declared_ct or raw[:200].lstrip().lower().startswith((b"<!doctype html", b"<html"))) and _depth == 0:
+                    og_url = _extract_og_media_url(current_url, raw.decode("utf-8", errors="ignore"))
+                    if og_url:
+                        return fetch_remote_media(og_url, max_bytes=max_bytes, timeout=timeout, _depth=1)
+                    raise ValueError("该链接指向的是网页而非图片/视频直链，且未检测到可提取的媒体标签，请复制图片或视频直链")
+
+                fname_hint = _filename_from_url_and_headers(current_url, resp.headers, "")
+                mime = sniff_mime(raw, fname_hint, declared_ct)
+                classified = classify_media_mime(mime)
+                if not classified:
+                    raise ValueError(f"不支持的媒体类型：{mime}（仅支持 JPG/PNG/WEBP 图片、MP4/MOV/WEBM 视频及 MP3/WAV/M4A 音频）")
+                kind, ext = classified
+                filename = _filename_from_url_and_headers(current_url, resp.headers, ext)
+                if not Path(filename).suffix:
+                    filename = f"{filename}{ext}"
+                return {
+                    "data": raw,
+                    "kind": kind,
+                    "mime": mime,
+                    "ext": ext,
+                    "filename": filename[:200],
+                    "final_url": current_url,
+                }
+        raise ValueError("链接重定向次数过多（超过 5 次）")
+
+
+# ==============================================================================
+# Local Hot Media Cache
+# ==============================================================================
 class LocalMediaStore:
     def __init__(self, base_dir: Path | None = None):
         self.base_dir = Path(base_dir) if base_dir else get_settings().media_path
@@ -121,8 +331,11 @@ class LocalMediaStore:
         return Path(file_path).read_bytes()
 
 
+# ==============================================================================
+# Cloud Object Storage Providers: Volcengine TOS, Aliyun OSS, Tencent COS (S3 v4)
+# ==============================================================================
 class VolcTosClient:
-    """Pure-Python Volcengine TOS4-HMAC-SHA256 client for YY reference media links."""
+    """Pure-Python Volcengine TOS4-HMAC-SHA256 client (primary cloud storage + YY reference uploads)."""
 
     def __init__(
         self,
@@ -184,7 +397,7 @@ class VolcTosClient:
         sig = hmac.new(self._signing_key(date_stamp), sts.encode("utf-8"), hashlib.sha256).hexdigest()
         return f"https://{host}{self._canonical_uri(key)}?{canonical_query}&X-Tos-Signature={sig}"
 
-    def _signed_request(self, method: str, key: str, body: bytes | None, media_type: str | None) -> Any:
+    def _signed_request(self, method: str, key: str, body: bytes | None, media_type: str | None, timeout: int = 180) -> Any:
         host = self._host()
         now = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
         date_stamp = now[:8]
@@ -209,11 +422,11 @@ class VolcTosClient:
         if media_type:
             headers["Content-Type"] = media_type
         req = urllib.request.Request(f"https://{host}{self._canonical_uri(key)}", data=body, headers=headers, method=method)
-        return urllib.request.urlopen(req, timeout=180)
+        return urllib.request.urlopen(req, timeout=timeout)
 
     def head_meta(self, key: str) -> dict[str, Any] | None:
         try:
-            with self._signed_request("HEAD", key, None, None) as resp:
+            with self._signed_request("HEAD", key, None, None, timeout=20) as resp:
                 return {
                     "bytes": int(resp.headers.get("Content-Length") or 0),
                     "content_type": resp.headers.get("Content-Type") or "",
@@ -223,10 +436,27 @@ class VolcTosClient:
                 return None
             raise
 
+    def put_bytes(self, key: str, data: bytes, media_type: str) -> str:
+        meta = self.head_meta(key)
+        if not meta or meta["bytes"] != len(data):
+            with self._signed_request("PUT", key, data, media_type, timeout=180):
+                pass
+        return self.object_url(key)
+
+    def get_bytes(self, key: str) -> bytes:
+        with self._signed_request("GET", key, None, None, timeout=180) as resp:
+            return resp.read()
+
     def object_url(self, key: str) -> str:
         if self.public_read:
             return f"https://{self._host()}{self._canonical_uri(key)}"
         return self.presign_get_url(key, expires=86400)
+
+    def test_connection(self) -> dict[str, Any]:
+        if not self.configured:
+            return {"ok": False, "provider": "tos", "error": "Volcengine TOS 凭证未完整配置"}
+        self.head_meta("video-gen/_health_probe_nonexistent")
+        return {"ok": True, "provider": "tos", "bucket": self.bucket, "region": self.region, "endpoint": self.endpoint}
 
     def ensure_uploaded_url(
         self,
@@ -265,8 +495,319 @@ class VolcTosClient:
         ext = ext_map.get(mime, local_path.suffix.lower() or ".bin")
         safe_stem = re.sub(r"[^A-Za-z0-9._-]+", "_", local_path.stem) or "ref"
         key = f"video-gen/assets/{digest}/{safe_stem}{ext}"
+        url = self.put_bytes(key, data, mime)
+        return url, key
+
+
+class AliyunOssClient:
+    """Pure-Python Aliyun OSS HMAC-SHA1 client (for seamless switch to same-region Aliyun OSS)."""
+
+    def __init__(self, ak: str, sk: str, bucket: str, endpoint: str, public_read: bool = False):
+        self.ak = ak.strip()
+        self.sk = sk.strip()
+        self.bucket = bucket.strip()
+        self.endpoint = endpoint.strip().rstrip("/")
+        self.public_read = bool(public_read)
+
+    @property
+    def configured(self) -> bool:
+        return bool(self.ak and self.sk and self.bucket and self.endpoint)
+
+    def _host(self) -> str:
+        clean_ep = self.endpoint.replace("https://", "").replace("http://", "").rstrip("/")
+        return f"{self.bucket}.{clean_ep}" if not clean_ep.startswith(f"{self.bucket}.") else clean_ep
+
+    def _sign_req(self, method: str, key: str, body: bytes | None, content_type: str = "", timeout: int = 180):
+        date_str = email.utils.formatdate(usegmt=True)
+        canonical_res = f"/{self.bucket}/{key.lstrip('/')}"
+        sts = f"{method}\n\n{content_type}\n{date_str}\n{canonical_res}"
+        sig = base64.b64encode(hmac.new(self.sk.encode("utf-8"), sts.encode("utf-8"), hashlib.sha1).digest()).decode("ascii")
+        headers = {"Date": date_str, "Authorization": f"OSS {self.ak}:{sig}"}
+        if content_type:
+            headers["Content-Type"] = content_type
+        url = f"https://{self._host()}/{urllib.parse.quote(key.lstrip('/'), safe='/')}"
+        req = urllib.request.Request(url, data=body, headers=headers, method=method)
+        return urllib.request.urlopen(req, timeout=timeout)
+
+    def head_meta(self, key: str) -> dict[str, Any] | None:
+        try:
+            with self._sign_req("HEAD", key, None, "", timeout=20) as resp:
+                return {"bytes": int(resp.headers.get("Content-Length") or 0)}
+        except urllib.error.HTTPError as exc:
+            if exc.code == 404:
+                return None
+            raise
+
+    def put_bytes(self, key: str, data: bytes, media_type: str) -> str:
         meta = self.head_meta(key)
         if not meta or meta["bytes"] != len(data):
-            with self._signed_request("PUT", key, data, mime):
+            with self._sign_req("PUT", key, data, media_type, timeout=180):
                 pass
-        return self.object_url(key), key
+        return f"https://{self._host()}/{urllib.parse.quote(key.lstrip('/'), safe='/')}"
+
+    def get_bytes(self, key: str) -> bytes:
+        with self._sign_req("GET", key, None, "", timeout=180) as resp:
+            return resp.read()
+
+    def test_connection(self) -> dict[str, Any]:
+        if not self.configured:
+            return {"ok": False, "provider": "oss", "error": "阿里云 OSS 凭证未完整配置"}
+        self.head_meta("video-gen/_health_probe_nonexistent")
+        return {"ok": True, "provider": "oss", "bucket": self.bucket, "endpoint": self.endpoint}
+
+
+class S3CompatClient:
+    """Pure-Python AWS SigV4 client compatible with Tencent COS (cos.<region>.myqcloud.com) & S3/MinIO."""
+
+    def __init__(self, ak: str, sk: str, bucket: str, region: str, endpoint: str, public_read: bool = False):
+        self.ak = ak.strip()
+        self.sk = sk.strip()
+        self.bucket = bucket.strip()
+        self.region = region.strip() or "ap-guangzhou"
+        self.endpoint = endpoint.strip().rstrip("/")
+        self.public_read = bool(public_read)
+
+    @property
+    def configured(self) -> bool:
+        return bool(self.ak and self.sk and self.bucket and self.endpoint)
+
+    def _host(self) -> str:
+        clean_ep = self.endpoint.replace("https://", "").replace("http://", "").rstrip("/")
+        return f"{self.bucket}.{clean_ep}" if not clean_ep.startswith(f"{self.bucket}.") else clean_ep
+
+    def _signing_key(self, date_stamp: str) -> bytes:
+        def _d(seed: bytes, v: str) -> bytes:
+            return hmac.new(seed, v.encode("utf-8"), hashlib.sha256).digest()
+
+        return _d(_d(_d(_d(f"AWS4{self.sk}".encode("utf-8"), date_stamp), self.region), "s3"), "aws4_request")
+
+    def _sign_req(self, method: str, key: str, body: bytes | None, content_type: str | None = None, timeout: int = 180):
+        host = self._host()
+        now = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        date_stamp = now[:8]
+        canon_uri = "/" + "/".join(urllib.parse.quote(p, safe="") for p in key.lstrip("/").split("/"))
+        payload_hash = hashlib.sha256(body if body is not None else b"").hexdigest()
+        signed = ["host", "x-amz-content-sha256", "x-amz-date"]
+        hvals = {"host": host, "x-amz-content-sha256": payload_hash, "x-amz-date": now}
+        canon_h = "".join(f"{k}:{hvals[k]}\n" for k in signed)
+        canon_req = f"{method}\n{canon_uri}\n\n{canon_h}\n{';'.join(signed)}\n{payload_hash}"
+        scope = f"{date_stamp}/{self.region}/s3/aws4_request"
+        sts = f"AWS4-HMAC-SHA256\n{now}\n{scope}\n{hashlib.sha256(canon_req.encode('utf-8')).hexdigest()}"
+        sig = hmac.new(self._signing_key(date_stamp), sts.encode("utf-8"), hashlib.sha256).hexdigest()
+        headers = {
+            "x-amz-date": now,
+            "x-amz-content-sha256": payload_hash,
+            "Authorization": f"AWS4-HMAC-SHA256 Credential={self.ak}/{scope}, SignedHeaders={';'.join(signed)}, Signature={sig}",
+        }
+        if content_type:
+            headers["Content-Type"] = content_type
+        req = urllib.request.Request(f"https://{host}{canon_uri}", data=body, headers=headers, method=method)
+        return urllib.request.urlopen(req, timeout=timeout)
+
+    def head_meta(self, key: str) -> dict[str, Any] | None:
+        try:
+            with self._sign_req("HEAD", key, None, None, timeout=20) as resp:
+                return {"bytes": int(resp.headers.get("Content-Length") or 0)}
+        except urllib.error.HTTPError as exc:
+            if exc.code == 404:
+                return None
+            raise
+
+    def put_bytes(self, key: str, data: bytes, media_type: str) -> str:
+        meta = self.head_meta(key)
+        if not meta or meta["bytes"] != len(data):
+            with self._sign_req("PUT", key, data, media_type, timeout=180):
+                pass
+        return f"https://{self._host()}/{urllib.parse.quote(key.lstrip('/'), safe='/')}"
+
+    def get_bytes(self, key: str) -> bytes:
+        with self._sign_req("GET", key, None, None, timeout=180) as resp:
+            return resp.read()
+
+    def test_connection(self) -> dict[str, Any]:
+        if not self.configured:
+            return {"ok": False, "provider": "cos", "error": "腾讯云 COS / S3 凭证未完整配置"}
+        self.head_meta("video-gen/_health_probe_nonexistent")
+        return {"ok": True, "provider": "cos", "bucket": self.bucket, "region": self.region, "endpoint": self.endpoint}
+
+
+# ==============================================================================
+# Unified DB-Configurable Object Storage Facade
+# ==============================================================================
+def load_object_storage_config(db: Session | None = None) -> dict[str, Any]:
+    """Read live object storage config from Admin DB (falling back cleanly to env Volcengine TOS)."""
+    s = get_settings()
+    env_has_tos = bool(s.TOS_ACCESS_KEY_ID and s.TOS_SECRET_ACCESS_KEY and s.TOS_BUCKET)
+    cfg: dict[str, Any] = {
+        "provider": "tos" if env_has_tos else "local",
+        "bucket": s.TOS_BUCKET if env_has_tos else "",
+        "region": s.TOS_REGION or "cn-beijing",
+        "endpoint": s.TOS_ENDPOINT or "https://tos-cn-beijing.volces.com",
+        "access_key_id": s.TOS_ACCESS_KEY_ID,
+        "secret_access_key": s.TOS_SECRET_ACCESS_KEY,
+        "public_read": bool(s.TOS_PUBLIC_READ),
+        "prefix": "video-gen/enterprise-assets",
+        "auto_sync_cloud": True,
+    }
+    if db is not None:
+        from app.models.entities import PlatformConfig
+
+        row = db.get(PlatformConfig, "object_storage")
+        if row and isinstance(row.value, dict):
+            v = row.value
+            cfg["provider"] = str(v.get("provider") or cfg["provider"]).lower()
+            cfg["bucket"] = str(v.get("bucket") or cfg["bucket"])
+            cfg["region"] = str(v.get("region") or cfg["region"])
+            cfg["endpoint"] = str(v.get("endpoint") or cfg["endpoint"])
+            cfg["public_read"] = bool(v.get("public_read", cfg["public_read"]))
+            cfg["prefix"] = str(v.get("prefix") or cfg["prefix"]).strip("/") or "video-gen/enterprise-assets"
+            cfg["auto_sync_cloud"] = bool(v.get("auto_sync_cloud", True))
+            if v.get("access_key_encrypted"):
+                cfg["access_key_id"] = decrypt_secret(v["access_key_encrypted"])
+            if v.get("secret_key_encrypted"):
+                cfg["secret_access_key"] = decrypt_secret(v["secret_key_encrypted"])
+    return cfg
+
+
+def get_public_storage_summary(db: Session | None = None) -> dict[str, Any]:
+    cfg = load_object_storage_config(db)
+    prov = cfg["provider"]
+    labels = {
+        "tos": "火山引擎 TOS（对象存储 + 本地热缓存双写）",
+        "oss": "阿里云 OSS（对象存储 + 本地热缓存双写）",
+        "cos": "腾讯云 COS / S3（对象存储 + 本地热缓存双写）",
+        "local": "本地持久化存储卷（未开启云端同步）",
+    }
+    return {
+        "provider": prov,
+        "provider_label": labels.get(prov, prov),
+        "bucket": cfg["bucket"],
+        "region": cfg["region"],
+        "endpoint": cfg["endpoint"],
+        "public_read": cfg["public_read"],
+        "prefix": cfg["prefix"],
+        "auto_sync_cloud": cfg["auto_sync_cloud"],
+        "has_credentials": bool(cfg["access_key_id"] and cfg["secret_access_key"]),
+        "access_key_masked": mask_secret(cfg["access_key_id"]) if cfg["access_key_id"] else "",
+        "secret_key_masked": mask_secret(cfg["secret_access_key"]) if cfg["secret_access_key"] else "",
+    }
+
+
+def _build_cloud_client(cfg: dict[str, Any]):
+    prov = cfg["provider"]
+    if prov == "tos":
+        return VolcTosClient(
+            ak=cfg["access_key_id"],
+            sk=cfg["secret_access_key"],
+            bucket=cfg["bucket"],
+            region=cfg["region"],
+            endpoint=cfg["endpoint"],
+            public_read=cfg["public_read"],
+        )
+    if prov == "oss":
+        return AliyunOssClient(
+            ak=cfg["access_key_id"],
+            sk=cfg["secret_access_key"],
+            bucket=cfg["bucket"],
+            endpoint=cfg["endpoint"],
+            public_read=cfg["public_read"],
+        )
+    if prov in {"cos", "s3"}:
+        return S3CompatClient(
+            ak=cfg["access_key_id"],
+            sk=cfg["secret_access_key"],
+            bucket=cfg["bucket"],
+            region=cfg["region"],
+            endpoint=cfg["endpoint"],
+            public_read=cfg["public_read"],
+        )
+    return None
+
+
+def sync_bytes_to_cloud_storage(
+    db: Session | None,
+    *,
+    data: bytes,
+    sha256_hex: str,
+    filename: str,
+    mime: str,
+    kind: str,
+) -> dict[str, Any]:
+    """
+    Upload asset bytes to active Cloud Object Storage (TOS / OSS / COS) using SHA-256 content-addressed key.
+    Gracefully degrades to `local_only` if cloud is disabled or temporarily unreachable so UX never breaks.
+    """
+    cfg = load_object_storage_config(db)
+    prov = cfg["provider"]
+    if prov == "local" or not cfg["auto_sync_cloud"]:
+        return {
+            "storage_backend": "local",
+            "storage_bucket": None,
+            "tos_key": None,
+            "storage_url": None,
+            "sync_status": "local_only",
+            "sync_error": None,
+        }
+    client = _build_cloud_client(cfg)
+    if not client or not client.configured:
+        return {
+            "storage_backend": "local",
+            "storage_bucket": None,
+            "tos_key": None,
+            "storage_url": None,
+            "sync_status": "local_only",
+            "sync_error": "云对象存储凭证未完整配置",
+        }
+    ext_map = {**ALLOWED_IMAGE_MIMES, **ALLOWED_VIDEO_MIMES, **ALLOWED_AUDIO_MIMES}
+    ext = ext_map.get(mime, Path(filename).suffix.lower() or ".bin")
+    safe_stem = re.sub(r"[^A-Za-z0-9._-]+", "_", Path(filename).stem)[:64] or kind
+    key = f"{cfg['prefix']}/{kind}s/{sha256_hex[:2]}/{sha256_hex}/{safe_stem}{ext}"
+    try:
+        url = client.put_bytes(key, data, mime)
+        return {
+            "storage_backend": prov,
+            "storage_bucket": cfg["bucket"],
+            "tos_key": key,
+            "storage_url": url,
+            "sync_status": "synced",
+            "sync_error": None,
+        }
+    except Exception as exc:
+        logger.warning("Cloud storage sync (%s) failed for %s: %s", prov, filename, exc)
+        return {
+            "storage_backend": prov,
+            "storage_bucket": cfg["bucket"],
+            "tos_key": None,
+            "storage_url": None,
+            "sync_status": "local_only",
+            "sync_error": str(exc)[:300],
+        }
+
+
+def download_from_cloud_storage(db: Session | None, storage_backend: str, key: str) -> bytes | None:
+    """Read-through recovery: restore missing local cache file directly from Cloud Object Storage."""
+    if not key or storage_backend == "local":
+        return None
+    cfg = load_object_storage_config(db)
+    cfg = {**cfg, "provider": storage_backend}
+    client = _build_cloud_client(cfg)
+    if not client or not client.configured:
+        return None
+    try:
+        return client.get_bytes(key)
+    except Exception as exc:
+        logger.warning("Cloud read-through failed (%s/%s): %s", storage_backend, key, exc)
+        return None
+
+
+def test_cloud_storage_connection(db: Session | None) -> dict[str, Any]:
+    cfg = load_object_storage_config(db)
+    if cfg["provider"] == "local":
+        return {"ok": True, "provider": "local", "message": "当前使用本地持久化存储卷"}
+    client = _build_cloud_client(cfg)
+    if not client:
+        return {"ok": False, "provider": cfg["provider"], "error": "未知存储提供商"}
+    try:
+        return client.test_connection()
+    except Exception as exc:
+        return {"ok": False, "provider": cfg["provider"], "error": str(exc)}

@@ -576,7 +576,7 @@ def test_img2vid_3step_and_sofa_replicate_6step_pipelines(client, monkeypatch):
     assert i2v["steps"][2]["output_contract"]["render_engine"] == "remotion"
     assert i2v["video"] is not None
 
-    # Pipeline A with user-selected scene_count=1 (aligned with ai_export_ads_video 1-scene tier)
+    # Pipeline A with user-selected scene_count=1 & caption_style (aligned with ai_export_ads_video)
     i2v_1_res = client.post(
         "/api/v1/tasks",
         json={
@@ -716,3 +716,165 @@ def test_step_failure_and_retry_resumes_from_failed_step(client, monkeypatch):
     assert dmap["step3"] == "succeeded"
     assert dmap["step4"] == "succeeded"
     assert dmap["step_final"] == "succeeded"
+
+
+def test_enterprise_asset_library_upload_url_cloud_sync_and_crud(client, monkeypatch):
+    # In-memory fake Cloud Object Storage to verify dual-write + read-through self-healing without network
+    cloud_bucket: dict[str, bytes] = {}
+
+    def fake_sync_to_cloud(db, *, data, sha256_hex, filename, mime, kind):
+        key = f"video-gen/enterprise-assets/{kind}s/{sha256_hex[:2]}/{sha256_hex}/{filename}"
+        cloud_bucket[key] = data
+        return {
+            "storage_backend": "tos",
+            "storage_bucket": "test-tos-bucket",
+            "tos_key": key,
+            "storage_url": f"https://test-tos-bucket.tos-cn-beijing.volces.com/{key}",
+            "sync_status": "synced",
+            "sync_error": None,
+        }
+
+    def fake_download_from_cloud(db, storage_backend, key):
+        return cloud_bucket.get(key)
+
+    monkeypatch.setattr("app.api.v1.workspace.sync_bytes_to_cloud_storage", fake_sync_to_cloud)
+    monkeypatch.setattr("app.api.v1.workspace.download_from_cloud_storage", fake_download_from_cloud)
+
+    # 1. Local upload with title/category/tags -> real dimensions + cloud TOS sync + DB record
+    png_bytes = _make_png_bytes((180, 140, 110), (320, 480))
+    up1 = client.post(
+        "/api/v1/uploads",
+        files={"file": ("sofa_hero.png", png_bytes, "image/png")},
+        data={"title": "北欧云朵沙发正面主图", "category": "product", "tags": "沙发,米白,北美"},
+    )
+    assert up1.status_code == 200
+    a1 = up1.json()
+    assert a1["width"] == 320 and a1["height"] == 480
+    assert a1["storage_backend"] == "tos"
+    assert a1["sync_status"] == "synced"
+    assert a1["source_type"] == "upload"
+    assert a1["tos_key"] in cloud_bucket
+    assert a1["tags"] == ["沙发", "米白", "北美"]
+    assert a1["deduplicated"] is False
+
+    # 2. Re-upload identical bytes -> SHA-256 instant deduplication!
+    up_dup = client.post(
+        "/api/v1/uploads",
+        files={"file": ("sofa_hero_copy.png", png_bytes, "image/png")},
+        data={"category": "product"},
+    )
+    assert up_dup.status_code == 200
+    assert up_dup.json()["deduplicated"] is True
+    assert up_dup.json()["asset_id"] == a1["asset_id"]
+
+    # 3. SSRF protection on /api/v1/assets/import-url blocks private/metadata IPs
+    ssrf = client.post("/api/v1/assets/import-url", json={"url": "http://127.0.0.1:8108/health"})
+    assert ssrf.status_code == 400
+    ssrf2 = client.post("/api/v1/assets/import-url", json={"url": "http://169.254.169.254/latest/meta-data/"})
+    assert ssrf2.status_code == 400
+
+    # 4. Valid URL import (image + video) persists source_type="url", source_url, and syncs to cloud!
+    url_png = _make_png_bytes((60, 120, 180), (400, 400))
+    url_mp4 = b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom" + b"\x00" * 1024
+
+    def fake_fetch(url, max_bytes=100 * 1024 * 1024):
+        if url.endswith(".mp4"):
+            return {"data": url_mp4, "kind": "video", "mime": "video/mp4", "ext": ".mp4", "filename": "viral_sofa.mp4", "final_url": url}
+        return {"data": url_png, "kind": "image", "mime": "image/png", "ext": ".png", "filename": "host_emily.png", "final_url": url}
+
+    monkeypatch.setattr("app.api.v1.workspace.fetch_remote_media", fake_fetch)
+    imp = client.post(
+        "/api/v1/assets/import-url",
+        json={
+            "urls": ["https://cdn.example.com/host_emily.png", "https://cdn.example.com/viral_sofa.mp4"],
+            "title": "外链批量导入素材",
+            "category": "reference_video",
+            "tags": ["爆款", "实拍"],
+        },
+    )
+    assert imp.status_code == 200
+    imp_items = imp.json()["items"]
+    assert len(imp_items) == 2
+    img_url_asset, vid_url_asset = imp_items[0], imp_items[1]
+    assert img_url_asset["source_type"] == "url"
+    assert img_url_asset["source_url"] == "https://cdn.example.com/host_emily.png"
+    assert vid_url_asset["kind"] == "video"
+    assert vid_url_asset["sync_status"] == "synced"
+
+    # 5. Read-through self-healing cache: delete local disk file, GET /content restores from Cloud Storage!
+    from app.core.database import SessionLocal
+    from app.models.entities import Asset
+
+    with SessionLocal() as db:
+        row = db.get(Asset, a1["asset_id"])
+        local_p = Path(row.file_path)
+    assert local_p.is_file()
+    local_p.unlink()
+    assert not local_p.is_file()
+    restored_res = client.get(f"/api/v1/assets/{a1['asset_id']}/content")
+    assert restored_res.status_code == 200
+    assert restored_res.content == png_bytes
+    assert local_p.is_file()  # local hot cache re-hydrated automatically!
+    assert "immutable" in restored_res.headers.get("cache-control", "")
+
+    # 6. Enterprise Assets List & Search + Patch
+    lst = client.get("/api/v1/assets?q=外链").json()
+    assert len(lst["items"]) == 2
+    assert lst["counts"]["synced_cloud"] >= 3
+    patched = client.patch(f"/api/v1/assets/{img_url_asset['id']}", json={"title": "Emily 定妆照", "category": "host"})
+    assert patched.status_code == 200
+    assert patched.json()["title"] == "Emily 定妆照"
+
+    # 7. SKU (images + videos), Custom Host (image + voice), Custom Scene CRUD
+    sku = client.post(
+        "/api/v1/products",
+        json={
+            "name": "定制三防科技布云朵沙发",
+            "category": "sofa",
+            "market": "US TikTok",
+            "price_display": "$999",
+            "detail": "防猫抓；纳米防水；模块化自由定制",
+            "image_asset_ids": [a1["asset_id"]],
+            "video_asset_ids": [vid_url_asset["id"]],
+        },
+    )
+    assert sku.status_code == 200
+    sku_data = sku.json()
+    assert len(sku_data["images"]) == 1 and len(sku_data["videos"]) == 1
+
+    host = client.post(
+        "/api/v1/hosts",
+        json={"name": "Emily", "tag": "北美家居博主", "image_asset_id": img_url_asset["id"]},
+    )
+    assert host.status_code == 200
+    assert host.json()["image_asset_id"] == img_url_asset["id"]
+    assert host.json()["preview_url"] == f"/api/v1/assets/{img_url_asset['id']}/content"
+    assert client.delete(f"/api/v1/hosts/{host.json()['id']}").status_code == 200
+
+    scene = client.post(
+        "/api/v1/locations",
+        json={"name": "加州阳光客厅", "tag": "自然光", "description": "挑高落地窗与橡木地板", "image_asset_id": a1["asset_id"]},
+    )
+    assert scene.status_code == 200
+    assert scene.json()["image_asset_id"] == a1["asset_id"]
+    assert client.delete(f"/api/v1/locations/{scene.json()['id']}").status_code == 200
+
+    # 8. Admin Cloud Object Storage Config (switch provider + encrypted keys)
+    st_get = client.get("/api/v1/admin/storage")
+    assert st_get.status_code == 200
+    assert st_get.json()["stats"]["total_assets"] >= 3
+    st_put = client.put(
+        "/api/v1/admin/storage",
+        json={
+            "provider": "cos",
+            "bucket": "flowai-assets-1250000000",
+            "region": "ap-guangzhou",
+            "endpoint": "https://cos.ap-guangzhou.myqcloud.com",
+            "access_key_id": "AKIDtest1234567890",
+            "secret_access_key": "SKtestsecret987654321",
+            "auto_sync_cloud": True,
+        },
+    )
+    assert st_put.status_code == 200
+    assert st_put.json()["config"]["provider"] == "cos"
+    assert "****" in st_put.json()["config"]["access_key_masked"]

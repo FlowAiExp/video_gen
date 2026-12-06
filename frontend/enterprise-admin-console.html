@@ -294,6 +294,42 @@
         <div class="card">
           <div class="card-head">
             <div>
+              <div class="card-title">☁️ 企业资产库对象存储服务（火山引擎 TOS / 阿里云 OSS / 腾讯云 COS · 双写热缓存）</div>
+              <div class="card-sub">企业资产库上传及外链抓取的图片、视频、音色均自动双写云端对象存储并记录至 PostgreSQL，支持本地热缓存读穿自愈与跨云一键热切换</div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button class="btn btn-secondary btn-sm" onclick="testStorageConn()">🔌 测试云存储连通性</button>
+              <button class="btn btn-soft btn-sm" onclick="syncAllLocalAssets()">☁️ 补传未同步素材</button>
+              <button class="btn btn-primary btn-sm" onclick="saveStorageConfig()">✓ 保存并热生效</button>
+            </div>
+          </div>
+          <div id="storageStatsBar" style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border);font-size:12px;"></div>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;">
+            <div>
+              <label class="field-lbl"><span>对象存储服务商</span></label>
+              <select id="stProv" onchange="onStorageProvChange()">
+                <option value="tos">火山引擎 TOS（当前默认 · 与影跃 AI 直连）</option>
+                <option value="oss">阿里云 OSS（同地域内网零流量费推荐）</option>
+                <option value="cos">腾讯云 COS / S3 兼容</option>
+                <option value="local">仅本地持久化卷（关闭云端双写）</option>
+              </select>
+            </div>
+            <div><label class="field-lbl"><span>存储桶 Bucket 名称</span></label><input type="text" id="stBucket" placeholder="例如：ark-auto-..." /></div>
+            <div><label class="field-lbl"><span>地域 Region</span></label><input type="text" id="stRegion" placeholder="例如：cn-beijing / ap-guangzhou" /></div>
+            <div><label class="field-lbl"><span>访问域名 Endpoint</span></label><input type="text" id="stEndpoint" placeholder="例如：https://tos-cn-beijing.volces.com" /></div>
+            <div><label class="field-lbl"><span>Access Key ID（留空保持不变）</span></label><input type="text" id="stAk" placeholder="留空不修改已有加密凭证" /></div>
+            <div><label class="field-lbl"><span>Secret Access Key（留空保持不变）</span></label><input type="password" id="stSk" placeholder="留空不修改已有加密凭证" /></div>
+            <div><label class="field-lbl"><span>对象路径前缀 Prefix</span></label><input type="text" id="stPrefix" placeholder="video-gen/enterprise-assets" /></div>
+            <div style="display:flex;align-items:flex-end;gap:14px;padding-bottom:6px;grid-column:span 2;">
+              <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;cursor:pointer;"><input type="checkbox" id="stAutoSync" checked /> 入库时自动双写同步云存储</label>
+              <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;cursor:pointer;"><input type="checkbox" id="stPublicRead" /> 桶支持公共读直链（否则自动签发 24h 临时签名）</label>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
               <div class="card-title">🎬 影跃 AI 模型广场实时目录（无需登录自动解析 RSC，用于 step_final 策略路由与降级）</div>
               <div class="card-sub">默认策略优先 Seedance 2.5 (1–5元、提示词≥10,000字) → MAGI 2 → Seedance 2.0；若广场改需登录则自动沿用本地已保存目录</div>
             </div>
@@ -624,6 +660,7 @@
     roles: [],
     activeRoleId: 'ops_lead',
     audits: [],
+    storage: null,
     editingToolCode: null,
   };
 
@@ -653,7 +690,7 @@
 
   window.reloadAll = async () => {
     try {
-      const [ov, cfg, tools, yy, binds, users, roles, audits] = await Promise.all([
+      const [ov, cfg, tools, yy, binds, users, roles, audits, storage] = await Promise.all([
         api('/api/v1/admin/overview'),
         api('/api/v1/admin/config'),
         api('/api/v1/admin/model-tools'),
@@ -662,9 +699,11 @@
         api('/api/v1/admin/users'),
         api('/api/v1/admin/roles'),
         api('/api/v1/admin/audit-logs?limit=100'),
+        api('/api/v1/admin/storage'),
       ]);
       S.overview = ov; S.config = cfg; S.tools = tools.items || []; S.yyCatalog = yy.items || [];
-      S.bindings = binds.items || []; S.users = users.items || []; S.roles = roles.items || []; S.audits = audits.items || [];
+      S.bindings = binds.items || []; S.users = users.items || []; S.roles = roles.items || [];
+      S.audits = audits.items || []; S.storage = storage;
       renderAll();
     } catch (e) {
       toast('❌ 加载后台数据失败：' + e.message);
@@ -775,7 +814,76 @@
       <td class="mono">${m.max_images}图 / ${m.max_audios}音</td>
       <td>${m.status === 'available' ? '<span class="badge b-green">可用</span>' : '<span class="badge b-gray">暂停/历史</span>'}</td>
     </tr>`).join('');
+
+    renderStoragePanel();
   }
+
+  function renderStoragePanel() {
+    if (!S.storage) return;
+    const c = S.storage.config || {};
+    const st = S.storage.stats || {};
+    document.getElementById('storageStatsBar').innerHTML = `
+      <span class="badge ${c.has_credentials || c.provider==='local' ? 'b-green' : 'b-orange'}">${c.provider_label || c.provider}</span>
+      <span>总入库素材：<b>${st.total_assets || 0}</b></span>
+      <span>云端已同步：<b style="color:var(--green);">${st.synced_cloud || 0}</b></span>
+      <span>仅本地缓存：<b style="color:var(--orange);">${st.local_only || 0}</b></span>
+      <span>累计体积：<b>${st.total_size_mb || 0} MB</b></span>
+      ${c.access_key_masked ? `<span class="mono" style="color:var(--text-sub);">AK: ${c.access_key_masked}</span>` : ''}
+    `;
+    document.getElementById('stProv').value = c.provider || 'tos';
+    document.getElementById('stBucket').value = c.bucket || '';
+    document.getElementById('stRegion').value = c.region || 'cn-beijing';
+    document.getElementById('stEndpoint').value = c.endpoint || '';
+    document.getElementById('stAk').value = '';
+    document.getElementById('stSk').value = '';
+    document.getElementById('stPrefix').value = c.prefix || 'video-gen/enterprise-assets';
+    document.getElementById('stAutoSync').checked = c.auto_sync_cloud !== false;
+    document.getElementById('stPublicRead').checked = !!c.public_read;
+  }
+
+  window.onStorageProvChange = () => {
+    const p = document.getElementById('stProv').value;
+    const ep = document.getElementById('stEndpoint');
+    if (p === 'tos' && !ep.value.includes('volces')) ep.value = 'https://tos-cn-beijing.volces.com';
+    if (p === 'oss' && !ep.value.includes('aliyuncs')) ep.value = 'https://oss-cn-beijing.aliyuncs.com';
+    if (p === 'cos' && !ep.value.includes('myqcloud')) ep.value = 'https://cos.ap-guangzhou.myqcloud.com';
+  };
+
+  window.saveStorageConfig = async () => {
+    const payload = {
+      provider: document.getElementById('stProv').value,
+      bucket: document.getElementById('stBucket').value.trim(),
+      region: document.getElementById('stRegion').value.trim() || 'cn-beijing',
+      endpoint: document.getElementById('stEndpoint').value.trim(),
+      access_key_id: document.getElementById('stAk').value.trim() || null,
+      secret_access_key: document.getElementById('stSk').value.trim() || null,
+      prefix: document.getElementById('stPrefix').value.trim() || 'video-gen/enterprise-assets',
+      auto_sync_cloud: document.getElementById('stAutoSync').checked,
+      public_read: document.getElementById('stPublicRead').checked,
+    };
+    try {
+      await api('/api/v1/admin/storage', { method: 'PUT', body: JSON.stringify(payload) });
+      toast('✓ 对象存储配置已加密保存并即时热生效！');
+      await reloadAll();
+    } catch (e) { toast('❌ 保存失败：' + e.message); }
+  };
+
+  window.testStorageConn = async () => {
+    toast('🔌 正在测试云对象存储桶连通性...');
+    try {
+      const r = await api('/api/v1/admin/storage/test', { method: 'POST' });
+      toast(r.ok ? `✅ 存储连通正常 (${(r.provider||'').toUpperCase()} · ${r.bucket || 'local'})` : `⚠️ 连通失败：${r.error || '请检查凭证与桶名称'}`);
+    } catch (e) { toast('❌ 测试异常：' + e.message); }
+  };
+
+  window.syncAllLocalAssets = async () => {
+    toast('☁️ 正在批量同步未上云的历史素材...');
+    try {
+      const r = await api('/api/v1/admin/storage/sync-all', { method: 'POST' });
+      toast(`✓ 批量同步完成：成功 ${r.synced}，失败/跳过 ${r.failed}`);
+      await reloadAll();
+    } catch (e) { toast('❌ 同步失败：' + e.message); }
+  };
 
   window.openToolModal = (code) => {
     S.editingToolCode = code;

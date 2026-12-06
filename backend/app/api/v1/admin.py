@@ -15,7 +15,14 @@ from sqlalchemy.orm import Session
 from app.api.v1.auth import get_current_user
 from app.core.database import get_db
 from app.core.security import encrypt_secret, hash_password, mask_secret
+from app.core.storage import (
+    get_public_storage_summary,
+    load_object_storage_config,
+    sync_bytes_to_cloud_storage,
+    test_cloud_storage_connection,
+)
 from app.models.entities import (
+    Asset,
     AuditLog,
     ModelTool,
     PipelineBinding,
@@ -598,3 +605,118 @@ def export_audit_csv(db: Session = Depends(get_db)):
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": 'attachment; filename="flowai_audit_logs.csv"'},
     )
+
+
+# ==============================================================================
+# Cloud Object Storage Configuration (Volcengine TOS / Aliyun OSS / Tencent COS)
+# ==============================================================================
+class ObjectStorageIn(BaseModel):
+    provider: str = "tos"  # tos | oss | cos | local
+    bucket: str = ""
+    region: str = "cn-beijing"
+    endpoint: str = ""
+    access_key_id: str | None = None
+    secret_access_key: str | None = None
+    public_read: bool = False
+    prefix: str = "video-gen/enterprise-assets"
+    auto_sync_cloud: bool = True
+
+
+@router.get("/storage")
+def get_admin_storage_config(db: Session = Depends(get_db)):
+    summary = get_public_storage_summary(db)
+    all_assets = db.scalars(select(Asset).where(Asset.category != "poster")).all()
+    total_bytes = sum(int(a.size_bytes or 0) for a in all_assets)
+    return {
+        "config": summary,
+        "stats": {
+            "total_assets": len(all_assets),
+            "synced_cloud": sum(1 for a in all_assets if a.sync_status == "synced" and a.tos_key),
+            "local_only": sum(1 for a in all_assets if a.sync_status != "synced" or not a.tos_key),
+            "total_size_mb": round(total_bytes / (1024 * 1024), 2),
+        },
+    }
+
+
+@router.put("/storage")
+def update_admin_storage_config(
+    body: ObjectStorageIn,
+    ctx: tuple[User, Role | None] = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    actor, _ = ctx
+    prov = body.provider.strip().lower()
+    if prov not in {"tos", "oss", "cos", "local"}:
+        raise HTTPException(status_code=400, detail="不支持的对象存储提供商（仅支持 tos / oss / cos / local）")
+
+    existing_cfg = load_object_storage_config(db)
+    ak_plain = (
+        body.access_key_id.strip()
+        if (body.access_key_id is not None and body.access_key_id.strip() and "****" not in body.access_key_id)
+        else existing_cfg["access_key_id"]
+    )
+    sk_plain = (
+        body.secret_access_key.strip()
+        if (body.secret_access_key is not None and body.secret_access_key.strip() and "****" not in body.secret_access_key)
+        else existing_cfg["secret_access_key"]
+    )
+
+    payload = {
+        "provider": prov,
+        "bucket": body.bucket.strip(),
+        "region": body.region.strip() or "cn-beijing",
+        "endpoint": body.endpoint.strip(),
+        "access_key_encrypted": encrypt_secret(ak_plain) if ak_plain else "",
+        "secret_key_encrypted": encrypt_secret(sk_plain) if sk_plain else "",
+        "public_read": bool(body.public_read),
+        "prefix": body.prefix.strip().strip("/") or "video-gen/enterprise-assets",
+        "auto_sync_cloud": bool(body.auto_sync_cloud),
+    }
+    row = db.get(PlatformConfig, "object_storage")
+    if row:
+        row.value = payload
+        row.updated_by = actor.name
+    else:
+        db.add(PlatformConfig(key="object_storage", value=payload, updated_by=actor.name))
+    _log(db, actor.name, "对象存储配置", f"更新企业资产对象存储：{prov.upper()} (bucket={payload['bucket'] or 'local'})")
+    db.commit()
+    return {"ok": True, "config": get_public_storage_summary(db)}
+
+
+@router.post("/storage/test")
+def test_admin_storage(db: Session = Depends(get_db)):
+    return test_cloud_storage_connection(db)
+
+
+@router.post("/storage/sync-all")
+def sync_all_local_assets(
+    ctx: tuple[User, Role | None] = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    import hashlib
+    from pathlib import Path
+
+    actor, _ = ctx
+    rows = db.scalars(select(Asset).where((Asset.sync_status != "synced") | (Asset.tos_key.is_(None)))).all()
+    synced = 0
+    failed = 0
+    for a in rows:
+        p = Path(a.file_path)
+        if not p.is_file():
+            failed += 1
+            continue
+        data = p.read_bytes()
+        sha = a.sha256 or hashlib.sha256(data).hexdigest()
+        res = sync_bytes_to_cloud_storage(db, data=data, sha256_hex=sha, filename=a.filename, mime=a.content_type, kind=a.kind)
+        if res["sync_status"] == "synced":
+            a.storage_backend = res["storage_backend"]
+            a.storage_bucket = res["storage_bucket"]
+            a.tos_key = res["tos_key"]
+            a.storage_url = res["storage_url"]
+            a.sync_status = "synced"
+            synced += 1
+        else:
+            failed += 1
+    _log(db, actor.name, "对象存储配置", f"批量同步历史本地素材至云存储：成功 {synced}，跳过/失败 {failed}")
+    db.commit()
+    return {"ok": True, "synced": synced, "failed": failed}

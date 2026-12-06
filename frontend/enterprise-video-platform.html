@@ -99,8 +99,30 @@
     .vid-thumb { height: 220px; background: #0f172a; position: relative; cursor: pointer; overflow: hidden; }
     .vid-thumb img, .vid-thumb video { width: 100%; height: 100%; object-fit: cover; }
     .vid-body { padding: 12px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
-    .asset-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
-    .asset-card { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 13px; display: flex; flex-direction: column; gap: 8px; }
+    .asset-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(248px, 1fr)); gap: 14px; }
+    .asset-card { background: #fff; border: 1px solid var(--border); border-radius: 13px; padding: 12px; display: flex; flex-direction: column; gap: 8px; transition: all 0.16s; }
+    .asset-card:hover { border-color: #c7d2fe; box-shadow: 0 8px 24px rgba(79,70,229,0.08); transform: translateY(-1px); }
+    .asset-media-box { height: 152px; border-radius: 9px; overflow: hidden; background: #0f172a; position: relative; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+    .asset-media-box img, .asset-media-box video { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .asset-play-badge { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(15,23,42,0.28); color: #fff; font-size: 28px; transition: background 0.15s; }
+    .asset-media-box:hover .asset-play-badge { background: rgba(15,23,42,0.44); }
+    .storage-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 11px 14px; border-radius: 11px; background: linear-gradient(90deg, #eef2ff 0%, #f0f9ff 100%); border: 1px solid #c7d2fe; margin-bottom: 14px; font-size: 12.5px; }
+    .quick-ingest-bar { display: grid; grid-template-columns: 1fr 1.35fr; gap: 12px; margin-bottom: 16px; }
+    .drop-zone { border: 1.5px dashed #a5b4fc; border-radius: 11px; background: #fafbff; padding: 14px; text-align: center; cursor: pointer; transition: all 0.15s; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; }
+    .drop-zone:hover, .drop-zone.dragover { border-color: var(--primary); background: var(--primary-soft); box-shadow: 0 0 0 3px rgba(79,70,229,0.12); }
+    .tab-bar { display: flex; gap: 4px; background: var(--surface-2); padding: 4px; border-radius: 10px; border: 1px solid var(--border); margin-bottom: 10px; }
+    .tab-btn { flex: 1; padding: 7px 10px; border: none; border-radius: 7px; background: transparent; font-size: 12.2px; font-weight: 700; color: var(--text-sub); cursor: pointer; transition: all 0.12s; }
+    .tab-btn.active { background: #fff; color: var(--primary); box-shadow: 0 1px 4px rgba(15,23,42,0.08); }
+    .picker-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; margin-top: 8px; }
+    .picker-thumb { aspect-ratio: 1; border-radius: 9px; overflow: hidden; border: 1px solid var(--border); position: relative; background: #0f172a; }
+    .picker-thumb img, .picker-thumb video { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .lib-pick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); gap: 8px; max-height: 240px; overflow-y: auto; padding: 4px 2px; }
+    .lib-pick-item { border: 2px solid var(--border); border-radius: 9px; overflow: hidden; cursor: pointer; background: #fff; transition: all 0.12s; position: relative; }
+    .lib-pick-item.picked { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(79,70,229,0.16); }
+    .lib-pick-item img { width: 100%; height: 82px; object-fit: cover; display: block; background: #0f172a; }
+    .progress-bar-wrap { height: 6px; background: #e2e8f0; border-radius: 99px; overflow: hidden; margin-top: 6px; }
+    .progress-bar-fill { height: 100%; background: linear-gradient(90deg, var(--primary), var(--cyan)); width: 0%; transition: width 0.2s ease; }
+    @media (max-width: 900px) { .quick-ingest-bar { grid-template-columns: 1fr; } }
     .modal-mask { position: fixed; inset: 0; background: rgba(15,23,42,0.52); display: none; align-items: center; justify-content: center; z-index: 100; padding: 16px; backdrop-filter: blur(2px); }
     .modal-mask.open { display: flex; }
     .modal-box { background: #fff; border-radius: 15px; width: 100%; max-width: 680px; padding: 20px; box-shadow: 0 24px 60px rgba(15,23,42,0.24); max-height: 92vh; overflow-y: auto; }
@@ -166,12 +188,13 @@
     </div>
 
     <div class="nav-group">企业资产库</div>
-    <button class="nav-item" data-page="assets" onclick="openAssetSub('products')"><span>🗂️ 资产与合规库</span></button>
-    <div class="nav-sub">
-      <button class="nav-sub-item" onclick="openAssetSub('products')"><span>📦 商品 SKU 库</span><span class="badge b-gray" id="cntProducts">0</span></button>
-      <button class="nav-sub-item" onclick="openAssetSub('hosts')"><span>🧑‍💼 主播 & 音色</span><span class="badge b-gray" id="cntHosts">0</span></button>
-      <button class="nav-sub-item" onclick="openAssetSub('scenes')"><span>🏡 拍摄场景库</span><span class="badge b-gray" id="cntScenes">0</span></button>
-      <button class="nav-sub-item" onclick="openAssetSub('compliance')"><span>🛡️ 广告合规词库</span><span class="badge b-gray" id="cntComp">0</span></button>
+    <button class="nav-item" data-page="assets" onclick="openAssetSub('media')"><span>🗂️ 资产与合规库</span></button>
+    <div class="nav-sub" id="assetNavSub">
+      <button class="nav-sub-item" data-asset-tab="media" onclick="openAssetSub('media')"><span>🖼️ 图片与视频素材</span><span class="badge b-primary" id="cntMedia">0</span></button>
+      <button class="nav-sub-item" data-asset-tab="products" onclick="openAssetSub('products')"><span>📦 商品 SKU 库</span><span class="badge b-gray" id="cntProducts">0</span></button>
+      <button class="nav-sub-item" data-asset-tab="hosts" onclick="openAssetSub('hosts')"><span>🧑‍💼 主播 & 音色</span><span class="badge b-gray" id="cntHosts">0</span></button>
+      <button class="nav-sub-item" data-asset-tab="scenes" onclick="openAssetSub('scenes')"><span>🏡 拍摄场景库</span><span class="badge b-gray" id="cntScenes">0</span></button>
+      <button class="nav-sub-item" data-asset-tab="compliance" onclick="openAssetSub('compliance')"><span>🛡️ 广告合规词库</span><span class="badge b-gray" id="cntComp">0</span></button>
     </div>
 
     <div class="sidebar-footer">
@@ -250,7 +273,11 @@
               <div>
                 <div class="field-lbl">
                   <span id="studioUploadHint">商品与搭配混合图片池 * <span style="font-weight:500;color:var(--text-muted);">（最多 8 张；按 lean-minimal-v2 混放多色/搭配图，AI 自动分角色与分色取图）</span></span>
-                  <span class="mono" style="color:var(--primary);" id="imgCountLbl">0 / 8</span>
+                  <div style="display:flex;align-items:center;gap:6px;">
+                    <button type="button" class="btn btn-secondary btn-sm" style="padding:3px 8px;font-size:11.5px;" onclick="openStudioUrlImport()">🔗 链接加图</button>
+                    <button type="button" class="btn btn-soft btn-sm" style="padding:3px 8px;font-size:11.5px;" onclick="openStudioLibraryPick()">🗂️ 素材库选图</button>
+                    <span class="mono" style="color:var(--primary);" id="imgCountLbl">0 / 8</span>
+                  </div>
                 </div>
                 <div class="img-grid" id="studioImgGrid"></div>
                 <input type="file" id="studioFileInput" accept="image/jpeg,image/png,image/webp" multiple style="display:none;" />
@@ -496,11 +523,63 @@
 
       <!-- ==================== PAGE 4: ENTERPRISE ASSETS ==================== -->
       <section class="page-view" id="page-assets">
-        <div class="card">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
-            <div><b style="font-size:16px;" id="assetTitle">📦 商品 SKU 库</b></div>
-            <button class="btn btn-primary btn-sm" id="btnNewAsset" onclick="openNewAssetModal()">+ 新增</button>
+        <div class="storage-banner" id="assetStorageBanner">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span class="badge b-green">☁️ 对象存储已就绪</span>
+            <b id="storageProviderLbl">火山引擎 TOS（对象存储 + 本地热缓存双写）</b>
+            <span class="mono" style="color:var(--text-sub);" id="storageBucketLbl"></span>
           </div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span style="color:var(--text-sub);" id="storageSyncStats"></span>
+            <a class="btn btn-secondary btn-sm" href="/admin" target="_blank">⚙️ 切换 TOS/OSS/COS</a>
+          </div>
+        </div>
+
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px;">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              <b style="font-size:16px;" id="assetTitle">🖼️ 企业图片与视频素材库</b>
+              <div id="assetKindPills" style="display:flex;gap:5px;">
+                <button class="pill active" data-ak="all" onclick="setAssetKindFilter('all')">全部</button>
+                <button class="pill" data-ak="image" onclick="setAssetKindFilter('image')">🖼️ 图片</button>
+                <button class="pill" data-ak="video" onclick="setAssetKindFilter('video')">🎬 视频</button>
+                <button class="pill" data-ak="audio" onclick="setAssetKindFilter('audio')">🎙️ 音频</button>
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <input type="text" id="assetSearch" placeholder="🔍 搜索名称、标签或原链接..." style="width:210px;" oninput="renderAssets()" />
+              <button class="btn btn-primary btn-sm" id="btnNewAsset" onclick="openNewAssetModal()">+ 新增</button>
+            </div>
+          </div>
+
+          <!-- QUICK INLINE DROP & URL BAR (shown on Media tab for zero-friction workflow) -->
+          <div class="quick-ingest-bar" id="quickIngestBar" style="display:none;">
+            <div class="drop-zone" id="quickDropZone" onclick="document.getElementById('quickFileInput').click()">
+              <div style="font-size:20px;">📤</div>
+              <div style="font-weight:700;font-size:13px;color:var(--primary);">拖拽 / 点击上传本地图片、视频或音频</div>
+              <div style="font-size:11.5px;color:var(--text-sub);">支持多选批量上传与 Ctrl+V 粘贴截图 · 自动存云端对象存储 + SHA-256 秒传去重</div>
+              <div class="progress-bar-wrap" id="quickUploadBarWrap" style="width:100%;display:none;"><div class="progress-bar-fill" id="quickUploadBar"></div></div>
+              <input type="file" id="quickFileInput" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm,audio/mpeg,audio/wav,audio/mp4" multiple style="display:none;" />
+            </div>
+            <div style="border:1px solid var(--border);border-radius:11px;padding:12px 14px;background:var(--surface-2);display:flex;flex-direction:column;justify-content:space-between;gap:8px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <b style="font-size:13px;">🔗 通过外链直接抓取入库（图片 / 视频 / 音频）</b>
+                <select id="quickUrlCat" style="width:128px;padding:4px 8px;font-size:12px;">
+                  <option value="product">商品素材</option>
+                  <option value="reference_video">爆款参考视频</option>
+                  <option value="host">主播形象</option>
+                  <option value="scene">拍摄场景</option>
+                  <option value="general">通用素材</option>
+                </select>
+              </div>
+              <div style="display:flex;gap:8px;">
+                <input type="text" id="quickUrlInput" placeholder="粘贴 https://... 图片或视频链接（按回车立即抓取存入云端与数据库）" onkeydown="if(event.key==='Enter')quickImportUrl()" />
+                <button class="btn btn-primary btn-sm" id="btnQuickUrl" onclick="quickImportUrl()">⬇️ 抓取入库</button>
+              </div>
+              <div style="font-size:11.5px;color:var(--text-muted);" id="quickIngestHint">支持直链图片/MP4 以及含 og:image / og:video 的网页链接，自动 SSRF 安全校验与视频抽帧封面。</div>
+            </div>
+          </div>
+
           <div id="assetGridContainer"></div>
         </div>
       </section>
@@ -588,18 +667,45 @@
   </div>
 </div>
 
-<!-- MODAL: ADD ASSET (SKU / COMPLIANCE) -->
+<!-- MODAL: ADD / EDIT ENTERPRISE ASSET (MEDIA / SKU / HOST / SCENE / COMPLIANCE) -->
 <div class="modal-mask" id="assetModal">
-  <div class="modal-box" style="max-width:460px;">
+  <div class="modal-box" style="max-width:640px;">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-      <b id="amTitle">新增资产</b>
-      <button class="btn btn-secondary btn-sm" onclick="document.getElementById('assetModal').classList.remove('open')">✕</button>
+      <div>
+        <b style="font-size:15.5px;" id="amTitle">新增资产</b>
+        <div style="font-size:11.5px;color:var(--text-sub);" id="amSub">所有图片与视频自动双写云端对象存储并记录至 PostgreSQL</div>
+      </div>
+      <button class="btn btn-secondary btn-sm" onclick="closeAssetModal()">✕</button>
     </div>
-    <div id="amBody" style="display:grid;gap:10px;"></div>
-    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
-      <button class="btn btn-secondary btn-sm" onclick="document.getElementById('assetModal').classList.remove('open')">取消</button>
-      <button class="btn btn-primary btn-sm" onclick="saveNewAsset()">保存</button>
+    <div id="amBody" style="display:grid;gap:12px;"></div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;padding-top:12px;border-top:1px solid var(--border);">
+      <button class="btn btn-secondary btn-sm" onclick="closeAssetModal()">取消</button>
+      <button class="btn btn-primary btn-sm" id="amSaveBtn" onclick="saveNewAsset()">✓ 保存入库</button>
     </div>
+  </div>
+</div>
+
+<!-- MODAL: ASSET LIGHTBOX PREVIEW (IMAGE / VIDEO / AUDIO + CLOUD METADATA) -->
+<div class="modal-mask" id="mediaPreviewModal">
+  <div class="modal-box" style="max-width:680px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+      <div><b id="mpTitle">素材预览</b><div class="mono" style="color:var(--text-sub);margin-top:2px;" id="mpMeta"></div></div>
+      <button class="btn btn-secondary btn-sm" onclick="closeMediaPreview()">✕</button>
+    </div>
+    <div id="mpStage" style="background:#0f172a;border-radius:12px;overflow:hidden;display:flex;align-items:center;justify-content:center;max-height:420px;margin-bottom:12px;"></div>
+    <div id="mpDetails" style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:10px 12px;font-size:12px;display:grid;gap:4px;margin-bottom:12px;"></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;" id="mpActions"></div>
+  </div>
+</div>
+
+<!-- MODAL: STUDIO QUICK PICK FROM ENTERPRISE LIBRARY OR URL -->
+<div class="modal-mask" id="studioPickModal">
+  <div class="modal-box" style="max-width:620px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+      <b id="spTitle">🗂️ 从企业素材库选择图片加入工作台</b>
+      <button class="btn btn-secondary btn-sm" onclick="document.getElementById('studioPickModal').classList.remove('open')">✕</button>
+    </div>
+    <div id="spBody"></div>
   </div>
 </div>
 
@@ -611,10 +717,13 @@
     page: 'home',
     mode: 'avatar',
     vidSub: 'queue',
-    assetTab: 'products',
+    assetTab: 'media',
+    assetKindFilter: 'all',
     qFilter: 'all',
-    liveCfg: { modules: [], specs: {}, engines: [], feedback_tags: [], sofa_markets: [], available_video_models: [], pipeline_bindings_summary: [] },
+    liveCfg: { modules: [], specs: {}, engines: [], feedback_tags: [], sofa_markets: [], available_video_models: [], pipeline_bindings_summary: [], storage_summary: {} },
     me: null,
+    assets: [], assetCounts: { total: 0, image: 0, video: 0, audio: 0, synced_cloud: 0 },
+    storageSummary: {},
     products: [], hosts: [], locations: [], compliance: [],
     tasks: [], videos: [],
     uploadedImages: [], // [{asset_id, name, url}]
@@ -632,13 +741,32 @@
     selectedVidIds: new Set(),
     diagTaskId: null, diagId: null, diagTags: new Set(),
     playingVid: null,
+    modalCtx: { type: 'media', editId: null, items: [], voiceAsset: null, pickerTab: 'upload', acceptKind: 'all', single: false, cat: 'general' },
   };
+
+  function escHtml(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function fmtSize(b) {
+    if (!b) return '0 B';
+    if (b < 1024) return `${b} B`;
+    if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)} KB`;
+    return `${(b / (1024 * 1024)).toFixed(2)} MB`;
+  }
+  function fmtDur(ms) {
+    if (!ms) return '';
+    const sec = Math.round(ms / 1000);
+    return sec < 60 ? `${sec}s` : `${Math.floor(sec / 60)}m${sec % 60}s`;
+  }
 
   function toast(msg) {
     const el = document.getElementById('toast');
     el.textContent = msg; el.style.display = 'block';
     clearTimeout(el._t); el._t = setTimeout(() => { el.style.display = 'none'; }, 2800);
   }
+  window.toast = toast;
 
   async function api(path, opts = {}) {
     const isForm = opts.body instanceof FormData;
@@ -662,18 +790,24 @@
 
   async function bootstrap() {
     try {
-      const [me, cfg, prods, hosts, locs, comp] = await Promise.all([
+      const [me, cfg, assetsRes, prods, hosts, locs, comp] = await Promise.all([
         api('/api/v1/auth/me'),
         api('/api/v1/config/live'),
+        api('/api/v1/assets?limit=300'),
         api('/api/v1/products'),
         api('/api/v1/hosts'),
         api('/api/v1/locations'),
         api('/api/v1/compliance'),
       ]);
-      S.me = me; S.liveCfg = cfg; S.products = prods.items || []; S.hosts = hosts.items || [];
+      S.me = me; S.liveCfg = cfg;
+      S.assets = assetsRes.items || [];
+      S.assetCounts = assetsRes.counts || { total: S.assets.length, image: 0, video: 0, audio: 0, synced_cloud: 0 };
+      S.storageSummary = assetsRes.storage_summary || cfg.storage_summary || {};
+      S.products = prods.items || []; S.hosts = hosts.items || [];
       S.locations = locs.items || []; S.compliance = comp.items || [];
       document.getElementById('userRoleBadge').textContent = me.role_name || me.role_id;
       document.getElementById('userCreditsVal').textContent = `${me.remaining_credits} 点`;
+      document.getElementById('cntMedia').textContent = S.assetCounts.total || S.assets.length;
       document.getElementById('cntProducts').textContent = S.products.length;
       document.getElementById('cntHosts').textContent = S.hosts.length;
       document.getElementById('cntScenes').textContent = S.locations.length;
@@ -681,6 +815,7 @@
       renderSidebarModes();
       renderHome();
       renderStudio();
+      if (S.page === 'assets') renderAssets();
       await refreshTasksAndVideos();
     } catch (e) {
       toast('❌ 初始化失败：' + e.message);
@@ -844,7 +979,7 @@
     ).join('');
     if (S.mode === 'clone') renderSofaContextPreview();
 
-    // Scene count cards for img2vid (1-3 scenes, aligned with ai_export_ads_video)
+    // Scene count cards & caption position pills for img2vid (aligned with ai_export_ads_video)
     const i2vPlans = [
       { n: 1, title: '1 张场景图 · 极速测款', badge: '最省最快', desc: '1 张 AI 商业主场景图 + 原图微距 2.5D 运镜 + 卖点卡 + CTA' },
       { n: 2, title: '2 张场景图 · 主力投流', badge: '推荐', desc: '2 张不同商业场景大片 + 推近/横移 2.5D 运镜 + 卖点卡 + CTA' },
@@ -861,7 +996,6 @@
           <div style="font-size:11px;color:var(--text-muted);margin-top:5px;line-height:1.45;">${p.desc}</div>
         </div>`).join('');
     }
-
     const capRow = document.getElementById('i2vCaptionPosRow');
     if (capRow) {
       const capOpts = [
@@ -951,13 +1085,11 @@
     if (S.ratio === '1:1') return is720 ? { w: 720, h: 720, cls: 'r-1-1', topPct: 10, botPct: 16, right: false } : { w: 1080, h: 1080, cls: 'r-1-1', topPct: 10, botPct: 16, right: false };
     return is720 ? { w: 720, h: 1280, cls: 'r-9-16', topPct: 13, botPct: 27, right: true } : { w: 1080, h: 1920, cls: 'r-9-16', topPct: 13, botPct: 27, right: true };
   }
-
   function _getModeVideos() {
     const ptype = S.mode === 'img2vid' ? 'img2vid' : (S.mode === 'clone' ? 'sofa_replicate' : 'anchor_lean');
     const matched = (S.videos || []).filter(v => v.pipeline_type === ptype);
     return matched.length ? matched : (S.videos || []);
   }
-
   function syncPreviewVideoList() {
     const vids = _getModeVideos();
     const cntEl = document.getElementById('vpVideoCnt');
@@ -970,9 +1102,8 @@
       return;
     }
     if (!S.vpSelectedVidId || !vids.some(v => v.id === S.vpSelectedVidId)) S.vpSelectedVidId = vids[0].id;
-    sel.innerHTML = vids.map(v => `<option value="${v.id}" ${v.id===S.vpSelectedVidId?'selected':''}>${v.name} (v${v.version}) · ${v.spec_summary}</option>`).join('');
+    sel.innerHTML = vids.map(v => `<option value="${v.id}" ${v.id===S.vpSelectedVidId?'selected':''}>${escHtml(v.name)} (v${v.version}) · ${escHtml(v.spec_summary)}</option>`).join('');
   }
-
   function _buildSafeZoneHtml(dim) {
     if (!S.showSafeZone) return '';
     const topPx = Math.round(dim.h * dim.topPct / 100);
@@ -984,7 +1115,6 @@
         <div class="vp-safe-bot" style="height:${dim.botPct}%;">${dim.right ? 'META / TIKTOK BOTTOM UI ZONE' : 'BOTTOM UI ZONE'} (${botPx}px)</div>
       </div>`;
   }
-
   function _extractPreviewBullets(detail) {
     const out = [];
     String(detail || '').replace(/；/g, '\n').replace(/;/g, '\n').split('\n').forEach(line => {
@@ -995,16 +1125,10 @@
     });
     return out.length ? out : ['高转化商业实景质感', '商品结构 100% 零变形', '多平台安全区自动适配'];
   }
-
-  function _escHtml(s) {
-    return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  }
-
   function _fmtSec(s) {
     const n = Math.max(0, Math.floor(s));
     return `0:${String(n).padStart(2, '0')}`;
   }
-
   window.toggleSafeZone = () => {
     S.showSafeZone = !S.showSafeZone;
     const btn = document.getElementById('vpSafeZoneBtn');
@@ -1014,7 +1138,6 @@
     }
     renderVideoPreview();
   };
-
   window.setPreviewTab = (tab) => {
     S.vpTab = tab;
     if (tab !== 'live' && vpTimer) { clearInterval(vpTimer); vpTimer = null; S.vpPlaying = false; }
@@ -1025,12 +1148,7 @@
     syncPreviewVideoList();
     renderVideoPreview(true);
   };
-
-  window.pickPreviewVideo = (vidId) => {
-    S.vpSelectedVidId = vidId;
-    renderVideoPreview(true);
-  };
-
+  window.pickPreviewVideo = (vidId) => { S.vpSelectedVidId = vidId; renderVideoPreview(true); };
   window.togglePreviewPlay = () => {
     S.vpPlaying = !S.vpPlaying;
     if (S.vpPlaying) {
@@ -1039,7 +1157,7 @@
       if (S.vpTimeSec >= total) S.vpTimeSec = 0;
       vpTimer = setInterval(() => {
         S.vpTimeSec += 0.25;
-        if (S.vpTimeSec >= total) { S.vpTimeSec = 0; }
+        if (S.vpTimeSec >= total) S.vpTimeSec = 0;
         renderVideoPreview();
       }, 250);
     } else if (vpTimer) {
@@ -1048,14 +1166,12 @@
     }
     renderVideoPreview();
   };
-
   window.seekPreview = (evt) => {
     const rect = evt.currentTarget.getBoundingClientRect();
     const pct = Math.max(0, Math.min(1, (evt.clientX - rect.left) / Math.max(1, rect.width)));
     S.vpTimeSec = pct * (Number(S.dur) || 15);
     renderVideoPreview();
   };
-
   window.renderVideoPreview = (forceRebuildVideo = false) => {
     const frame = document.getElementById('vpFrame');
     if (!frame) return;
@@ -1064,7 +1180,6 @@
     if (dimLbl) dimLbl.textContent = `${dim.w}×${dim.h}`;
     frame.className = `vp-frame ${dim.cls}`;
 
-    // Real completed video playback mode
     if (S.vpTab === 'video') {
       const vids = _getModeVideos();
       const v = vids.find(x => x.id === S.vpSelectedVidId) || vids[0];
@@ -1089,7 +1204,6 @@
       return;
     }
 
-    // Live WYSIWYG layout & shot timeline preview
     const total = Number(S.dur) || 15;
     const t = Math.min(total, Math.max(0, S.vpTimeSec || 0));
     const prodName = (document.getElementById('stProdName')?.value || '').trim() || 'YOUR PRODUCT';
@@ -1100,7 +1214,6 @@
     const secondImg = imgCount > 1 ? S.uploadedImages[1].url : primaryImg;
     const thirdImg = imgCount > 2 ? S.uploadedImages[2].url : secondImg;
 
-    // Determine active shot along timeline
     const isI2V = S.mode === 'img2vid';
     const scN = Math.max(1, Math.min(3, S.i2vSceneCount || 2));
     const cardStart = total * (10.5 / 15);
@@ -1108,13 +1221,9 @@
     let shotKind = 'scene';
     let shotIdx = 0;
     let shotLabel = '';
-    if (isI2V && t >= ctaStart) {
-      shotKind = 'cta';
-      shotLabel = `CTA 尾帧 · 品牌促单`;
-    } else if (isI2V && t >= cardStart) {
-      shotKind = 'card';
-      shotLabel = `卖点卡片 · 3大卖点`;
-    } else {
+    if (isI2V && t >= ctaStart) { shotKind = 'cta'; shotLabel = 'CTA 尾帧 · 品牌促单'; }
+    else if (isI2V && t >= cardStart) { shotKind = 'card'; shotLabel = '卖点卡片 · 3大卖点'; }
+    else {
       const visualN = isI2V ? (scN >= 3 ? 3 : 2) : 1;
       shotIdx = Math.min(visualN - 1, Math.floor((t / Math.max(1, cardStart)) * visualN));
       shotLabel = isI2V ? `镜头 ${shotIdx + 1}/${visualN} · 2.5D 运镜` : `${S.mode === 'clone' ? '沙发复刻预览' : '口播成片预览'}`;
@@ -1128,17 +1237,17 @@
       shotBodyHtml = `
         ${primaryImg ? `<img class="vp-bg-img" src="${primaryImg}" style="filter:blur(12px) brightness(0.45);transform:scale(1.08);" />` : ''}
         <div style="position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:${dim.topPct + 3}% 14px ${dim.botPct + 6}%;gap:8px;text-align:center;">
-          ${primaryImg ? `<img src="${primaryImg}" style="max-height:26%;max-width:56%;object-fit:contain;border-radius:8px;filter:drop-shadow(0 8px 16px rgba(0,0,0,0.55));" />` : ''}
+          ${primaryImg ? `<img src="${primaryImg}" style="max-height:28%;max-width:60%;object-fit:contain;border-radius:8px;filter:drop-shadow(0 8px 16px rgba(0,0,0,0.55));" />` : ''}
           <div style="font-size:13px;font-weight:900;color:#fff;letter-spacing:0.3px;">WHY BUYERS SWITCH</div>
-          ${bullets.map(b => `<div style="width:100%;background:rgba(15,23,42,0.82);border:1px solid rgba(56,189,248,0.45);border-radius:8px;padding:5px 9px;font-size:10.5px;color:#fff;display:flex;align-items:center;gap:6px;text-align:left;"><span style="color:#38bdf8;font-weight:900;">✓</span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${_escHtml(b)}</span></div>`).join('')}
+          ${bullets.map(b => `<div style="width:100%;background:rgba(15,23,42,0.82);border:1px solid rgba(56,189,248,0.45);border-radius:8px;padding:5px 9px;font-size:10.5px;color:#fff;display:flex;align-items:center;gap:6px;text-align:left;"><span style="color:#38bdf8;font-weight:900;">✓</span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(b)}</span></div>`).join('')}
         </div>`;
     } else if (shotKind === 'cta') {
       shotBodyHtml = `
         <div style="position:absolute;inset:0;background:radial-gradient(circle at 50% 38%, rgba(56,189,248,0.28), #0b1220 72%);z-index:3;"></div>
         <div style="position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px;gap:9px;text-align:center;">
-          ${primaryImg ? `<img src="${primaryImg}" style="max-height:32%;max-width:62%;object-fit:contain;border-radius:8px;filter:drop-shadow(0 10px 20px rgba(0,0,0,0.6));" />` : ''}
+          ${primaryImg ? `<img src="${primaryImg}" style="max-height:34%;max-width:64%;object-fit:contain;border-radius:8px;filter:drop-shadow(0 10px 20px rgba(0,0,0,0.6));" />` : ''}
           <span style="background:rgba(56,189,248,0.2);color:#7dd3fc;font-size:9.5px;font-weight:800;padding:3px 9px;border-radius:99px;letter-spacing:0.8px;">DIRECT OFFER</span>
-          <div style="font-size:15px;font-weight:900;color:#fff;">${_escHtml(prodName.slice(0, 18))}</div>
+          <div style="font-size:15px;font-weight:900;color:#fff;">${escHtml(prodName.slice(0, 18))}</div>
           <div style="background:#38bdf8;color:#082f49;font-size:12px;font-weight:900;padding:6px 18px;border-radius:99px;box-shadow:0 6px 16px rgba(56,189,248,0.45);">Shop Now →</div>
         </div>`;
     } else {
@@ -1153,12 +1262,11 @@
         <div class="vp-scrim-top"></div>
         <div class="vp-scrim-bot"></div>
         <div style="position:absolute;top:${dim.topPct + 3}%;left:12px;right:${dim.right ? '16%' : '12px'};z-index:5;display:flex;flex-direction:column;align-items:${dim.right ? 'center' : 'flex-start'};text-align:${dim.right ? 'center' : 'left'};gap:5px;">
-          <span style="display:inline-block;background:rgba(0,0,0,0.56);border:1px solid #38bdf8;color:#fff;font-size:9px;font-weight:800;padding:2px 9px;border-radius:99px;letter-spacing:0.8px;">${_escHtml(prodName.slice(0, 16).toUpperCase())}</span>
-          <div style="color:#fff;font-size:${dim.cls==='r-16-9' ? 14 : 15}px;font-weight:900;line-height:1.15;text-shadow:0 2px 10px rgba(0,0,0,0.75);">${_escHtml(prodName.slice(0, 22))}</div>
+          <span style="display:inline-block;background:rgba(0,0,0,0.56);border:1px solid #38bdf8;color:#fff;font-size:9px;font-weight:800;padding:2px 9px;border-radius:99px;letter-spacing:0.8px;">${escHtml(prodName.slice(0, 16).toUpperCase())}</span>
+          <div style="color:#fff;font-size:${dim.cls==='r-16-9' ? 14 : 15}px;font-weight:900;line-height:1.15;text-shadow:0 2px 10px rgba(0,0,0,0.75);">${escHtml(prodName.slice(0, 22))}</div>
         </div>`;
     }
 
-    // Live caption overlay synced with i2vCaptionMode
     let capHtml = '';
     if (isI2V && S.i2vCaptionMode !== 'off') {
       const capPosStyle = S.i2vCaptionMode === 'top'
@@ -1172,7 +1280,7 @@
       capHtml = `
         <div style="position:absolute;left:10px;right:${S.i2vCaptionMode==='bottom_safe' && dim.right ? '16%' : '10px'};${capPosStyle}z-index:10;display:flex;justify-content:center;pointer-events:none;">
           <div style="background:rgba(15,23,42,0.78);color:#fff;border:1px solid rgba(56,189,248,0.7);border-radius:8px;padding:4px 9px;font-size:10px;font-weight:700;text-align:center;max-width:92%;box-shadow:0 4px 12px rgba(0,0,0,0.4);">
-            ${_escHtml(sampleCap)}
+            ${escHtml(sampleCap)}
           </div>
         </div>`;
     }
@@ -1196,6 +1304,7 @@
 
   window.pickI2VSceneCount = (n) => { S.i2vSceneCount = Math.max(1, Math.min(3, Number(n) || 2)); renderStudio(); };
   window.pickI2VCaptionMode = (m) => { S.i2vCaptionMode = m || 'bottom_compact'; renderStudio(); };
+
   window.pickHost = (id) => { S.selectedHost = id; renderStudio(); };
   window.renderSofaContextPreview = () => {
     const reg = (document.getElementById('stTargetRegion').value || 'US').toUpperCase();
@@ -1226,21 +1335,27 @@
     document.getElementById('stProdName').value = p.name;
     document.getElementById('stProdDetail').value = p.detail || (p.selling_points || []).join('；');
     S.uploadedImages = (p.images || []).map(im => ({ asset_id: im.asset_id, name: im.name, url: im.url }));
+    if ((p.videos || []).length) {
+      S.refVideoAssetId = p.videos[0].asset_id;
+      const stEl = document.getElementById('refVideoStatus');
+      if (stEl) stEl.textContent = `✓ 已带入 SKU 演示视频：${p.videos[0].title || p.videos[0].filename}`;
+    }
     renderStudio(); checkCompliance();
-    toast(`📦 已带入商品 SKU「${p.name}」`);
+    toast(`📦 已带入商品 SKU「${p.name}」（${S.uploadedImages.length} 张图）`);
   };
 
   document.getElementById('studioFileInput').addEventListener('change', async (e) => {
     const files = Array.from(e.target.files || []);
     for (const f of files) {
       if (S.uploadedImages.length >= 8) break;
-      const fd = new FormData(); fd.append('file', f);
+      const fd = new FormData(); fd.append('file', f); fd.append('category', 'product');
       try {
         const up = await api('/api/v1/uploads', { method: 'POST', body: fd });
         S.uploadedImages.push({ asset_id: up.asset_id, name: up.name, url: up.url });
       } catch (err) { toast('❌ 上传失败：' + err.message); }
     }
     e.target.value = '';
+    await refreshAssetsListQuietly();
     renderStudio();
   });
 
@@ -1570,64 +1685,910 @@
     toast('✓ 备注已保存'); refreshTasksAndVideos();
   };
 
-  // ==================== ENTERPRISE ASSETS ====================
+  // ==================== ENTERPRISE ASSETS (CLOUD-SYNCED UPLOAD + URL IMPORT + DB) ====================
+  function cloudBadgeHtml(a) {
+    const prov = (a.storage_backend || 'local').toUpperCase();
+    if (a.sync_status === 'synced' && a.tos_key) {
+      return `<span class="badge b-green" title="云端存储 Key: ${escHtml(a.tos_key)}">☁️ ${escHtml(prov)}</span>`;
+    }
+    return `<span class="badge b-orange" title="已保存至本地热缓存，可点击补传至云对象存储">💾 本地缓存</span>`;
+  }
+
+  function sourceBadgeHtml(a) {
+    if (a.source_type === 'url') return `<span class="badge b-cyan" title="${escHtml(a.source_url || '')}">🔗 外链抓取</span>`;
+    if (a.source_type === 'generated') return `<span class="badge b-purple">✨ AI 生成</span>`;
+    return `<span class="badge b-gray">📁 本地上传</span>`;
+  }
+
+  const CAT_LABELS = {
+    product: '商品素材', host: '主播形象', scene: '拍摄场景',
+    reference_video: '爆款参考视频', voice: '主播音色', general: '通用素材',
+  };
+
+  window.setAssetKindFilter = (k) => {
+    S.assetKindFilter = k;
+    document.querySelectorAll('[data-ak]').forEach(b => b.classList.toggle('active', b.dataset.ak === k));
+    renderAssets();
+  };
+
+  function updateStorageBanner() {
+    const st = S.storageSummary || {};
+    document.getElementById('storageProviderLbl').textContent = st.provider_label || '火山引擎 TOS（对象存储 + 本地热缓存双写）';
+    document.getElementById('storageBucketLbl').textContent = st.bucket ? `Bucket: ${st.bucket} (${st.region || 'cn-beijing'})` : '本地持久化卷';
+    const c = S.assetCounts || {};
+    document.getElementById('storageSyncStats').textContent = `总素材 ${c.total || 0}（图 ${c.image || 0} · 视频 ${c.video || 0} · 音 ${c.audio || 0}）· 云端已同步 ${c.synced_cloud || 0} 项`;
+  }
+
   function renderAssets() {
-    const titles = { products: '📦 商品 SKU 库', hosts: '🧑‍💼 数字人主播 & 音色库', scenes: '🏡 拍摄场景库', compliance: '🛡️ 广告合规词库' };
-    document.getElementById('assetTitle').textContent = titles[S.assetTab] || '资产库';
+    document.querySelectorAll('#assetNavSub [data-asset-tab]').forEach(b => b.classList.toggle('active', b.dataset.assetTab === S.assetTab));
+    updateStorageBanner();
+
+    const titles = {
+      media: '🖼️ 企业图片与视频素材库',
+      products: '📦 商品 SKU 库',
+      hosts: '🧑‍💼 数字人主播 & 音色库',
+      scenes: '🏡 拍摄场景库',
+      compliance: '🛡️ 广告合规词库',
+    };
+    const btnLabels = {
+      media: '+ 批量上传 / 链接入库',
+      products: '+ 新增商品 SKU',
+      hosts: '+ 新增主播档案',
+      scenes: '+ 新增拍摄场地',
+      compliance: '+ 新增违禁词',
+    };
+    document.getElementById('assetTitle').textContent = titles[S.assetTab] || '企业资产库';
+    document.getElementById('btnNewAsset').textContent = btnLabels[S.assetTab] || '+ 新增';
+    document.getElementById('assetKindPills').style.display = S.assetTab === 'media' ? 'flex' : 'none';
+    document.getElementById('quickIngestBar').style.display = S.assetTab === 'media' ? 'grid' : 'none';
+
+    const q = (document.getElementById('assetSearch').value || '').trim().toLowerCase();
     const box = document.getElementById('assetGridContainer');
-    if (S.assetTab === 'products') {
-      box.innerHTML = `<div class="asset-grid">${S.products.map(p => `
+
+    if (S.assetTab === 'media') {
+      const list = S.assets.filter(a => {
+        if (S.assetKindFilter !== 'all' && a.kind !== S.assetKindFilter) return false;
+        if (q && !`${a.title} ${a.filename} ${a.category} ${a.source_url} ${(a.tags||[]).join(' ')}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
+      if (!list.length) {
+        box.innerHTML = `<div style="text-align:center;padding:42px 20px;color:var(--text-muted);">
+          <div style="font-size:32px;margin-bottom:8px;">🖼️</div>
+          <div style="font-weight:700;color:var(--text-sub);margin-bottom:4px;">暂无匹配的媒体素材</div>
+          <div style="font-size:12.5px;">可直接拖拽图片/视频到上方上传区，或粘贴图片/视频链接一键抓取存入云端对象存储与 PostgreSQL！</div>
+        </div>`;
+        return;
+      }
+      box.innerHTML = `<div class="asset-grid">${list.map(a => {
+        const thumb = a.kind === 'image'
+          ? `<img src="${a.url}" loading="lazy" alt="${escHtml(a.title)}" />`
+          : a.kind === 'video'
+            ? `${a.poster_url ? `<img src="${a.poster_url}" loading="lazy" />` : `<video src="${a.url}" muted preload="metadata"></video>`}<div class="asset-play-badge">▶</div>`
+            : `<div style="text-align:center;color:#e2e8f0;"><div style="font-size:34px;">🎙️</div><div style="font-size:11.5px;margin-top:4px;">音频样本</div></div>`;
+        const dimTxt = a.width && a.height ? `${a.width}×${a.height}` : '';
+        const durTxt = fmtDur(a.duration_ms);
+        const metaLine = [dimTxt, durTxt, fmtSize(a.size_bytes)].filter(Boolean).join(' · ');
+        return `
         <div class="asset-card">
-          <div style="height:120px;border-radius:8px;overflow:hidden;background:var(--surface-2);">${(p.images||[])[0]?`<img src="${p.images[0].url}" style="width:100%;height:100%;object-fit:cover;"/>`:''}</div>
-          <b>${p.name}</b>
-          <div style="font-size:12px;color:var(--text-sub);">${p.detail.slice(0,80)}</div>
-          <button class="btn btn-soft btn-sm" onclick="loadSkuToStudio('${p.id}');openStudioMode('avatar');">带入工作台 →</button>
-        </div>`).join('') || '<div style="color:var(--text-muted);">暂无商品 SKU，点击右上角「+ 新增」创建。</div>'}</div>`;
+          <div class="asset-media-box" onclick="openMediaPreview('${a.id}')">
+            ${thumb}
+            <span class="badge ${a.kind==='video'?'b-purple':a.kind==='audio'?'b-orange':'b-cyan'}" style="position:absolute;top:8px;left:8px;">${a.kind==='video'?'🎬 视频':a.kind==='audio'?'🎙️ 音频':'🖼️ 图片'}</span>
+            <div style="position:absolute;top:8px;right:8px;">${cloudBadgeHtml(a)}</div>
+            ${durTxt ? `<span class="mono" style="position:absolute;bottom:7px;right:8px;background:rgba(15,23,42,0.78);color:#fff;padding:1px 6px;border-radius:5px;font-size:10.5px;">${durTxt}</span>` : ''}
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;">
+            <b style="font-size:13px;word-break:break-word;line-height:1.35;">${escHtml(a.title || a.filename)}</b>
+          </div>
+          <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
+            ${sourceBadgeHtml(a)}
+            <span class="badge b-gray">${escHtml(CAT_LABELS[a.category] || a.category)}</span>
+            ${metaLine ? `<span class="mono" style="font-size:10.5px;color:var(--text-muted);">${escHtml(metaLine)}</span>` : ''}
+          </div>
+          ${a.source_url ? `<div class="mono" style="font-size:10.5px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${escHtml(a.source_url)}">来源：${escHtml(a.source_url)}</div>` : ''}
+          <div style="display:flex;gap:6px;margin-top:auto;padding-top:4px;flex-wrap:wrap;">
+            ${a.kind === 'image' ? `<button class="btn btn-soft btn-sm" style="flex:1;" onclick="sendAssetToStudio('${a.id}')">🎬 加入工作台</button>` : ''}
+            ${a.kind === 'video' ? `<button class="btn btn-soft btn-sm" style="flex:1;" onclick="sendAssetToStudio('${a.id}')">🛋️ 设为参考视频</button>` : ''}
+            <button class="btn btn-secondary btn-sm" onclick="openMediaPreview('${a.id}')" title="查看详情/预览">👁️</button>
+            ${a.sync_status !== 'synced' ? `<button class="btn btn-secondary btn-sm" onclick="syncAssetToCloud('${a.id}')" title="补传至云对象存储">☁️</button>` : ''}
+            <button class="btn btn-secondary btn-sm" onclick="openEditMediaMeta('${a.id}')" title="编辑名称与标签">✏️</button>
+            <button class="btn btn-danger btn-sm" onclick="deleteEnterpriseAsset('${a.id}')" title="删除">🗑️</button>
+          </div>
+        </div>`;
+      }).join('')}</div>`;
+    } else if (S.assetTab === 'products') {
+      const list = S.products.filter(p => !q || `${p.name} ${p.detail} ${p.market} ${p.category}`.toLowerCase().includes(q));
+      box.innerHTML = `<div class="asset-grid">${list.map(p => {
+        const imgs = p.images || [];
+        const vids = p.videos || [];
+        const cover = imgs[0] ? `<img src="${imgs[0].url}" loading="lazy" />` : (vids[0] && vids[0].poster_url ? `<img src="${vids[0].poster_url}" loading="lazy" /><div class="asset-play-badge">▶</div>` : `<div style="color:#94a3b8;font-size:12px;">暂无主图（点击编辑添加）</div>`);
+        return `
+        <div class="asset-card">
+          <div class="asset-media-box" onclick="openProductModal('${p.id}')">
+            ${cover}
+            <span class="badge b-primary" style="position:absolute;top:8px;left:8px;">🖼️ ${imgs.length} 图${vids.length ? ` · 🎬 ${vids.length} 视频` : ''}</span>
+            ${p.market ? `<span class="badge b-gray" style="position:absolute;bottom:8px;left:8px;">${escHtml(p.market)}</span>` : ''}
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+            <b style="font-size:13.5px;">${escHtml(p.name)}</b>
+            ${p.price_display ? `<span class="badge b-green">${escHtml(p.price_display)}</span>` : ''}
+          </div>
+          <div style="font-size:12px;color:var(--text-sub);line-height:1.45;">${escHtml((p.detail || '').slice(0, 90))}${(p.detail || '').length > 90 ? '…' : ''}</div>
+          <div style="display:flex;gap:6px;margin-top:auto;padding-top:4px;">
+            <button class="btn btn-soft btn-sm" style="flex:1;" onclick="loadSkuToStudio('${p.id}');openStudioMode('avatar');">🎬 带入工作台</button>
+            <button class="btn btn-secondary btn-sm" onclick="openProductModal('${p.id}')" title="编辑 SKU 与图片/视频">✏️</button>
+            <button class="btn btn-danger btn-sm" onclick="deleteProduct('${p.id}')" title="删除">🗑️</button>
+          </div>
+        </div>`;
+      }).join('') || '<div style="color:var(--text-muted);padding:26px;text-align:center;">暂无商品 SKU，点击右上角「+ 新增商品 SKU」通过本地上传或输入链接创建。</div>'}</div>`;
     } else if (S.assetTab === 'hosts') {
-      box.innerHTML = `<div class="asset-grid">${S.hosts.map(h => `
+      const list = S.hosts.filter(h => !q || `${h.name} ${h.id} ${h.tag}`.toLowerCase().includes(q));
+      box.innerHTML = `<div class="asset-grid">${list.map(h => `
         <div class="asset-card">
-          <div style="height:140px;border-radius:8px;overflow:hidden;background:#0f172a;">${h.preview_url?`<img src="${h.preview_url}" style="width:100%;height:100%;object-fit:cover;"/>`:''}</div>
-          <b>${h.name}</b><span class="badge b-primary">${h.id}</span>
-          <div style="font-size:12px;color:var(--text-sub);">${h.tag}</div>
+          <div class="asset-media-box" style="height:170px;" onclick="${h.image_asset_id ? `openMediaPreview('${h.image_asset_id}')` : ''}">
+            ${h.preview_url ? `<img src="${h.preview_url}" loading="lazy" />` : `<div style="color:#94a3b8;font-size:12px;">暂无形象照</div>`}
+            <span class="badge b-primary" style="position:absolute;top:8px;left:8px;">${escHtml(h.id)}</span>
+            ${h.is_builtin ? `<span class="badge b-green" style="position:absolute;top:8px;right:8px;">内置精调</span>` : `<div style="position:absolute;top:8px;right:8px;">${cloudBadgeHtml({ sync_status: h.sync_status, storage_backend: h.storage_backend, tos_key: h.sync_status === 'synced' ? 'ok' : '' })}</div>`}
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <b>${escHtml(h.name)}</b>
+            <span class="mono" style="color:var(--text-muted);">${escHtml(h.default_outfit || 'C002')} · ${escHtml(h.default_location || 'P001')}</span>
+          </div>
+          <div style="font-size:12px;color:var(--text-sub);">${escHtml(h.tag || '自定义数字人主播')}</div>
+          ${h.voice_url ? `<audio controls src="${h.voice_url}" style="width:100%;height:30px;"></audio>` : ''}
+          <div style="display:flex;gap:6px;margin-top:auto;padding-top:4px;">
+            <button class="btn btn-soft btn-sm" style="flex:1;" onclick="pickHost('${h.id}');openStudioMode('avatar');">🎬 设为出镜主播</button>
+            <button class="btn btn-secondary btn-sm" onclick="openHostModal('${h.id}')" title="编辑主播形象/音色">✏️</button>
+            ${!h.is_builtin ? `<button class="btn btn-danger btn-sm" onclick="deleteHost('${h.id}')" title="删除">🗑️</button>` : ''}
+          </div>
         </div>`).join('')}</div>`;
     } else if (S.assetTab === 'scenes') {
-      box.innerHTML = `<div class="asset-grid">${S.locations.map(l => `
+      const list = S.locations.filter(l => !q || `${l.name} ${l.id} ${l.tag} ${l.description}`.toLowerCase().includes(q));
+      box.innerHTML = `<div class="asset-grid">${list.map(l => `
         <div class="asset-card">
-          <div style="height:130px;border-radius:8px;overflow:hidden;background:#0f172a;">${l.preview_url?`<img src="${l.preview_url}" style="width:100%;height:100%;object-fit:cover;"/>`:''}</div>
-          <b>${l.name}</b><span class="badge b-cyan">${l.id}</span>
-          <div style="font-size:12px;color:var(--text-sub);">${l.description}</div>
+          <div class="asset-media-box" onclick="${l.image_asset_id ? `openMediaPreview('${l.image_asset_id}')` : ''}">
+            ${l.preview_url ? `<img src="${l.preview_url}" loading="lazy" />` : `<div style="color:#94a3b8;font-size:12px;">暂无场景图</div>`}
+            <span class="badge b-cyan" style="position:absolute;top:8px;left:8px;">${escHtml(l.id)}</span>
+            ${l.is_builtin ? `<span class="badge b-green" style="position:absolute;top:8px;right:8px;">内置精调</span>` : `<div style="position:absolute;top:8px;right:8px;">${cloudBadgeHtml({ sync_status: l.sync_status, storage_backend: l.storage_backend, tos_key: l.sync_status === 'synced' ? 'ok' : '' })}</div>`}
+          </div>
+          <b>${escHtml(l.name)}</b>
+          <div style="font-size:12px;color:var(--text-sub);">${escHtml(l.description || l.tag || '')}</div>
+          <div style="display:flex;gap:6px;margin-top:auto;padding-top:4px;">
+            <button class="btn btn-soft btn-sm" style="flex:1;" onclick="useSceneInStudio('${l.id}')">🏡 设为拍摄场地</button>
+            <button class="btn btn-secondary btn-sm" onclick="openSceneModal('${l.id}')" title="编辑场景图与描述">✏️</button>
+            ${!l.is_builtin ? `<button class="btn btn-danger btn-sm" onclick="deleteScene('${l.id}')" title="删除">🗑️</button>` : ''}
+          </div>
         </div>`).join('')}</div>`;
     } else {
-      box.innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:8px;">${S.compliance.map(c => `
-        <span class="badge b-rose" style="padding:6px 10px;font-size:12px;">
-          🚫 ${c.blocked_term} → ✅ ${c.safe_alternative || '删除'}
-          <span style="cursor:pointer;margin-left:5px;" onclick="delComp(${c.id})">×</span>
-        </span>`).join('')}</div>`;
+      const list = S.compliance.filter(c => !q || `${c.blocked_term} ${c.safe_alternative}`.toLowerCase().includes(q));
+      box.innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:8px;">${list.map(c => `
+        <span class="badge b-rose" style="padding:7px 11px;font-size:12.5px;">
+          🚫 ${escHtml(c.blocked_term)} → ✅ ${escHtml(c.safe_alternative || '删除')} <span style="opacity:0.65;">(${escHtml(c.platform || 'TikTok')})</span>
+          <span style="cursor:pointer;margin-left:6px;font-weight:900;" onclick="delComp(${c.id})">×</span>
+        </span>`).join('') || '<div style="color:var(--text-muted);">暂无合规违禁词条。</div>'}</div>`;
     }
   }
-  window.delComp = async (id) => { await api(`/api/v1/compliance/${id}`, { method: 'DELETE' }); await bootstrap(); renderAssets(); };
-  window.openNewAssetModal = () => {
-    const body = document.getElementById('amBody');
-    if (S.assetTab === 'compliance') {
-      document.getElementById('amTitle').textContent = '🛡️ 新增广告违禁词';
-      body.innerHTML = `<div><label class="field-lbl">违禁词 *</label><input id="amF1" /></div><div><label class="field-lbl">安全替代表达</label><input id="amF2" /></div>`;
-    } else {
-      document.getElementById('amTitle').textContent = '📦 新增商品 SKU';
-      body.innerHTML = `<div><label class="field-lbl">商品名称 *</label><input id="amF1" /></div><div><label class="field-lbl">商品详情与核心卖点 *</label><textarea id="amF2" rows="4"></textarea></div>`;
+
+  window.useSceneInStudio = (lid) => {
+    openStudioMode('avatar');
+    setTimeout(() => {
+      const sel = document.getElementById('stLocationSelect');
+      if (sel) sel.value = lid;
+      toast(`🏡 已选用拍摄场地 ${lid}`);
+    }, 30);
+  };
+
+  window.sendAssetToStudio = (aid) => {
+    const a = S.assets.find(x => x.id === aid);
+    if (!a) return;
+    if (a.kind === 'image') {
+      if (S.uploadedImages.some(x => x.asset_id === a.id)) {
+        toast('该图片已在工作台图片池中');
+      } else if (S.uploadedImages.length >= 8) {
+        toast('⚠️ 工作台图片池已满（最多 8 张）'); return;
+      } else {
+        S.uploadedImages.push({ asset_id: a.id, name: a.title || a.filename, url: a.url });
+      }
+      openStudioMode('avatar');
+      toast(`🎬 已将「${a.title || a.filename}」加入工作台图片池`);
+    } else if (a.kind === 'video') {
+      S.refVideoAssetId = a.id;
+      openStudioMode('clone');
+      const stEl = document.getElementById('refVideoStatus');
+      if (stEl) stEl.textContent = `✓ 已选用素材库参考视频：${a.title || a.filename} (${fmtSize(a.size_bytes)})`;
+      toast(`🛋️ 已将视频设为复刻参考视频`);
     }
+  };
+
+  window.syncAssetToCloud = async (aid) => {
+    toast('☁️ 正在补传至云端对象存储...');
+    try {
+      await api(`/api/v1/assets/${aid}/sync-cloud`, { method: 'POST' });
+      toast('✓ 已成功同步至云对象存储！');
+      await bootstrap();
+    } catch (e) { toast('❌ 云端补传失败：' + e.message); }
+  };
+
+  window.deleteEnterpriseAsset = async (aid) => {
+    if (!confirm('确认从 PostgreSQL 资产库删除该素材记录？')) return;
+    try {
+      await api(`/api/v1/assets/${aid}`, { method: 'DELETE' });
+      toast('🗑️ 素材已删除');
+      await bootstrap();
+    } catch (e) { toast('❌ 删除失败：' + e.message); }
+  };
+  window.deleteProduct = async (pid) => {
+    if (!confirm('确认删除该商品 SKU？')) return;
+    await api(`/api/v1/products/${pid}`, { method: 'DELETE' });
+    toast('🗑️ 商品 SKU 已删除'); await bootstrap();
+  };
+  window.deleteHost = async (hid) => {
+    if (!confirm('确认删除该自定义主播档案？')) return;
+    try { await api(`/api/v1/hosts/${hid}`, { method: 'DELETE' }); toast('🗑️ 主播已删除'); await bootstrap(); }
+    catch (e) { toast('❌ ' + e.message); }
+  };
+  window.deleteScene = async (lid) => {
+    if (!confirm('确认删除该自定义拍摄场地？')) return;
+    try { await api(`/api/v1/locations/${lid}`, { method: 'DELETE' }); toast('🗑️ 场地已删除'); await bootstrap(); }
+    catch (e) { toast('❌ ' + e.message); }
+  };
+  window.delComp = async (id) => { await api(`/api/v1/compliance/${id}`, { method: 'DELETE' }); await bootstrap(); };
+
+  // ==================== LIGHTBOX PREVIEW MODAL ====================
+  window.openMediaPreview = (aid) => {
+    const a = S.assets.find(x => x.id === aid);
+    if (!a) return;
+    document.getElementById('mpTitle').textContent = a.title || a.filename;
+    document.getElementById('mpMeta').textContent = `${a.id} · ${a.content_type} · ${fmtSize(a.size_bytes)}${a.width ? ` · ${a.width}×${a.height}` : ''}${a.duration_ms ? ` · ${fmtDur(a.duration_ms)}` : ''}`;
+    const stage = document.getElementById('mpStage');
+    if (a.kind === 'video') {
+      stage.innerHTML = `<video id="mpVideoEl" src="${a.url}" controls autoplay style="width:100%;max-height:420px;"></video>`;
+    } else if (a.kind === 'audio') {
+      stage.innerHTML = `<div style="padding:36px;width:100%;text-align:center;color:#fff;"><div style="font-size:40px;margin-bottom:10px;">🎙️</div><audio id="mpVideoEl" src="${a.url}" controls style="width:90%;"></audio></div>`;
+    } else {
+      stage.innerHTML = `<img src="${a.url}" style="max-width:100%;max-height:420px;object-fit:contain;" />`;
+    }
+    document.getElementById('mpDetails').innerHTML = `
+      <div><b>存储架构：</b>${cloudBadgeHtml(a)} &nbsp; ${sourceBadgeHtml(a)} &nbsp; <span class="badge b-gray">${escHtml(CAT_LABELS[a.category] || a.category)}</span></div>
+      <div><b>云端存储桶 / Key：</b><span class="mono">${escHtml(a.storage_bucket || '-')} / ${escHtml(a.tos_key || '未同步云端')}</span></div>
+      <div><b>SHA-256 指纹：</b><span class="mono">${escHtml(a.sha256 || '-')}</span></div>
+      ${a.source_url ? `<div><b>原始导入链接：</b><a href="${escHtml(a.source_url)}" target="_blank" style="color:var(--primary);word-break:break-all;">${escHtml(a.source_url)}</a></div>` : ''}
+      ${(a.tags || []).length ? `<div><b>标签：</b>${a.tags.map(t => `<span class="badge b-primary">#${escHtml(t)}</span>`).join(' ')}</div>` : ''}
+    `;
+    document.getElementById('mpActions').innerHTML = `
+      ${a.kind !== 'audio' ? `<button class="btn btn-soft btn-sm" onclick="closeMediaPreview();sendAssetToStudio('${a.id}')">${a.kind==='video'?'🛋️ 设为复刻参考视频':'🎬 加入工作台图池'}</button>` : ''}
+      <a class="btn btn-secondary btn-sm" href="${a.url}" download="${escHtml(a.filename)}">⬇️ 下载原文件</a>
+      <button class="btn btn-secondary btn-sm" onclick="navigator.clipboard&&navigator.clipboard.writeText(location.origin+'${a.url}');toast('📋 已复制平台访问链接')">📋 复制链接</button>
+    `;
+    document.getElementById('mediaPreviewModal').classList.add('open');
+  };
+  window.closeMediaPreview = () => {
+    const v = document.getElementById('mpVideoEl');
+    if (v && v.pause) v.pause();
+    document.getElementById('mediaPreviewModal').classList.remove('open');
+  };
+
+  // ==================== INLINE QUICK UPLOAD + DRAG-DROP + URL INGEST ====================
+  async function uploadFilesBatch(files, category = 'general', onEach = null) {
+    const arr = Array.from(files || []);
+    if (!arr.length) return [];
+    const results = [];
+    const barWrap = document.getElementById('quickUploadBarWrap');
+    const bar = document.getElementById('quickUploadBar');
+    if (barWrap && bar && !onEach) { barWrap.style.display = 'block'; bar.style.width = '10%'; }
+    for (let i = 0; i < arr.length; i++) {
+      const f = arr[i];
+      const fd = new FormData();
+      fd.append('file', f);
+      fd.append('category', category);
+      try {
+        const up = await api('/api/v1/uploads', { method: 'POST', body: fd });
+        results.push(up);
+        if (onEach) onEach(up, i + 1, arr.length);
+      } catch (err) {
+        toast(`❌ ${f.name} 上传失败：${err.message}`);
+      }
+      if (bar && !onEach) bar.style.width = `${Math.round(((i + 1) / arr.length) * 100)}%`;
+    }
+    if (barWrap && !onEach) setTimeout(() => { barWrap.style.display = 'none'; bar.style.width = '0%'; }, 600);
+    return results;
+  }
+
+  document.getElementById('quickFileInput').addEventListener('change', async (e) => {
+    const cat = document.getElementById('quickUrlCat').value || 'general';
+    const res = await uploadFilesBatch(e.target.files, cat);
+    e.target.value = '';
+    if (res.length) {
+      const syncedCnt = res.filter(r => r.sync_status === 'synced').length;
+      const dedupCnt = res.filter(r => r.deduplicated).length;
+      toast(`✓ 已入库 ${res.length} 个文件（☁️ 云端同步 ${syncedCnt}${dedupCnt ? ` · ⚡ 秒传去重 ${dedupCnt}` : ''}）`);
+      await bootstrap();
+    }
+  });
+
+  const qdz = document.getElementById('quickDropZone');
+  if (qdz) {
+    qdz.addEventListener('dragover', (e) => { e.preventDefault(); qdz.classList.add('dragover'); });
+    qdz.addEventListener('dragleave', () => qdz.classList.remove('dragover'));
+    qdz.addEventListener('drop', async (e) => {
+      e.preventDefault(); qdz.classList.remove('dragover');
+      const cat = document.getElementById('quickUrlCat').value || 'general';
+      const res = await uploadFilesBatch(e.dataTransfer.files, cat);
+      if (res.length) { toast(`✓ 拖拽入库成功 ${res.length} 个素材`); await bootstrap(); }
+    });
+  }
+
+  window.quickImportUrl = async () => {
+    const inp = document.getElementById('quickUrlInput');
+    const url = (inp.value || '').trim();
+    if (!url) { toast('⚠️ 请先粘贴图片或视频链接'); return; }
+    const btn = document.getElementById('btnQuickUrl');
+    const cat = document.getElementById('quickUrlCat').value || 'general';
+    btn.disabled = true; btn.textContent = '⏳ 抓取中...';
+    try {
+      const r = await api('/api/v1/assets/import-url', {
+        method: 'POST',
+        body: JSON.stringify({ url, category: cat }),
+      });
+      inp.value = '';
+      const cloudTxt = r.sync_status === 'synced' ? `☁️ 已同步 ${(r.storage_backend||'tos').toUpperCase()}` : '💾 已存本地';
+      toast(`✓ 链接抓取入库成功（${r.kind === 'video' ? '视频' : '图片'} · ${cloudTxt}${r.deduplicated ? ' · ⚡ 秒传去重' : ''}）`);
+      await bootstrap();
+    } catch (e) {
+      toast('❌ 链接抓取失败：' + e.message);
+    } finally {
+      btn.disabled = false; btn.textContent = '⬇️ 抓取入库';
+    }
+  };
+
+  // Global Ctrl+V clipboard image paste when on Assets page or inside Asset modal
+  document.addEventListener('paste', async (e) => {
+    const modalOpen = document.getElementById('assetModal').classList.contains('open');
+    if (!modalOpen && !(S.page === 'assets' && S.assetTab === 'media')) return;
+    const files = Array.from((e.clipboardData && e.clipboardData.files) || []).filter(f => f.type.startsWith('image/'));
+    if (!files.length) return;
+    e.preventDefault();
+    toast('📋 检测到剪贴板图片，正在上传至云端与数据库...');
+    if (modalOpen && S.modalCtx.type !== 'compliance' && S.modalCtx.type !== 'edit_media') {
+      await handleModalFiles(files, false);
+    } else {
+      const res = await uploadFilesBatch(files, document.getElementById('quickUrlCat').value || 'general');
+      if (res.length) { toast(`✓ 剪贴板图片已入库并同步云端`); await bootstrap(); }
+    }
+  });
+
+  // ==================== UNIFIED 3-MODE MEDIA PICKER FOR ALL ASSET MODALS ====================
+  function renderModalPickerBlock(opts) {
+    const ctx = S.modalCtx;
+    const isSingle = !!opts.single;
+    const acceptAttr = opts.acceptKind === 'image'
+      ? 'image/jpeg,image/png,image/webp'
+      : 'image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm,audio/mpeg,audio/wav,audio/mp4';
+    const libPool = S.assets.filter(a => opts.acceptKind === 'all' || a.kind === opts.acceptKind);
+    const pickedIds = new Set(ctx.items.map(x => x.asset_id || x.id));
+
+    return `
+      <div style="border:1px solid var(--border);border-radius:11px;padding:12px;background:#fafbff;">
+        <div class="field-lbl" style="margin-bottom:8px;">
+          <span>${escHtml(opts.label || '媒体素材（支持本地上传 / 输入链接 / 素材库勾选）')}</span>
+          <span class="mono" style="color:var(--primary);">已选 ${ctx.items.length} 项${isSingle ? '（单选）' : ''}</span>
+        </div>
+        <div class="tab-bar">
+          <button type="button" class="tab-btn ${ctx.pickerTab==='upload'?'active':''}" onclick="setModalPickerTab('upload')">📁 本地上传</button>
+          <button type="button" class="tab-btn ${ctx.pickerTab==='url'?'active':''}" onclick="setModalPickerTab('url')">🔗 输入链接导入</button>
+          ${opts.showLibrary !== false ? `<button type="button" class="tab-btn ${ctx.pickerTab==='library'?'active':''}" onclick="setModalPickerTab('library')">🗂️ 从素材库选 (${libPool.length})</button>` : ''}
+        </div>
+
+        <div style="display:${ctx.pickerTab==='upload'?'block':'none'};">
+          <div class="drop-zone" id="modalDropZone" onclick="document.getElementById('modalFileInput').click()" ondragover="event.preventDefault();this.classList.add('dragover')" ondragleave="this.classList.remove('dragover')" ondrop="event.preventDefault();this.classList.remove('dragover');window._onModalDrop(event)">
+            <div style="font-weight:700;font-size:12.5px;color:var(--primary);">📤 点击选择或拖拽文件至此（支持 Ctrl+V 粘贴截图）</div>
+            <div style="font-size:11px;color:var(--text-sub);">${opts.acceptKind==='image'?'支持 JPG / PNG / WEBP':'支持 JPG/PNG/WEBP 图片、MP4/MOV/WEBM 视频、MP3/WAV 音频'} · 自动存入云端对象存储</div>
+            <input type="file" id="modalFileInput" accept="${acceptAttr}" ${isSingle?'':'multiple'} style="display:none;" onchange="window._onModalFileSelect(this)" />
+          </div>
+          <div class="mono" id="modalUploadStatus" style="margin-top:6px;color:var(--primary);"></div>
+        </div>
+
+        <div style="display:${ctx.pickerTab==='url'?'block':'none'};">
+          <textarea id="modalUrlTextarea" rows="${isSingle?2:3}" placeholder="${isSingle?'粘贴 1 条 https://... 图片或视频链接':'粘贴 1 条或多条 https://... 图片/视频链接（每行一条，支持批量拉取入库）'}"></textarea>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:7px;">
+            <span style="font-size:11px;color:var(--text-muted);">服务端安全抓取 → 魔数校验 → 自动写入云存储与 DB</span>
+            <button type="button" class="btn btn-primary btn-sm" id="btnModalUrlImport" onclick="window._onModalUrlImport()">⬇️ 拉取并添加</button>
+          </div>
+        </div>
+
+        ${opts.showLibrary !== false ? `
+        <div style="display:${ctx.pickerTab==='library'?'block':'none'};">
+          ${libPool.length ? `<div class="lib-pick-grid">${libPool.map(a => `
+            <div class="lib-pick-item ${pickedIds.has(a.id)?'picked':''}" onclick="window._toggleLibPick('${a.id}')">
+              ${a.kind==='image' ? `<img src="${a.url}" loading="lazy" />` : a.poster_url ? `<img src="${a.poster_url}" loading="lazy" />` : `<div style="height:82px;display:flex;align-items:center;justify-content:center;background:#0f172a;color:#fff;font-size:22px;">${a.kind==='video'?'🎬':'🎙️'}</div>`}
+              <div style="padding:4px 6px;font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escHtml(a.title || a.filename)}</div>
+              ${pickedIds.has(a.id) ? `<span class="badge b-primary" style="position:absolute;top:4px;right:4px;padding:1px 5px;">✓</span>` : ''}
+            </div>`).join('')}</div>` : `<div style="text-align:center;padding:18px;font-size:12px;color:var(--text-muted);">素材库暂无可选文件，请先本地上传或输入链接导入。</div>`}
+        </div>` : ''}
+
+        ${ctx.items.length ? `
+        <div class="picker-strip">${ctx.items.map((im, idx) => `
+          <div class="picker-thumb">
+            ${im.kind==='video'
+              ? (im.poster_url ? `<img src="${im.poster_url}" />` : `<video src="${im.url}" muted preload="metadata"></video>`)
+              : im.kind==='audio'
+                ? `<div style="height:100%;display:flex;align-items:center;justify-content:center;color:#fff;font-size:22px;">🎙️</div>`
+                : `<img src="${im.url}" />`}
+            <span class="img-idx">${im.kind==='video'?'🎬':im.kind==='audio'?'🎙️':'#'+(idx+1)}</span>
+            <button type="button" class="img-del" onclick="window._removeModalItem(${idx})">×</button>
+          </div>`).join('')}
+        </div>` : ''}
+      </div>`;
+  }
+
+  function refreshModalPickerOnly() {
+    const slot = document.getElementById('modalPickerSlot');
+    if (slot) slot.innerHTML = renderModalPickerBlock(S.modalCtx.pickerOpts || {});
+  }
+
+  window.setModalCat = (v) => { S.modalCtx.cat = v; };
+  window.setModalPickerTab = (tab) => { S.modalCtx.pickerTab = tab; refreshModalPickerOnly(); };
+  window._removeModalItem = (idx) => { S.modalCtx.items.splice(idx, 1); refreshModalPickerOnly(); };
+  window._toggleLibPick = (aid) => {
+    const a = S.assets.find(x => x.id === aid);
+    if (!a) return;
+    const idx = S.modalCtx.items.findIndex(x => (x.asset_id || x.id) === aid);
+    if (idx >= 0) {
+      S.modalCtx.items.splice(idx, 1);
+    } else {
+      if (S.modalCtx.single) S.modalCtx.items = [a];
+      else S.modalCtx.items.push(a);
+    }
+    refreshModalPickerOnly();
+  };
+
+  async function handleModalFiles(files, isVoice = false) {
+    const arr = Array.from(files || []);
+    if (!arr.length) return;
+    const stEl = document.getElementById(isVoice ? 'modalVoiceStatus' : 'modalUploadStatus');
+    if (stEl) stEl.textContent = `⏳ 正在上传 ${arr.length} 个文件并同步云对象存储...`;
+    const titleVal = (document.getElementById('amTitleInput') || {}).value || '';
+    const cat = isVoice ? 'voice' : (S.modalCtx.cat || 'general');
+    const uploaded = [];
+    for (const f of arr) {
+      const fd = new FormData();
+      fd.append('file', f);
+      fd.append('category', cat);
+      if (titleVal.trim()) fd.append('title', titleVal.trim());
+      try {
+        const up = await api('/api/v1/uploads', { method: 'POST', body: fd });
+        uploaded.push(up);
+      } catch (err) { toast(`❌ ${f.name}: ${err.message}`); }
+    }
+    if (uploaded.length) {
+      if (isVoice) {
+        S.modalCtx.voiceAsset = uploaded[0];
+        if (stEl) stEl.textContent = `✓ 已绑定音色：${uploaded[0].filename} (${uploaded[0].sync_status === 'synced' ? '☁️ 已同步云端' : '💾 本地'})`;
+      } else {
+        if (S.modalCtx.single) S.modalCtx.items = [uploaded[0]];
+        else {
+          for (const u of uploaded) {
+            if (!S.modalCtx.items.some(x => (x.asset_id || x.id) === u.id)) S.modalCtx.items.push(u);
+          }
+        }
+        if (stEl) stEl.textContent = `✓ 成功入库 ${uploaded.length} 项`;
+      }
+      await refreshAssetsListQuietly();
+      refreshModalPickerOnly();
+    } else if (stEl) { stEl.textContent = ''; }
+  }
+
+  async function refreshAssetsListQuietly() {
+    try {
+      const assetsRes = await api('/api/v1/assets?limit=300');
+      S.assets = assetsRes.items || [];
+      S.assetCounts = assetsRes.counts || S.assetCounts;
+      document.getElementById('cntMedia').textContent = S.assetCounts.total || S.assets.length;
+    } catch (e) {}
+  }
+
+  window._onModalFileSelect = async (inp) => { await handleModalFiles(inp.files, false); inp.value = ''; };
+  window._onModalDrop = async (e) => { await handleModalFiles(e.dataTransfer.files, false); };
+  window._onModalVoiceFile = async (inp) => { await handleModalFiles(inp.files, true); inp.value = ''; };
+  window._onModalVoiceUrl = async () => {
+    const url = (document.getElementById('amVoiceUrl').value || '').trim();
+    if (!url) { toast('⚠️ 请输入音频直链'); return; }
+    const stEl = document.getElementById('modalVoiceStatus');
+    if (stEl) stEl.textContent = '⏳ 正在拉取音频链接...';
+    try {
+      const up = await api('/api/v1/assets/import-url', { method: 'POST', body: JSON.stringify({ url, category: 'voice' }) });
+      if (up.kind !== 'audio') { toast('⚠️ 该链接不是音频文件'); return; }
+      S.modalCtx.voiceAsset = up;
+      if (stEl) stEl.textContent = `✓ 已抓取音色：${up.filename} (${up.sync_status === 'synced' ? '☁️ 已同步云端' : '💾 本地'})`;
+      await refreshAssetsListQuietly();
+    } catch (e) { toast('❌ 音频抓取失败：' + e.message); if (stEl) stEl.textContent = ''; }
+  };
+
+  window._onModalUrlImport = async () => {
+    const raw = (document.getElementById('modalUrlTextarea').value || '').trim();
+    const urls = raw.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    if (!urls.length) { toast('⚠️ 请至少输入 1 条有效链接'); return; }
+    const btn = document.getElementById('btnModalUrlImport');
+    btn.disabled = true; btn.textContent = '⏳ 拉取入库中...';
+    const titleVal = (document.getElementById('amTitleInput') || {}).value || '';
+    const tagsVal = (document.getElementById('amTagsInput') || {}).value || '';
+    try {
+      const res = await api('/api/v1/assets/import-url', {
+        method: 'POST',
+        body: JSON.stringify({
+          urls: S.modalCtx.single ? [urls[0]] : urls,
+          title: titleVal.trim(),
+          category: S.modalCtx.cat || 'general',
+          tags: tagsVal ? tagsVal.split(/[,，]/).map(s => s.trim()).filter(Boolean) : [],
+        }),
+      });
+      const added = res.items || [];
+      if (added.length) {
+        if (S.modalCtx.single) S.modalCtx.items = [added[0]];
+        else {
+          for (const u of added) {
+            if (!S.modalCtx.items.some(x => (x.asset_id || x.id) === u.id)) S.modalCtx.items.push(u);
+          }
+        }
+        document.getElementById('modalUrlTextarea').value = '';
+        toast(`✓ 成功抓取入库 ${added.length} 项${(res.errors||[]).length ? `（${res.errors.length} 条失败）` : ''}`);
+        await refreshAssetsListQuietly();
+        refreshModalPickerOnly();
+      }
+      if ((res.errors || []).length) toast('⚠️ 部分链接失败：' + res.errors[0].error);
+    } catch (e) {
+      toast('❌ 链接拉取失败：' + e.message);
+    } finally {
+      btn.disabled = false; btn.textContent = '⬇️ 拉取并添加';
+    }
+  };
+
+  window.closeAssetModal = () => { document.getElementById('assetModal').classList.remove('open'); };
+
+  window.openNewAssetModal = () => {
+    if (S.assetTab === 'media') openMediaUploadModal();
+    else if (S.assetTab === 'products') openProductModal(null);
+    else if (S.assetTab === 'hosts') openHostModal(null);
+    else if (S.assetTab === 'scenes') openSceneModal(null);
+    else openComplianceModal();
+  };
+
+  function openMediaUploadModal() {
+    S.modalCtx = {
+      type: 'media', editId: null, items: [], voiceAsset: null, pickerTab: 'upload',
+      acceptKind: 'all', single: false, cat: 'product',
+      pickerOpts: { label: '上传本地图片/视频 或 批量粘贴链接抓取', acceptKind: 'all', single: false, showLibrary: false },
+    };
+    document.getElementById('amTitle').textContent = '🖼️ 新增企业图片 / 视频 / 音频素材';
+    document.getElementById('amSub').textContent = '支持多文件拖拽上传、剪贴板粘贴、批量外链抓取；自动双写云端对象存储与 PostgreSQL 资产表';
+    document.getElementById('amSaveBtn').textContent = '✓ 完成入库';
+    document.getElementById('amBody').innerHTML = `
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <div><label class="field-lbl"><span>素材标题（选填，留空自动用文件名）</span></label><input type="text" id="amTitleInput" placeholder="例如：北欧科技布沙发正面实拍" /></div>
+        <div><label class="field-lbl"><span>素材用途分类</span></label>
+          <select id="amCatSelect" onchange="setModalCat(this.value)">
+            <option value="product">📦 商品素材</option>
+            <option value="reference_video">🛋️ 爆款参考视频</option>
+            <option value="host">🧑‍💼 主播形象</option>
+            <option value="scene">🏡 拍摄场景</option>
+            <option value="voice">🎙️ 主播音色</option>
+            <option value="general">🗂️ 通用素材</option>
+          </select>
+        </div>
+      </div>
+      <div><label class="field-lbl"><span>检索标签（选填，逗号分隔）</span></label><input type="text" id="amTagsInput" placeholder="例如：沙发, 防水, 北美, 竖屏" /></div>
+      <div id="modalPickerSlot"></div>
+    `;
+    refreshModalPickerOnly();
+    document.getElementById('assetModal').classList.add('open');
+  }
+
+  window.openEditMediaMeta = (aid) => {
+    const a = S.assets.find(x => x.id === aid);
+    if (!a) return;
+    S.modalCtx = { type: 'edit_media', editId: aid, items: [], voiceAsset: null };
+    document.getElementById('amTitle').textContent = '✏️ 编辑素材信息';
+    document.getElementById('amSub').textContent = `${a.id} · ${a.filename}`;
+    document.getElementById('amSaveBtn').textContent = '✓ 保存修改';
+    document.getElementById('amBody').innerHTML = `
+      <div><label class="field-lbl"><span>素材标题 *</span></label><input type="text" id="amEditTitle" value="${escHtml(a.title || a.filename)}" /></div>
+      <div><label class="field-lbl"><span>用途分类</span></label>
+        <select id="amEditCat">
+          ${Object.entries(CAT_LABELS).map(([k, lbl]) => `<option value="${k}" ${a.category===k?'selected':''}>${lbl}</option>`).join('')}
+        </select>
+      </div>
+      <div><label class="field-lbl"><span>检索标签（逗号分隔）</span></label><input type="text" id="amEditTags" value="${escHtml((a.tags || []).join(', '))}" /></div>
+    `;
     document.getElementById('assetModal').classList.add('open');
   };
+
+  window.openProductModal = (pid) => {
+    const p = pid ? S.products.find(x => x.id === pid) : null;
+    const initItems = p ? [...(p.images || []), ...(p.videos || [])] : [];
+    S.modalCtx = {
+      type: 'products', editId: p ? p.id : null, items: initItems, voiceAsset: null, pickerTab: 'upload',
+      acceptKind: 'all', single: false, cat: 'product',
+      pickerOpts: { label: '商品主图 / 细节图 / 演示视频（支持上传、链接或从素材库选）', acceptKind: 'all', single: false, showLibrary: true },
+    };
+    document.getElementById('amTitle').textContent = p ? '✏️ 编辑商品 SKU' : '📦 新增商品 SKU';
+    document.getElementById('amSub').textContent = '商品图片与演示视频自动写入云端对象存储并绑定至本 SKU，在工作台可一键带入';
+    document.getElementById('amSaveBtn').textContent = p ? '✓ 保存更新' : '✓ 创建商品 SKU';
+    document.getElementById('amBody').innerHTML = `
+      <div style="display:grid;grid-template-columns:1.4fr 1fr;gap:10px;">
+        <div><label class="field-lbl"><span>商品名称 *</span></label><input type="text" id="amProdName" value="${escHtml(p ? p.name : '')}" placeholder="例如：北欧三防科技布模块化云朵沙发" /></div>
+        <div><label class="field-lbl"><span>展示价格（选填）</span></label><input type="text" id="amProdPrice" value="${escHtml(p ? p.price_display : '')}" placeholder="例如：$899 / 定制面议" /></div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <div><label class="field-lbl"><span>商品类目</span></label>
+          <select id="amProdCat">
+            <option value="sofa" ${p&&p.category==='sofa'?'selected':''}>🛋️ 沙发家具（成品/定制）</option>
+            <option value="home" ${!p||p.category==='home'?'selected':''}>🏡 家居生活</option>
+            <option value="apparel" ${p&&p.category==='apparel'?'selected':''}>👗 服饰鞋包</option>
+            <option value="beauty" ${p&&p.category==='beauty'?'selected':''}>💄 美妆个护</option>
+            <option value="3c" ${p&&p.category==='3c'?'selected':''}>📱 3C 消费电子</option>
+          </select>
+        </div>
+        <div><label class="field-lbl"><span>目标投放市场</span></label><input type="text" id="amProdMarket" value="${escHtml(p ? p.market : 'US TikTok')}" placeholder="例如：US TikTok / EU Meta" /></div>
+      </div>
+      <div><label class="field-lbl"><span>商品详情与核心卖点 *</span></label><textarea id="amProdDetail" rows="3" placeholder="填写材质、规格、使用步骤与核心卖点（用分号或换行分隔）...">${escHtml(p ? p.detail : '')}</textarea></div>
+      <div id="modalPickerSlot"></div>
+    `;
+    refreshModalPickerOnly();
+    document.getElementById('assetModal').classList.add('open');
+  };
+
+  window.openHostModal = (hid) => {
+    const h = hid ? S.hosts.find(x => x.id === hid) : null;
+    const initImg = (h && h.image_asset_id) ? S.assets.find(x => x.id === h.image_asset_id) : null;
+    const initVoice = (h && h.voice_asset_id) ? S.assets.find(x => x.id === h.voice_asset_id) : null;
+    S.modalCtx = {
+      type: 'hosts', editId: h ? h.id : null, items: initImg ? [initImg] : [], voiceAsset: initVoice || null,
+      pickerTab: 'upload', acceptKind: 'image', single: true, cat: 'host',
+      pickerOpts: { label: '主播定妆照 / 形象参考图 *（本地上传 / 链接抓取 / 素材库选图）', acceptKind: 'image', single: true, showLibrary: true },
+    };
+    document.getElementById('amTitle').textContent = h ? `✏️ 编辑主播：${h.name}` : '🧑‍💼 新增企业数字人主播 & 音色';
+    document.getElementById('amSub').textContent = '上传或链接导入的高清主播照与音色样本将存至云端对象存储，口播链路自动调用';
+    document.getElementById('amSaveBtn').textContent = h ? '✓ 保存更新' : '✓ 创建主播档案';
+    document.getElementById('amBody').innerHTML = `
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <div><label class="field-lbl"><span>主播名称 *</span></label><input type="text" id="amHostName" value="${escHtml(h ? h.name : '')}" placeholder="例如：Emily / 欧美家居女主" /></div>
+        <div><label class="field-lbl"><span>风格标签</span></label><input type="text" id="amHostTag" value="${escHtml(h ? h.tag : '')}" placeholder="例如：亲和力 · 北美家居种草" /></div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <div><label class="field-lbl"><span>默认穿搭编号</span></label><input type="text" id="amHostOutfit" value="${escHtml(h ? h.default_outfit : 'C001')}" /></div>
+        <div><label class="field-lbl"><span>默认搭配场地</span></label>
+          <select id="amHostLoc">${S.locations.map(l => `<option value="${l.id}" ${h&&h.default_location===l.id?'selected':''}>${escHtml(l.name)} (${l.id})</option>`).join('')}</select>
+        </div>
+      </div>
+      <div id="modalPickerSlot"></div>
+      <div style="border:1px solid var(--border);border-radius:10px;padding:11px;background:var(--surface-2);">
+        <div class="field-lbl"><span>🎙️ 主播参考音色（选填，支持 WAV/MP3 上传或外链导入）</span></div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <input type="file" id="amVoiceFile" accept="audio/mpeg,audio/wav,audio/mp4" style="display:none;" onchange="window._onModalVoiceFile(this)" />
+          <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('amVoiceFile').click()">📁 上传音频</button>
+          <input type="text" id="amVoiceUrl" placeholder="或粘贴 https://... 音频直链" style="flex:1;min-width:160px;" />
+          <button type="button" class="btn btn-soft btn-sm" onclick="window._onModalVoiceUrl()">🔗 抓取</button>
+        </div>
+        <div class="mono" id="modalVoiceStatus" style="margin-top:6px;color:var(--green);">${initVoice ? `✓ 已绑定音色：${escHtml(initVoice.filename)}` : ''}</div>
+      </div>
+      <div><label class="field-lbl"><span>人设与口播气质说明（选填）</span></label><textarea id="amHostMd" rows="2" placeholder="描述主播年龄感、手势习惯、口播语气...">${escHtml(h ? (h.profile_markdown || '') : '')}</textarea></div>
+    `;
+    refreshModalPickerOnly();
+    document.getElementById('assetModal').classList.add('open');
+  };
+
+  window.openSceneModal = (lid) => {
+    const l = lid ? S.locations.find(x => x.id === lid) : null;
+    const initImg = (l && l.image_asset_id) ? S.assets.find(x => x.id === l.image_asset_id) : null;
+    S.modalCtx = {
+      type: 'scenes', editId: l ? l.id : null, items: initImg ? [initImg] : [], voiceAsset: null,
+      pickerTab: 'upload', acceptKind: 'image', single: true, cat: 'scene',
+      pickerOpts: { label: '拍摄场景实景图 *（本地上传 / 链接抓取 / 素材库选图）', acceptKind: 'image', single: true, showLibrary: true },
+    };
+    document.getElementById('amTitle').textContent = l ? `✏️ 编辑场景：${l.name}` : '🏡 新增拍摄场景';
+    document.getElementById('amSub').textContent = '上传或链接导入的实景空间图将自动同步云对象存储，供口播与融图链路调用';
+    document.getElementById('amSaveBtn').textContent = l ? '✓ 保存更新' : '✓ 创建拍摄场景';
+    document.getElementById('amBody').innerHTML = `
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <div><label class="field-lbl"><span>场地名称 *</span></label><input type="text" id="amSceneName" value="${escHtml(l ? l.name : '')}" placeholder="例如：加州阳光挑高客厅" /></div>
+        <div><label class="field-lbl"><span>空间风格标签</span></label><input type="text" id="amSceneTag" value="${escHtml(l ? l.tag : '')}" placeholder="例如：北美极简 · 落地窗自然光" /></div>
+      </div>
+      <div><label class="field-lbl"><span>空间材质与光线描述</span></label><textarea id="amSceneDesc" rows="2" placeholder="描述地面材质、采光方向、家具陈设氛围，帮助 AI 稳定保持空间一致性...">${escHtml(l ? l.description : '')}</textarea></div>
+      <div id="modalPickerSlot"></div>
+    `;
+    refreshModalPickerOnly();
+    document.getElementById('assetModal').classList.add('open');
+  };
+
+  function openComplianceModal() {
+    S.modalCtx = { type: 'compliance', editId: null, items: [], voiceAsset: null };
+    document.getElementById('amTitle').textContent = '🛡️ 新增广告违禁词';
+    document.getElementById('amSub').textContent = '工作台输入商品卖点时将自动实时拦截并提供一键安全去敏替换';
+    document.getElementById('amSaveBtn').textContent = '✓ 保存词条';
+    document.getElementById('amBody').innerHTML = `
+      <div><label class="field-lbl"><span>违禁词 *</span></label><input type="text" id="amF1" placeholder="例如：100% 永不褪色 / Cure" /></div>
+      <div><label class="field-lbl"><span>安全替代表达</span></label><input type="text" id="amF2" placeholder="例如：持久耐脏抗污 / Helps support" /></div>
+      <div><label class="field-lbl"><span>适用广告平台</span></label><input type="text" id="amF3" value="TikTok / Meta" /></div>
+    `;
+    document.getElementById('assetModal').classList.add('open');
+  }
+
   window.saveNewAsset = async () => {
-    const f1 = document.getElementById('amF1').value.trim();
-    const f2 = document.getElementById('amF2').value.trim();
-    if (!f1) return;
-    if (S.assetTab === 'compliance') {
-      await api('/api/v1/compliance', { method: 'POST', body: JSON.stringify({ blocked_term: f1, safe_alternative: f2 }) });
-    } else {
-      await api('/api/v1/products', { method: 'POST', body: JSON.stringify({ name: f1, detail: f2, image_asset_ids: S.uploadedImages.map(i => i.asset_id) }) });
+    const ctx = S.modalCtx;
+    try {
+      if (ctx.type === 'media') {
+        // If user pasted URLs in URL tab without clicking "拉取并添加", import them automatically on Save!
+        const urlBox = document.getElementById('modalUrlTextarea');
+        if (ctx.pickerTab === 'url' && urlBox && urlBox.value.trim()) {
+          await window._onModalUrlImport();
+        }
+        if (!ctx.items.length) {
+          toast('⚠️ 请先上传本地文件或输入链接拉取至少 1 项素材'); return;
+        }
+        // Apply title/category/tags edits if single item
+        const tVal = (document.getElementById('amTitleInput') || {}).value || '';
+        const cVal = (document.getElementById('amCatSelect') || {}).value || 'general';
+        const tagsVal = (document.getElementById('amTagsInput') || {}).value || '';
+        const tagsArr = tagsVal ? tagsVal.split(/[,，]/).map(s => s.trim()).filter(Boolean) : [];
+        for (const it of ctx.items) {
+          await api(`/api/v1/assets/${it.id || it.asset_id}`, {
+            method: 'PATCH',
+            body: JSON.stringify({
+              title: ctx.items.length === 1 && tVal.trim() ? tVal.trim() : undefined,
+              category: cVal,
+              tags: tagsArr.length ? tagsArr : undefined,
+            }),
+          });
+        }
+        closeAssetModal();
+        toast(`✓ 已将 ${ctx.items.length} 项媒体素材保存至云端与数据库`);
+        await bootstrap();
+      } else if (ctx.type === 'edit_media') {
+        const title = document.getElementById('amEditTitle').value.trim();
+        if (!title) { toast('⚠️ 标题不能为空'); return; }
+        const cat = document.getElementById('amEditCat').value;
+        const tags = document.getElementById('amEditTags').value.split(/[,，]/).map(s => s.trim()).filter(Boolean);
+        await api(`/api/v1/assets/${ctx.editId}`, { method: 'PATCH', body: JSON.stringify({ title, category: cat, tags }) });
+        closeAssetModal(); toast('✓ 素材信息已更新'); await bootstrap();
+      } else if (ctx.type === 'products') {
+        const name = document.getElementById('amProdName').value.trim();
+        const detail = document.getElementById('amProdDetail').value.trim();
+        if (!name) { toast('⚠️ 请填写商品名称'); return; }
+        const urlBox = document.getElementById('modalUrlTextarea');
+        if (ctx.pickerTab === 'url' && urlBox && urlBox.value.trim()) await window._onModalUrlImport();
+        const image_asset_ids = ctx.items.filter(x => x.kind === 'image').map(x => x.asset_id || x.id);
+        const video_asset_ids = ctx.items.filter(x => x.kind === 'video').map(x => x.asset_id || x.id);
+        const payload = {
+          name,
+          price_display: document.getElementById('amProdPrice').value.trim(),
+          category: document.getElementById('amProdCat').value,
+          market: document.getElementById('amProdMarket').value.trim() || 'US TikTok',
+          detail,
+          image_asset_ids,
+          video_asset_ids,
+        };
+        if (ctx.editId) {
+          await api(`/api/v1/products/${ctx.editId}`, { method: 'PATCH', body: JSON.stringify(payload) });
+          toast('✓ 商品 SKU 已更新');
+        } else {
+          await api('/api/v1/products', { method: 'POST', body: JSON.stringify(payload) });
+          toast('✓ 商品 SKU 已入库');
+        }
+        closeAssetModal(); await bootstrap();
+      } else if (ctx.type === 'hosts') {
+        const name = document.getElementById('amHostName').value.trim();
+        if (!name) { toast('⚠️ 请填写主播名称'); return; }
+        const urlBox = document.getElementById('modalUrlTextarea');
+        if (ctx.pickerTab === 'url' && urlBox && urlBox.value.trim()) await window._onModalUrlImport();
+        const img = ctx.items[0];
+        const payload = {
+          name,
+          tag: document.getElementById('amHostTag').value.trim(),
+          default_outfit: document.getElementById('amHostOutfit').value.trim() || 'C001',
+          default_location: document.getElementById('amHostLoc').value || 'P001',
+          image_asset_id: img ? (img.asset_id || img.id) : null,
+          voice_asset_id: ctx.voiceAsset ? (ctx.voiceAsset.asset_id || ctx.voiceAsset.id) : null,
+          profile_markdown: document.getElementById('amHostMd').value.trim(),
+        };
+        if (ctx.editId) {
+          await api(`/api/v1/hosts/${ctx.editId}`, { method: 'PATCH', body: JSON.stringify(payload) });
+          toast('✓ 主播档案已更新');
+        } else {
+          await api('/api/v1/hosts', { method: 'POST', body: JSON.stringify(payload) });
+          toast('✓ 主播档案已入库');
+        }
+        closeAssetModal(); await bootstrap();
+      } else if (ctx.type === 'scenes') {
+        const name = document.getElementById('amSceneName').value.trim();
+        if (!name) { toast('⚠️ 请填写场地名称'); return; }
+        const urlBox = document.getElementById('modalUrlTextarea');
+        if (ctx.pickerTab === 'url' && urlBox && urlBox.value.trim()) await window._onModalUrlImport();
+        const img = ctx.items[0];
+        const payload = {
+          name,
+          tag: document.getElementById('amSceneTag').value.trim(),
+          description: document.getElementById('amSceneDesc').value.trim(),
+          image_asset_id: img ? (img.asset_id || img.id) : null,
+        };
+        if (ctx.editId) {
+          await api(`/api/v1/locations/${ctx.editId}`, { method: 'PATCH', body: JSON.stringify(payload) });
+          toast('✓ 拍摄场景已更新');
+        } else {
+          await api('/api/v1/locations', { method: 'POST', body: JSON.stringify(payload) });
+          toast('✓ 拍摄场景已入库');
+        }
+        closeAssetModal(); await bootstrap();
+      } else if (ctx.type === 'compliance') {
+        const f1 = document.getElementById('amF1').value.trim();
+        const f2 = document.getElementById('amF2').value.trim();
+        const f3 = document.getElementById('amF3').value.trim() || 'TikTok / Meta';
+        if (!f1) { toast('⚠️ 请填写违禁词'); return; }
+        await api('/api/v1/compliance', { method: 'POST', body: JSON.stringify({ blocked_term: f1, safe_alternative: f2, platform: f3 }) });
+        closeAssetModal(); toast('✓ 违禁词已保存到 PostgreSQL'); await bootstrap();
+      }
+    } catch (e) {
+      toast('❌ 保存失败：' + e.message);
     }
-    document.getElementById('assetModal').classList.remove('open');
-    toast('✓ 已保存到 PostgreSQL 资产库'); await bootstrap(); renderAssets();
+  };
+
+  // ==================== STUDIO QUICK LINK & LIBRARY PICKER ====================
+  window.openStudioUrlImport = () => {
+    document.getElementById('spTitle').textContent = '🔗 输入图片链接添加到工作台图片池';
+    document.getElementById('spBody').innerHTML = `
+      <div style="display:grid;gap:10px;">
+        <textarea id="spUrlList" rows="3" placeholder="粘贴 1 条或多条 https://... 商品图片链接（每行一条）"></textarea>
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span style="font-size:11.5px;color:var(--text-muted);">自动同步云对象存储并归档至企业素材库</span>
+          <button class="btn btn-primary btn-sm" id="btnSpUrlGo" onclick="doStudioUrlImport()">⬇️ 拉取并加入图片池</button>
+        </div>
+      </div>`;
+    document.getElementById('studioPickModal').classList.add('open');
+  };
+  window.doStudioUrlImport = async () => {
+    const urls = (document.getElementById('spUrlList').value || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    if (!urls.length) { toast('⚠️ 请输入图片链接'); return; }
+    const btn = document.getElementById('btnSpUrlGo');
+    btn.disabled = true; btn.textContent = '⏳ 拉取中...';
+    try {
+      const res = await api('/api/v1/assets/import-url', { method: 'POST', body: JSON.stringify({ urls, category: 'product' }) });
+      const imgs = (res.items || []).filter(x => x.kind === 'image');
+      for (const im of imgs) {
+        if (S.uploadedImages.length >= 8) break;
+        if (!S.uploadedImages.some(x => x.asset_id === im.id)) S.uploadedImages.push({ asset_id: im.id, name: im.title || im.filename, url: im.url });
+      }
+      document.getElementById('studioPickModal').classList.remove('open');
+      await refreshAssetsListQuietly();
+      renderStudio();
+      toast(`✓ 已通过链接添加 ${imgs.length} 张图片至工作台`);
+    } catch (e) { toast('❌ 拉取失败：' + e.message); }
+    finally { btn.disabled = false; btn.textContent = '⬇️ 拉取并加入图片池'; }
+  };
+
+  window.openStudioLibraryPick = () => {
+    const imgs = S.assets.filter(a => a.kind === 'image');
+    const curIds = new Set(S.uploadedImages.map(x => x.asset_id));
+    document.getElementById('spTitle').textContent = `🗂️ 从企业素材库选图（当前已选 ${S.uploadedImages.length} / 8）`;
+    document.getElementById('spBody').innerHTML = imgs.length
+      ? `<div class="lib-pick-grid" style="max-height:360px;">${imgs.map(a => `
+          <div class="lib-pick-item ${curIds.has(a.id)?'picked':''}" onclick="toggleStudioLibImg('${a.id}')">
+            <img src="${a.url}" loading="lazy" />
+            <div style="padding:4px 6px;font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escHtml(a.title || a.filename)}</div>
+            ${curIds.has(a.id)?`<span class="badge b-primary" style="position:absolute;top:4px;right:4px;padding:1px 5px;">✓</span>`:''}
+          </div>`).join('')}</div>
+         <div style="display:flex;justify-content:flex-end;margin-top:12px;">
+           <button class="btn btn-primary btn-sm" onclick="document.getElementById('studioPickModal').classList.remove('open')">完成选择</button>
+         </div>`
+      : `<div style="text-align:center;padding:24px;color:var(--text-muted);">素材库暂无图片，请先前往企业资产库上传或抓取链接。</div>`;
+    document.getElementById('studioPickModal').classList.add('open');
+  };
+  window.toggleStudioLibImg = (aid) => {
+    const a = S.assets.find(x => x.id === aid);
+    if (!a) return;
+    const idx = S.uploadedImages.findIndex(x => x.asset_id === aid);
+    if (idx >= 0) S.uploadedImages.splice(idx, 1);
+    else if (S.uploadedImages.length < 8) S.uploadedImages.push({ asset_id: a.id, name: a.title || a.filename, url: a.url });
+    else toast('⚠️ 最多选择 8 张图片');
+    renderStudio();
+    openStudioLibraryPick();
   };
 
   bootstrap();

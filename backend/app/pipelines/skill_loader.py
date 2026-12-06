@@ -76,26 +76,52 @@ def resolve_host_and_location_media(
             if cand.is_file():
                 result["location_image"] = cand
 
-    # Fallback to DB custom hosts/locations or preview files
+    # Fallback to DB custom hosts/locations (Asset IDs first, then file paths / previews)
+    from app.models.entities import Asset
+
     host_row = db.get(HostProfile, host_id)
-    if host_row and result["host_image"] is None and host_row.preview_url:
-        cand = root / host_row.preview_url.lstrip("/")
-        if cand.is_file():
-            result["host_image"] = cand
-    if host_row and result["voice_audio"] is None and host_row.voice_asset_path:
-        cand = Path(host_row.voice_asset_path)
-        if not cand.is_absolute():
-            cand = root / host_row.voice_asset_path
-        if cand.is_file():
-            result["voice_audio"] = cand
+    if host_row and result["host_image"] is None:
+        if host_row.image_asset_id:
+            a = db.get(Asset, host_row.image_asset_id)
+            if a:
+                if a.tos_key:
+                    result["host_tos_key"] = a.tos_key
+                if Path(a.file_path).is_file():
+                    result["host_image"] = Path(a.file_path)
+        if result["host_image"] is None and host_row.preview_url:
+            cand = root / host_row.preview_url.lstrip("/")
+            if cand.is_file():
+                result["host_image"] = cand
+    if host_row and result["voice_audio"] is None:
+        if host_row.voice_asset_id:
+            va = db.get(Asset, host_row.voice_asset_id)
+            if va:
+                if va.tos_key:
+                    result["voice_tos_key"] = va.tos_key
+                if Path(va.file_path).is_file():
+                    result["voice_audio"] = Path(va.file_path)
+        if result["voice_audio"] is None and host_row.voice_asset_path:
+            cand = Path(host_row.voice_asset_path)
+            if not cand.is_absolute():
+                cand = root / host_row.voice_asset_path
+            if cand.is_file():
+                result["voice_audio"] = cand
 
     loc_row = db.get(LocationProfile, location_id)
-    if loc_row and result["location_image"] is None and loc_row.image_path:
-        cand = Path(loc_row.image_path)
-        if not cand.is_absolute():
-            cand = root / loc_row.image_path.lstrip("/")
-        if cand.is_file():
-            result["location_image"] = cand
+    if loc_row and result["location_image"] is None:
+        if loc_row.image_asset_id:
+            la = db.get(Asset, loc_row.image_asset_id)
+            if la:
+                if la.tos_key:
+                    result["location_tos_key"] = la.tos_key
+                if Path(la.file_path).is_file():
+                    result["location_image"] = Path(la.file_path)
+        if result["location_image"] is None and loc_row.image_path:
+            cand = Path(loc_row.image_path)
+            if not cand.is_absolute():
+                cand = root / loc_row.image_path.lstrip("/")
+            if cand.is_file():
+                result["location_image"] = cand
 
     return result
 
