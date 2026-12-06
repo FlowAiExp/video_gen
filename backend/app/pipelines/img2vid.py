@@ -443,6 +443,13 @@ def _build_i2v_render_props(
 
     total_frames = max(fps * 8, cursor_frame)
 
+    raw_cs = snap.get("caption_style") if isinstance(snap.get("caption_style"), dict) else {}
+    cs_enabled = bool(raw_cs.get("enabled", True))
+    cs_pos = str(raw_cs.get("position") or "bottom_compact").strip()
+    if cs_pos not in {"bottom_compact", "bottom_safe", "top"}:
+        cs_pos = "bottom_compact"
+    caption_style = {"enabled": cs_enabled, "position": cs_pos}
+
     return {
         "projectId": task.id,
         "templateId": tpl["template_id"],
@@ -467,7 +474,7 @@ def _build_i2v_render_props(
             "bgmDuckVolume": 0.08,
         },
         "captions": captions,
-        "captionStyle": {"enabled": True, "position": "bottom_compact"},
+        "captionStyle": caption_style,
         "shots": render_shots,
         "showSafeZone": False,
     }
@@ -807,6 +814,7 @@ def execute_img2vid_step(db: Session, task_id: str, step_key: str) -> dict[str, 
             "category_id": render_props["categoryId"],
             "shots_count": len(render_props["shots"]),
             "captions_count": len(render_props["captions"]),
+            "caption_style": render_props["captionStyle"],
             "render_props": render_props,
         }
         step.status = "running"

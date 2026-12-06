@@ -63,6 +63,7 @@ class TaskCreate(BaseModel):
     creative_requirements: str = ""
     scene_style: str = ""
     scene_count: int | None = Field(default=None, ge=1, le=3)
+    caption_style: dict[str, Any] | None = None
     plot_hint: str = ""
     image_asset_ids: list[str] = Field(default_factory=list)
     host_id: str = "Z001"
@@ -299,6 +300,7 @@ def create_task(
             "creative_requirements": extra_req,
             "scene_style": body.scene_style.strip(),
             "scene_count": body.scene_count,
+            "caption_style": body.caption_style,
             "plot_hint": body.plot_hint.strip(),
             "image_asset_ids": image_ids,
             "host_id": body.host_id or "Z001",

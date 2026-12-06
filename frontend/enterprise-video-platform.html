@@ -281,6 +281,10 @@
                 <div class="vis-grid" id="i2vSceneCountGrid" style="grid-template-columns:repeat(3,1fr);"></div>
               </div>
               <div>
+                <label class="field-lbl"><span>字幕位置（Remotion 4 动态字幕渲染样式）</span></label>
+                <div class="pill-row" id="i2vCaptionPosRow"></div>
+              </div>
+              <div>
                 <label class="field-lbl"><span>目标场景融图风格描述（选填，留空由多模态视觉模型自动设计对应张数的高转化商业场景）</span></label>
                 <input type="text" id="stSceneStyle" placeholder="例如：北美阳光客厅自然窗光、现代极简木质桌面特写..." />
               </div>
@@ -564,6 +568,7 @@
     selectedHost: 'Z001',
     selectedEngine: 'high',
     i2vSceneCount: 2,
+    i2vCaptionMode: 'bottom_compact',
     dur: '15', ratio: '9:16', res: '720p',
     selectedVidIds: new Set(),
     diagTaskId: null, diagId: null, diagTags: new Set(),
@@ -789,6 +794,18 @@
         </div>`).join('');
     }
 
+    const capRow = document.getElementById('i2vCaptionPosRow');
+    if (capRow) {
+      const capOpts = [
+        { val: 'bottom_compact', label: '贴底不遮图' },
+        { val: 'top', label: '顶部上方' },
+        { val: 'bottom_safe', label: '安全区上方' },
+        { val: 'off', label: '关闭字幕' },
+      ];
+      capRow.innerHTML = capOpts.map(o => `
+        <button type="button" class="pill ${S.i2vCaptionMode===o.val?'active':''}" onclick="pickI2VCaptionMode('${o.val}')">${o.label}</button>`).join('');
+    }
+
     // Engines filtered strictly by mode (img2vid never shows AI video model engines)
     const allEngines = (S.liveCfg.engines || []).filter(e => e.enabled);
     let engines = allEngines;
@@ -856,6 +873,7 @@
   }
 
   window.pickI2VSceneCount = (n) => { S.i2vSceneCount = Math.max(1, Math.min(3, Number(n) || 2)); renderStudio(); };
+  window.pickI2VCaptionMode = (m) => { S.i2vCaptionMode = m || 'bottom_compact'; renderStudio(); };
   window.pickHost = (id) => { S.selectedHost = id; renderStudio(); };
   window.renderSofaContextPreview = () => {
     const reg = (document.getElementById('stTargetRegion').value || 'US').toUpperCase();
@@ -950,6 +968,11 @@
       creative_requirements: S.mode === 'img2vid' ? '' : document.getElementById('stCreativeReq').value.trim(),
       scene_style: document.getElementById('stSceneStyle').value.trim(),
       scene_count: S.mode === 'img2vid' ? S.i2vSceneCount : null,
+      caption_style: S.mode === 'img2vid'
+        ? (S.i2vCaptionMode === 'off'
+            ? { enabled: false, position: 'bottom_compact' }
+            : { enabled: true, position: S.i2vCaptionMode })
+        : null,
       image_asset_ids: S.uploadedImages.map(i => i.asset_id),
       host_id: S.selectedHost,
       outfit_id: document.getElementById('stOutfitSelect').value,

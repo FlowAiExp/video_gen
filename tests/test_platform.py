@@ -584,6 +584,7 @@ def test_img2vid_3step_and_sofa_replicate_6step_pipelines(client, monkeypatch):
             "product_name": "单场景测款沙发",
             "product_detail": "防水防猫抓，可拆洗",
             "scene_count": 1,
+            "caption_style": {"enabled": False, "position": "top"},
             "image_asset_ids": [asset_id],
             "params": {"duration": 15, "resolution": "1080p", "ratio": "9:16", "language": "英文"},
         },
@@ -592,6 +593,7 @@ def test_img2vid_3step_and_sofa_replicate_6step_pipelines(client, monkeypatch):
     i2v_1 = client.get(f"/api/v1/tasks/{i2v_1_res.json()['id']}").json()
     assert i2v_1["status"] == "completed"
     assert len(i2v_1["steps"][0]["output_contract"]["fused_scenes"]) == 1
+    assert i2v_1["steps"][2]["input_contract"]["caption_style"] == {"enabled": False, "position": "top"}
     assert i2v_1["steps"][2]["output_contract"]["shots_count"] == 4
     assert i2v_1["steps"][2]["cost_yuan"] == 0.0
 
