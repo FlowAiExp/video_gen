@@ -244,7 +244,7 @@
                 </div>
               </div>
 
-              <div>
+              <div id="creativeReqWrap">
                 <label class="field-lbl"><span id="stCreativeLbl">创作要求 / 特别想法（选填）</span></label>
                 <textarea id="stCreativeReq" rows="2" placeholder="例如：前3秒先展示真实痛点，重点强调可拆洗防猫抓，指定展示灰色款..."></textarea>
               </div>
@@ -736,6 +736,8 @@
     document.getElementById('secI2V').style.display = S.mode === 'img2vid' ? 'flex' : 'none';
     const vmWrap = document.getElementById('videoModelOverrideWrap');
     if (vmWrap) vmWrap.style.display = S.mode === 'img2vid' ? 'none' : 'block';
+    const crWrap = document.getElementById('creativeReqWrap');
+    if (crWrap) crWrap.style.display = S.mode === 'img2vid' ? 'none' : 'block';
     document.getElementById('secSofaRep').style.display = S.mode === 'clone' ? 'flex' : 'none';
 
     // SKU quick load chips
@@ -945,7 +947,7 @@
       name: document.getElementById('stTaskName').value.trim() || null,
       product_name: prodName,
       product_detail: prodDetail,
-      creative_requirements: document.getElementById('stCreativeReq').value.trim(),
+      creative_requirements: S.mode === 'img2vid' ? '' : document.getElementById('stCreativeReq').value.trim(),
       scene_style: document.getElementById('stSceneStyle').value.trim(),
       scene_count: S.mode === 'img2vid' ? S.i2vSceneCount : null,
       image_asset_ids: S.uploadedImages.map(i => i.asset_id),
