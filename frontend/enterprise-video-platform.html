@@ -1,0 +1,1235 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>智影工坊 AI · 企业级跨境电商广告视频生产平台</title>
+  <style>
+    :root {
+      --bg: #f6f8fc; --surface: #ffffff; --surface-2: #f8fafc;
+      --border: #e2e8f0; --border-strong: #cbd5e1;
+      --text: #0f172a; --text-sub: #475569; --text-muted: #94a3b8;
+      --primary: #4f46e5; --primary-hover: #4338ca; --primary-soft: #eef2ff;
+      --green: #10b981; --green-soft: #ecfdf5; --orange: #f59e0b; --orange-soft: #fffbeb;
+      --rose: #f43f5e; --rose-soft: #fff1f2; --cyan: #0ea5e9; --cyan-soft: #f0f9ff;
+      --purple: #7c3aed; --purple-soft: #f5f3ff;
+      --radius: 13px; --shadow-sm: 0 1px 3px rgba(15,23,42,0.05);
+      --font: -apple-system, BlinkMacSystemFont, "PingFang SC", "Inter", "Segoe UI", sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: var(--font); background: var(--bg); color: var(--text); font-size: 13.5px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+    .app-shell { display: grid; grid-template-columns: 244px minmax(0, 1fr); min-height: 100vh; }
+    .sidebar { background: var(--surface); border-right: 1px solid var(--border); padding: 16px 12px; display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
+    .brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px 14px; border-bottom: 1px solid var(--border); margin-bottom: 10px; }
+    .brand-icon { width: 34px; height: 34px; border-radius: 10px; background: linear-gradient(135deg, #4f46e5, #0ea5e9); color: #fff; font-weight: 900; font-size: 16px; display: grid; place-items: center; }
+    .brand-name { font-weight: 800; font-size: 15px; }
+    .brand-ver { font-size: 11px; color: var(--text-muted); }
+    .nav-group { font-size: 10.5px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.6px; padding: 12px 10px 5px; }
+    .nav-item { width: 100%; display: flex; align-items: center; justify-content: space-between; padding: 9px 11px; border-radius: 9px; border: none; background: transparent; color: var(--text); font-size: 13.5px; font-weight: 700; cursor: pointer; margin-bottom: 2px; text-align: left; }
+    .nav-item:hover { background: var(--surface-2); }
+    .nav-item.active { background: var(--primary-soft); color: var(--primary); }
+    .nav-sub { padding-left: 10px; margin-bottom: 6px; }
+    .nav-sub-item { width: 100%; display: flex; align-items: center; justify-content: space-between; padding: 7.5px 10px; border-radius: 8px; border: none; background: transparent; color: var(--text-sub); font-size: 12.8px; font-weight: 600; cursor: pointer; margin-bottom: 2px; text-align: left; }
+    .nav-sub-item:hover { background: var(--surface-2); color: var(--text); }
+    .nav-sub-item.active { background: var(--primary-soft); color: var(--primary); font-weight: 700; }
+    .nav-sub-item.coming { opacity: 0.62; }
+    .sidebar-footer { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--border); }
+    .credits-box { background: var(--surface-2); border: 1px solid var(--border); border-radius: 11px; padding: 11px; margin-bottom: 10px; }
+    .main-wrap { display: flex; flex-direction: column; min-width: 0; }
+    .topbar { height: 58px; background: var(--surface); border-bottom: 1px solid var(--border); padding: 0 22px; display: flex; align-items: center; justify-content: space-between; gap: 12px; position: sticky; top: 0; z-index: 20; }
+    .content { padding: 20px 24px 48px; max-width: 1460px; width: 100%; margin: 0 auto; }
+    .page-view { display: none; }
+    .page-view.active { display: block; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px 20px; box-shadow: var(--shadow-sm); margin-bottom: 16px; }
+    .hero-banner { background: linear-gradient(135deg, #1e1b4b, #312e81 55%, #0369a1); color: #fff; border-radius: 16px; padding: 24px 26px; margin-bottom: 18px; }
+    .mode-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 18px; }
+    .mode-card { background: var(--surface); border: 1.5px solid var(--border); border-radius: 14px; padding: 16px; cursor: pointer; transition: all 0.15s; display: flex; flex-direction: column; gap: 8px; }
+    .mode-card:hover { border-color: var(--primary); transform: translateY(-1px); }
+    .mode-card.coming { opacity: 0.7; background: #f8fafc; }
+    .bs-workspace { display: grid; grid-template-columns: minmax(0, 1.85fr) minmax(300px, 1fr); gap: 18px; align-items: start; }
+    .bs-section { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; margin-bottom: 14px; display: flex; flex-direction: column; gap: 13px; }
+    .sec-num { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--primary); color: #fff; font-size: 12px; font-weight: 800; }
+    .img-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 9px; }
+    .img-slot { aspect-ratio: 1; border-radius: 10px; border: 1px solid var(--border); overflow: hidden; position: relative; background: var(--surface-2); }
+    .img-slot img { width: 100%; height: 100%; object-fit: cover; }
+    .img-del { position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; border-radius: 50%; border: none; background: rgba(15,23,42,0.75); color: #fff; cursor: pointer; font-size: 12px; }
+    .img-idx { position: absolute; bottom: 4px; left: 4px; background: rgba(15,23,42,0.75); color: #fff; font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 5px; }
+    .img-add { aspect-ratio: 1; border-radius: 10px; border: 1.5px dashed var(--border-strong); display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; color: var(--primary); font-size: 12px; font-weight: 700; background: var(--primary-soft); }
+    .vis-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+    .vis-card { border: 1.5px solid var(--border); border-radius: 11px; overflow: hidden; cursor: pointer; background: #fff; transition: all 0.14s; }
+    .vis-card.active { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(79,70,229,0.14); }
+    .vis-thumb { height: 96px; background: #0f172a; overflow: hidden; position: relative; }
+    .vis-thumb img { width: 100%; height: 100%; object-fit: cover; }
+    .vis-body { padding: 8px 10px; }
+    .pill-row { display: flex; flex-wrap: wrap; gap: 6px; }
+    .pill { padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border-strong); background: #fff; font-size: 12.5px; font-weight: 600; cursor: pointer; color: var(--text-sub); }
+    .pill.active { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); }
+    .pill:disabled { opacity: 0.45; cursor: not-allowed; text-decoration: line-through; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 14px; border-radius: 9px; font-size: 12.8px; font-weight: 700; border: 1px solid transparent; cursor: pointer; text-decoration: none; white-space: nowrap; }
+    .btn-sm { padding: 5.5px 10px; font-size: 12px; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-secondary { background: #fff; color: var(--text); border-color: var(--border-strong); }
+    .btn-soft { background: var(--primary-soft); color: var(--primary); border-color: #c7d2fe; }
+    .btn-danger { background: var(--rose-soft); color: var(--rose); border-color: #fecdd3; }
+    .badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 700; white-space: nowrap; }
+    .b-primary { background: var(--primary-soft); color: var(--primary); }
+    .b-green { background: var(--green-soft); color: #059669; }
+    .b-orange { background: var(--orange-soft); color: #d97706; }
+    .b-rose { background: var(--rose-soft); color: #e11d48; }
+    .b-cyan { background: var(--cyan-soft); color: #0284c7; }
+    .b-purple { background: var(--purple-soft); color: var(--purple); }
+    .b-gray { background: #f1f5f9; color: var(--text-sub); }
+    input[type="text"], input[type="number"], select, textarea { width: 100%; padding: 8px 11px; border: 1px solid var(--border-strong); border-radius: 9px; font-family: inherit; font-size: 13px; color: var(--text); background: #fff; outline: none; }
+    input:focus, select:focus, textarea:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(79,70,229,0.12); }
+    .field-lbl { font-size: 12px; font-weight: 700; color: var(--text); display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; }
+    .kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
+    .kpi-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+    .job-card { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 15px 16px; margin-bottom: 12px; }
+    .steps-bar { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 7px; margin-top: 10px; }
+    .step-pill { padding: 7px 9px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-2); cursor: pointer; font-size: 11.5px; display: flex; flex-direction: column; gap: 2px; transition: all 0.12s; }
+    .step-pill:hover { border-color: var(--primary); }
+    .step-pill.succeeded { background: var(--green-soft); border-color: #a7f3d0; color: #065f46; }
+    .step-pill.running { background: var(--cyan-soft); border-color: #7dd3fc; color: #0369a1; }
+    .step-pill.failed { background: var(--rose-soft); border-color: #fda4af; color: #be123c; }
+    .step-pill.skipped { opacity: 0.55; }
+    .vid-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; }
+    .vid-card { background: #fff; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; }
+    .vid-thumb { height: 220px; background: #0f172a; position: relative; cursor: pointer; overflow: hidden; }
+    .vid-thumb img, .vid-thumb video { width: 100%; height: 100%; object-fit: cover; }
+    .vid-body { padding: 12px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
+    .asset-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
+    .asset-card { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 13px; display: flex; flex-direction: column; gap: 8px; }
+    .modal-mask { position: fixed; inset: 0; background: rgba(15,23,42,0.52); display: none; align-items: center; justify-content: center; z-index: 100; padding: 16px; backdrop-filter: blur(2px); }
+    .modal-mask.open { display: flex; }
+    .modal-box { background: #fff; border-radius: 15px; width: 100%; max-width: 680px; padding: 20px; box-shadow: 0 24px 60px rgba(15,23,42,0.24); max-height: 92vh; overflow-y: auto; }
+    .code-box { background: #0f172a; color: #e2e8f0; font-family: var(--mono); font-size: 11.5px; padding: 12px; border-radius: 10px; max-height: 260px; overflow: auto; white-space: pre-wrap; word-break: break-word; }
+    .regen-tag { padding: 6px 11px; border-radius: 8px; border: 1px solid var(--border-strong); background: #fff; font-size: 12px; font-weight: 600; cursor: pointer; }
+    .regen-tag.active { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); }
+    .toast { position: fixed; bottom: 24px; right: 24px; background: #0f172a; color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 13px; font-weight: 600; box-shadow: 0 10px 30px rgba(15,23,42,0.25); display: none; z-index: 200; }
+    .sticky-bar { position: sticky; bottom: 12px; background: rgba(255,255,255,0.96); backdrop-filter: blur(8px); border: 1.5px solid #c7d2fe; border-radius: 14px; padding: 13px 16px; box-shadow: 0 10px 28px rgba(79,70,229,0.12); display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .mono { font-family: var(--mono); font-size: 11.5px; }
+    @media (max-width: 1080px) { .bs-workspace, .mode-grid, .kpi-row { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+<div class="app-shell">
+  <!-- LEFT SIDEBAR -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-icon">智</div>
+      <div>
+        <div class="brand-name">智影工坊 AI</div>
+        <div class="brand-ver">企业级跨境广告视频平台</div>
+      </div>
+    </div>
+
+    <div class="nav-group">创意与生产</div>
+    <button class="nav-item active" data-page="home" onclick="switchPage('home')"><span>🏠 创作中心 · 首页</span></button>
+    <button class="nav-item" data-page="studio" onclick="switchPage('studio')"><span>🎬 AI 编导工作台</span></button>
+    <div class="nav-sub" id="sidebarModes"></div>
+
+    <button class="nav-item" data-page="tasks" onclick="openVideoSub('queue')"><span>🎞️ 视频管理</span></button>
+    <div class="nav-sub">
+      <button class="nav-sub-item" id="subQueueBtn" onclick="openVideoSub('queue')"><span>⏳ 生成任务队列</span><span class="badge b-cyan" id="badgeQueue">0</span></button>
+      <button class="nav-sub-item" id="subLibBtn" onclick="openVideoSub('library')"><span>🎞️ 成品视频库</span><span class="badge b-gray" id="badgeLib">0</span></button>
+    </div>
+
+    <div class="nav-group">企业资产库</div>
+    <button class="nav-item" data-page="assets" onclick="openAssetSub('products')"><span>🗂️ 资产与合规库</span></button>
+    <div class="nav-sub">
+      <button class="nav-sub-item" onclick="openAssetSub('products')"><span>📦 商品 SKU 库</span><span class="badge b-gray" id="cntProducts">0</span></button>
+      <button class="nav-sub-item" onclick="openAssetSub('hosts')"><span>🧑‍💼 主播 & 音色</span><span class="badge b-gray" id="cntHosts">0</span></button>
+      <button class="nav-sub-item" onclick="openAssetSub('scenes')"><span>🏡 拍摄场景库</span><span class="badge b-gray" id="cntScenes">0</span></button>
+      <button class="nav-sub-item" onclick="openAssetSub('compliance')"><span>🛡️ 广告合规词库</span><span class="badge b-gray" id="cntComp">0</span></button>
+    </div>
+
+    <div class="sidebar-footer">
+      <div class="credits-box">
+        <div style="display:flex;justify-content:space-between;font-size:11.5px;font-weight:700;"><span>算力配额余量</span><span class="badge b-primary" id="userRoleBadge">超级管理员</span></div>
+        <div style="font-size:20px;font-weight:800;margin-top:4px;color:var(--primary);" id="userCreditsVal">-</div>
+      </div>
+      <a class="btn btn-soft btn-sm" style="width:100%;" href="/admin" target="_blank">⚙️ 打开企业管理后台 ↗</a>
+    </div>
+  </aside>
+
+  <!-- MAIN AREA -->
+  <div class="main-wrap">
+    <header class="topbar">
+      <div style="display:flex;align-items:center;gap:10px;">
+        <b style="font-size:14.5px;">🏢 FlowAI 跨境电商视频生产工作台</b>
+        <span class="badge b-green">● PostgreSQL 契约驱动 · Celery 4 队列</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <button class="btn btn-secondary btn-sm" onclick="openVideoSub('queue')" id="topQueueBtn">⏳ 任务队列 (0)</button>
+        <button class="btn btn-primary btn-sm" onclick="openStudioMode('avatar')">+ 新建口播视频</button>
+        <a class="btn btn-secondary btn-sm" href="/admin" target="_blank">⚙️ 模型/链路配置</a>
+      </div>
+    </header>
+
+    <main class="content">
+      <!-- ==================== PAGE 1: HOME ==================== -->
+      <section class="page-view active" id="page-home">
+        <div class="hero-banner">
+          <h1 style="font-size:21px;font-weight:800;margin-bottom:6px;">全链路标准化契约驱动 · 跨境电商高转化广告视频平台</h1>
+          <p style="font-size:13px;opacity:0.88;margin-bottom:14px;">口播带货（Lean v2 去 DSH 纯 Python 版） · 图生视频（场景融图 → 分镜配音 → Remotion 4 运镜合成） · 沙发爆款复刻（成品/定制 6 步引擎已上线） · 成片不满意 AI 读取契约自动定位诊断</p>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;">
+            <button class="btn btn-primary" style="background:#f59e0b;" onclick="openStudioMode('clone')">🛋️ 开始沙发爆款复刻</button>
+            <button class="btn btn-secondary" onclick="openStudioMode('avatar')">🗣️ 口播带货创作</button>
+            <button class="btn btn-secondary" onclick="openStudioMode('img2vid')">🖼️ 图生视频（3步直通）</button>
+            <button class="btn btn-secondary" onclick="openVideoSub('queue')">⏳ 查看任务与步骤契约</button>
+          </div>
+        </div>
+
+        <h2 style="font-size:15.5px;font-weight:800;margin-bottom:10px;">选择创作链路（动态同步自管理后台模块开关）</h2>
+        <div class="mode-grid" id="homeModeGrid"></div>
+
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+            <b>🎞️ 最近生成的任务与成片</b>
+            <button class="btn btn-soft btn-sm" onclick="openVideoSub('library')">进入成品视频库 →</button>
+          </div>
+          <div id="homeRecentList"></div>
+        </div>
+      </section>
+
+      <!-- ==================== PAGE 2: AI STUDIO ==================== -->
+      <section class="page-view" id="page-studio">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px;">
+          <div>
+            <h2 style="font-size:18px;font-weight:800;" id="studioTitle">🗣️ 口播带货</h2>
+            <div style="font-size:12.5px;color:var(--text-sub);" id="studioSub"></div>
+          </div>
+          <span class="badge b-primary" id="studioChainBadge">lean-minimal-v2</span>
+        </div>
+
+        <div id="studioComingNotice" class="card" style="display:none;border-color:#fde68a;background:#fffbeb;">
+          <b style="color:#b45309;">🔒 当前模式在管理后台处于「待开放」状态</b>
+          <p style="font-size:12.5px;color:#92400e;margin-top:4px;">该链路底层 6 步引擎已完整构建就绪。如需启用「🛋️ 沙发爆款视频复刻（成品/定制）」，请前往 <a href="/admin" target="_blank" style="color:var(--primary);font-weight:700;">管理后台 → 功能模块与规格开关</a> 一键切换为「全员上线」后刷新即可！</p>
+        </div>
+
+        <div class="bs-workspace" id="studioFormWrap">
+          <div>
+            <!-- SECTION 1: 商品资料 & 单图片池 -->
+            <div class="bs-section">
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+                <div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14.5px;"><span class="sec-num">1</span> 商品资料与图片池</div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;" id="skuQuickPicker"></div>
+              </div>
+
+              <div>
+                <div class="field-lbl">
+                  <span>商品与搭配混合图片池 * <span style="font-weight:500;color:var(--text-muted);">（最多 8 张；按 lean-minimal-v2 混放多色/搭配图，AI 自动分角色与分色取图）</span></span>
+                  <span class="mono" style="color:var(--primary);" id="imgCountLbl">0 / 8</span>
+                </div>
+                <div class="img-grid" id="studioImgGrid"></div>
+                <input type="file" id="studioFileInput" accept="image/jpeg,image/png,image/webp" multiple style="display:none;" />
+              </div>
+
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                <div><label class="field-lbl"><span>商品名称 *</span></label><input type="text" id="stProdName" placeholder="例如：CloudSpine 人体工学护腰坐垫 / 模块化雪尼尔沙发" /></div>
+                <div><label class="field-lbl"><span>任务名称（选填）</span></label><input type="text" id="stTaskName" placeholder="留空自动按商品+模式命名" /></div>
+              </div>
+
+              <div>
+                <label class="field-lbl">
+                  <span>商品详情与核心卖点 *</span>
+                  <span style="font-size:11.5px;color:var(--text-muted);" id="spLenLbl">0 字</span>
+                </label>
+                <textarea id="stProdDetail" rows="4" oninput="checkCompliance()" placeholder="填写商品规格、材质、安装/使用步骤与核心卖点（口播链路 step0 自动拆分为商品事实、卖点声明与操作流程）..."></textarea>
+                <div id="compAlert" style="display:none;margin-top:7px;padding:8px 11px;border-radius:8px;background:#fff1f2;border:1px solid #fecdd3;color:#be123c;font-size:12px;justify-content:space-between;align-items:center;gap:8px;">
+                  <span id="compMsg"></span>
+                  <button type="button" class="btn btn-secondary btn-sm" onclick="sanitizeDetail()">✨ 一键安全去敏</button>
+                </div>
+              </div>
+
+              <div>
+                <label class="field-lbl"><span id="stCreativeLbl">创作要求 / 特别想法（选填）</span></label>
+                <textarea id="stCreativeReq" rows="2" placeholder="例如：前3秒先展示真实痛点，重点强调可拆洗防猫抓，指定展示灰色款..."></textarea>
+              </div>
+            </div>
+
+            <!-- SECTION 2A: 口播主播与场地 -->
+            <div class="bs-section" id="secAnchorHost">
+              <div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14.5px;"><span class="sec-num">2</span> 主播造型与拍摄场地</div>
+              <div>
+                <div class="field-lbl"><span>选择主播（按编号直传 step2 & step_final，不经过 step0/1）</span></div>
+                <div class="vis-grid" id="studioHostGrid"></div>
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                <div>
+                  <label class="field-lbl"><span>主播基础穿搭</span></label>
+                  <select id="stOutfitSelect">
+                    <option value="C002">C002 默认日常穿搭 (推荐)</option>
+                    <option value="C001">C001 休闲基础穿搭</option>
+                    <option value="C003">C003 蓝灰细横纹连衣裙 + 裸粉细跟</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="field-lbl"><span>拍摄场地</span></label>
+                  <select id="stLocationSelect"></select>
+                </div>
+              </div>
+            </div>
+
+            <!-- SECTION 2B: 图生视频融图风格 -->
+            <div class="bs-section" id="secI2V" style="display:none;">
+              <div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14.5px;"><span class="sec-num">2</span> 图生视频三步直通配置（场景融图 → 分镜配音 → Remotion 4 运镜合成）</div>
+              <div>
+                <label class="field-lbl"><span>目标场景融图风格描述（选填，留空由多模态视觉模型自动设计 3 组高转化商业场景）</span></label>
+                <input type="text" id="stSceneStyle" placeholder="例如：北美阳光客厅自然窗光、现代极简木质桌面特写..." />
+              </div>
+              <div style="padding:10px 12px;border-radius:9px;background:var(--cyan-soft);border:1px solid #bae6fd;font-size:12px;color:#0369a1;">
+                ✨ 参考 ai_export_ads_video 方案：提交后全自动执行「阶段1 场景融图 (rembg+gpt-image-2.6) → 阶段2 分镜配音 (gemini-3.8-flash+CosyVoice) → 阶段3 运镜合成 (Remotion 4 + Headless Chromium + FFmpeg，不使用 AI 生视频模型，零商品变形)」。
+              </div>
+            </div>
+
+            <!-- SECTION 2C: 沙发视频复刻专用配置 -->
+            <div class="bs-section" id="secSofaRep" style="display:none;">
+              <div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14.5px;"><span class="sec-num">2</span> 🛋️ 沙发爆款复刻配置（成品 / 定制 + 区域人文适配 + 爆款骨架）</div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                <div>
+                  <label class="field-lbl"><span>沙发业务类型</span></label>
+                  <select id="stSofaType" onchange="renderSofaContextPreview()">
+                    <option value="ready_to_ship">📦 成品现货款（主打压缩箱/暴力测试/现货快发）</option>
+                    <option value="made_to_order">🎨 定制款（主打尺寸模块/色卡面料/工厂直供）</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="field-lbl"><span>目标投放国家/地区人文库</span></label>
+                  <select id="stTargetRegion" onchange="renderSofaContextPreview()"></select>
+                </div>
+              </div>
+              <div id="sofaMarketPreview" style="padding:10px 12px;border-radius:10px;background:#f8fafc;border:1px solid var(--border);font-size:12px;color:var(--text-sub);line-height:1.55;"></div>
+              <div>
+                <label class="field-lbl"><span>爆款转化骨架模板（可直接复用已验证的 TikTok 沙发爆款结构，也可叠加下方参考视频）</span></label>
+                <select id="stSofaBlueprint" onchange="renderSofaContextPreview()"></select>
+                <div id="sofaBlueprintPreview" style="font-size:11.5px;color:var(--primary);margin-top:4px;"></div>
+              </div>
+              <div>
+                <label class="field-lbl"><span>对标爆款参考视频（上传 MP4 自动 FFmpeg 抽帧拉片，或填参考链接/节奏说明）</span></label>
+                <div style="display:flex;gap:8px;align-items:center;">
+                  <input type="file" id="stRefVideoInput" accept="video/mp4,video/quicktime,video/webm" style="max-width:260px;" onchange="uploadRefVideo(this)" />
+                  <input type="text" id="stRefVideoUrl" placeholder="或粘贴 TikTok / 抖音 爆款视频链接..." />
+                </div>
+                <input type="text" id="stRefVideoNotes" style="margin-top:6px;" placeholder="补充参考片节奏与留人要点（选填，例如：前2秒往白沙发倒咖啡，3秒纸巾擦净，8秒宠物跳跃）" />
+                <div id="refVideoStatus" style="font-size:11.5px;color:var(--green);margin-top:4px;"></div>
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                <div>
+                  <label class="field-lbl"><span>沙发真实尺寸比例锚点（防 AI 比例失真）</span></label>
+                  <input type="text" id="stSofaDimensions" placeholder="例如：宽 280cm × 坐深 105cm × 坐高 43cm (110 inch)" />
+                </div>
+                <div>
+                  <label class="field-lbl"><span>面料材质与色卡说明</span></label>
+                  <input type="text" id="stFabricSwatches" placeholder="例如：米白纳米防猫抓科技布 / 12色雪尼尔色卡" />
+                </div>
+              </div>
+              <div>
+                <label class="field-lbl"><span>可定制维度 / 交付卖点说明（定制款建议填写）</span></label>
+                <input type="text" id="stCustomOptions" placeholder="例如：支持 2.4m–4.2m 任意模块化拼接、左右贵妃位互换、工厂直供 15 天发货、免费寄面料小样" />
+              </div>
+            </div>
+
+            <!-- SECTION 3: 引擎与四项锁定参数 -->
+            <div class="bs-section">
+              <div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14.5px;"><span class="sec-num">3</span> 生成引擎与锁定制作参数（动态读取管理后台配置）</div>
+              <div class="vis-grid" id="studioEngineGrid" style="grid-template-columns:repeat(3,1fr);"></div>
+
+              <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;">
+                <div>
+                  <label class="field-lbl"><span>时长</span></label>
+                  <div class="pill-row" id="specDurRow"></div>
+                </div>
+                <div>
+                  <label class="field-lbl"><span>画幅</span></label>
+                  <div class="pill-row" id="specRatioRow"></div>
+                </div>
+                <div>
+                  <label class="field-lbl"><span>清晰度</span></label>
+                  <div class="pill-row" id="specResRow"></div>
+                </div>
+                <div>
+                  <label class="field-lbl"><span>语音语言</span></label>
+                  <select id="stLangSelect"></select>
+                </div>
+              </div>
+
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                <div id="videoModelOverrideWrap">
+                  <label class="field-lbl"><span>视频模型（可选覆盖，默认按后台策略路由）</span></label>
+                  <select id="stVideoModelOverride"><option value="">自动（按管理后台影跃广场策略路由）</option></select>
+                </div>
+                <div>
+                  <label class="field-lbl"><span>生成模式（单条 / 批量裂变开头）</span></label>
+                  <select id="stBatchHooks">
+                    <option value="1">单条生成（标准）</option>
+                    <option value="3">⚡ 批量裂变 3 套不同前 3 秒开头</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div class="sticky-bar">
+              <div id="submitMetaSummary" style="font-size:12.5px;color:var(--text-sub);">就绪</div>
+              <button class="btn btn-primary" id="btnSubmitTask" onclick="submitTask()">🚀 提交云端生成（不阻塞下一条）</button>
+            </div>
+          </div>
+
+          <!-- RIGHT LIVE CONTRACT PREVIEW -->
+          <div class="card" style="position:sticky;top:74px;">
+            <div style="font-weight:800;font-size:14.5px;margin-bottom:8px;">📡 链路模型与队列路由预览</div>
+            <div style="font-size:12px;color:var(--text-sub);margin-bottom:12px;">以下展示当前链路在管理后台（4.2）实时绑定的每一步模型与 Celery 队列，提交后每步输入输出契约自动存入 PostgreSQL JSONB。</div>
+            <div id="studioPipelinePreview" style="display:flex;flex-direction:column;gap:8px;"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== PAGE 3: VIDEO MANAGEMENT (QUEUE & LIBRARY) ==================== -->
+      <section class="page-view" id="page-tasks">
+        <!-- QUEUE SUB-VIEW -->
+        <div id="viewQueue" style="display:none;">
+          <div class="kpi-row">
+            <div class="kpi-card"><div style="font-size:12px;color:var(--text-sub);">进行中 / 排队</div><div style="font-size:22px;font-weight:800;color:var(--cyan);" id="kqActive">0</div></div>
+            <div class="kpi-card"><div style="font-size:12px;color:var(--text-sub);">已完成任务</div><div style="font-size:22px;font-weight:800;color:var(--green);" id="kqDone">0</div></div>
+            <div class="kpi-card"><div style="font-size:12px;color:var(--text-sub);">失败 / 可重试</div><div style="font-size:22px;font-weight:800;color:var(--rose);" id="kqFailed">0</div></div>
+            <div class="kpi-card"><div style="font-size:12px;color:var(--text-sub);">累计消耗成本</div><div style="font-size:22px;font-weight:800;color:var(--primary);" id="kqCost">¥0.00</div></div>
+          </div>
+
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;">
+              <div>
+                <b style="font-size:15px;">⏳ 生成任务队列（每步契约实时落库 · 点击任意步骤查看标准化输入/输出 JSON）</b>
+              </div>
+              <div style="display:flex;gap:6px;">
+                <button class="pill active" data-qf="all" onclick="setQFilter('all')">全部</button>
+                <button class="pill" data-qf="active" onclick="setQFilter('active')">进行中</button>
+                <button class="pill" data-qf="failed" onclick="setQFilter('failed')">异常/失败</button>
+                <button class="pill" data-qf="completed" onclick="setQFilter('completed')">已完成</button>
+                <button class="btn btn-soft btn-sm" onclick="refreshTasksAndVideos()">🔄 刷新</button>
+              </div>
+            </div>
+            <div id="queueListEl"></div>
+          </div>
+        </div>
+
+        <!-- LIBRARY SUB-VIEW -->
+        <div id="viewLibrary" style="display:none;">
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;">
+              <div>
+                <b style="font-size:15.5px;">🎞️ 成品视频库（支持播片、批量打包下载与 AI 契约诊断改版）</b>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <input type="text" id="vidSearch" placeholder="🔍 搜索视频名称或备注..." style="width:220px;" oninput="renderLibrary()" />
+                <button class="btn btn-secondary btn-sm" id="btnBatchZip" style="display:none;" onclick="batchDownloadZip()">⬇️ 打包下载已选 (.zip)</button>
+                <button class="btn btn-primary btn-sm" onclick="openStudioMode('avatar')">+ 新建视频</button>
+              </div>
+            </div>
+            <div id="videoLibGrid" class="vid-grid"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== PAGE 4: ENTERPRISE ASSETS ==================== -->
+      <section class="page-view" id="page-assets">
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+            <div><b style="font-size:16px;" id="assetTitle">📦 商品 SKU 库</b></div>
+            <button class="btn btn-primary btn-sm" id="btnNewAsset" onclick="openNewAssetModal()">+ 新增</button>
+          </div>
+          <div id="assetGridContainer"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<!-- MODAL: STEP CONTRACT INSPECTOR (2.1) -->
+<div class="modal-mask" id="contractModal">
+  <div class="modal-box" style="max-width:780px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+      <div>
+        <b style="font-size:15.5px;" id="cmTitle">步骤标准化契约</b>
+        <div class="mono" style="color:var(--text-sub);margin-top:2px;" id="cmMeta"></div>
+      </div>
+      <button class="btn btn-secondary btn-sm" onclick="document.getElementById('contractModal').classList.remove('open')">✕</button>
+    </div>
+    <div style="display:grid;gap:12px;">
+      <div id="cmRichBox" style="display:none;"></div>
+      <div><b style="font-size:12.5px;">📥 输入契约 (input_contract JSONB)</b><div class="code-box" id="cmInput"></div></div>
+      <div><b style="font-size:12.5px;">📤 输出契约 (output_contract JSONB)</b><div class="code-box" id="cmOutput"></div></div>
+      <div id="cmValBox"></div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: AI CONTRACT DIAGNOSIS & REDO (2.2 / 2.3 / 2.4) -->
+<div class="modal-mask" id="diagModal">
+  <div class="modal-box" style="max-width:680px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+      <div>
+        <b style="font-size:15.5px;">🔍 不满意改一版 · AI 全链路契约诊断引擎</b>
+        <div style="font-size:12px;color:var(--text-sub);" id="dmSub">AI 将读取该任务所有步骤的标准化契约，精准定位出问题的环节并定向重跑</div>
+      </div>
+      <button class="btn btn-secondary btn-sm" onclick="document.getElementById('diagModal').classList.remove('open')">✕</button>
+    </div>
+
+    <div style="margin-bottom:12px;">
+      <label class="field-lbl"><span>1. 勾选不符合预期的问题标签（来自管理后台配置）</span></label>
+      <div id="dmTagList" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+    </div>
+    <div style="margin-bottom:12px;">
+      <label class="field-lbl"><span>2. 补充具体修改意见</span></label>
+      <textarea id="dmFeedback" rows="3" placeholder="例如：前3秒节奏太慢不够抓人；第2镜商品细节特写太少，需要清晰看到材质纹理..."></textarea>
+    </div>
+
+    <div style="display:flex;gap:8px;margin-bottom:14px;">
+      <button class="btn btn-soft" onclick="runAiDiagnosis()">🔍 第 1 步：AI 读取契约分析根因</button>
+      <button class="btn btn-primary" onclick="submitRedoVersion()">🚀 直接按建议生成新版本</button>
+    </div>
+
+    <div id="dmResultBox" style="display:none;background:#f8fafc;border:1.5px solid #c7d2fe;border-radius:11px;padding:13px;">
+      <div style="font-weight:800;color:var(--primary);margin-bottom:6px;">🧠 AI 契约根因诊断报告</div>
+      <div id="dmSummary" style="font-size:13px;margin-bottom:8px;"></div>
+      <div id="dmSuspects" style="display:grid;gap:6px;margin-bottom:10px;"></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:center;">
+        <div>
+          <label class="field-lbl"><span>定向重跑起始步骤（上游步骤自动复用）</span></label>
+          <select id="dmRerunStep"></select>
+        </div>
+        <div style="font-size:12px;color:var(--green);font-weight:600;" id="dmReuseNote"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: VIDEO PLAYER -->
+<div class="modal-mask" id="playerModal">
+  <div class="modal-box" style="max-width:520px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+      <div><b id="pmTitle">成片播放</b><div style="font-size:11.5px;color:var(--text-sub);" id="pmMeta"></div></div>
+      <button class="btn btn-secondary btn-sm" onclick="closePlayer()">✕</button>
+    </div>
+    <div id="pmRevBanner" style="display:none;padding:7px 10px;border-radius:8px;background:var(--primary-soft);color:var(--primary);font-size:12px;margin-bottom:10px;"></div>
+    <video id="pmVideo" controls style="width:100%;max-height:440px;border-radius:12px;background:#000;margin-bottom:12px;"></video>
+    <div style="display:flex;gap:8px;margin-bottom:10px;">
+      <input type="text" id="pmNoteInput" placeholder="填写运营审片备注..." />
+      <button class="btn btn-secondary btn-sm" onclick="saveVideoNote()">保存备注</button>
+    </div>
+    <div style="display:flex;gap:8px;">
+      <a class="btn btn-secondary btn-sm" id="pmDownloadBtn" download style="flex:1;">⬇️ 下载 MP4</a>
+      <button class="btn btn-soft btn-sm" id="pmDiagBtn" style="flex:1;">✏️ 不满意改一版 (AI 诊断)</button>
+      <button class="btn btn-primary btn-sm" id="pmPubBtn" style="flex:1;">🚀 标记已投放</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: ADD ASSET (SKU / COMPLIANCE) -->
+<div class="modal-mask" id="assetModal">
+  <div class="modal-box" style="max-width:460px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+      <b id="amTitle">新增资产</b>
+      <button class="btn btn-secondary btn-sm" onclick="document.getElementById('assetModal').classList.remove('open')">✕</button>
+    </div>
+    <div id="amBody" style="display:grid;gap:10px;"></div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+      <button class="btn btn-secondary btn-sm" onclick="document.getElementById('assetModal').classList.remove('open')">取消</button>
+      <button class="btn btn-primary btn-sm" onclick="saveNewAsset()">保存</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  const S = {
+    page: 'home',
+    mode: 'avatar',
+    vidSub: 'queue',
+    assetTab: 'products',
+    qFilter: 'all',
+    liveCfg: { modules: [], specs: {}, engines: [], feedback_tags: [], sofa_markets: [], available_video_models: [], pipeline_bindings_summary: [] },
+    me: null,
+    products: [], hosts: [], locations: [], compliance: [],
+    tasks: [], videos: [],
+    uploadedImages: [], // [{asset_id, name, url}]
+    refVideoAssetId: null,
+    selectedHost: 'Z001',
+    selectedEngine: 'high',
+    dur: '15', ratio: '9:16', res: '720p',
+    selectedVidIds: new Set(),
+    diagTaskId: null, diagId: null, diagTags: new Set(),
+    playingVid: null,
+  };
+
+  function toast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg; el.style.display = 'block';
+    clearTimeout(el._t); el._t = setTimeout(() => { el.style.display = 'none'; }, 2800);
+  }
+
+  async function api(path, opts = {}) {
+    const isForm = opts.body instanceof FormData;
+    const res = await fetch(path, {
+      headers: isForm ? {} : { 'Content-Type': 'application/json', ...(opts.headers || {}) },
+      ...opts,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+    return data;
+  }
+
+  async function bootstrap() {
+    try {
+      const [me, cfg, prods, hosts, locs, comp] = await Promise.all([
+        api('/api/v1/auth/me'),
+        api('/api/v1/config/live'),
+        api('/api/v1/products'),
+        api('/api/v1/hosts'),
+        api('/api/v1/locations'),
+        api('/api/v1/compliance'),
+      ]);
+      S.me = me; S.liveCfg = cfg; S.products = prods.items || []; S.hosts = hosts.items || [];
+      S.locations = locs.items || []; S.compliance = comp.items || [];
+      document.getElementById('userRoleBadge').textContent = me.role_name || me.role_id;
+      document.getElementById('userCreditsVal').textContent = `${me.remaining_credits} 点`;
+      document.getElementById('cntProducts').textContent = S.products.length;
+      document.getElementById('cntHosts').textContent = S.hosts.length;
+      document.getElementById('cntScenes').textContent = S.locations.length;
+      document.getElementById('cntComp').textContent = S.compliance.length;
+      renderSidebarModes();
+      renderHome();
+      renderStudio();
+      await refreshTasksAndVideos();
+    } catch (e) {
+      toast('❌ 初始化失败：' + e.message);
+    }
+  }
+
+  window.refreshTasksAndVideos = async () => {
+    try {
+      const [tRes, vRes] = await Promise.all([api('/api/v1/tasks'), api('/api/v1/videos')]);
+      S.tasks = tRes.items || [];
+      S.videos = vRes.items || [];
+      const activeCnt = S.tasks.filter(t => t.status === 'queued' || t.status === 'running').length;
+      document.getElementById('badgeQueue').textContent = activeCnt > 0 ? `${activeCnt} 跑中` : S.tasks.length;
+      document.getElementById('badgeLib').textContent = S.videos.length;
+      document.getElementById('topQueueBtn').textContent = `⏳ 任务队列 (${activeCnt} 进行中)`;
+      renderHomeRecent();
+      if (S.page === 'tasks') { renderQueue(); renderLibrary(); }
+    } catch (e) { /* silent poll retry */ }
+  };
+
+  setInterval(() => { refreshTasksAndVideos(); }, 4500);
+
+  window.switchPage = (p) => {
+    S.page = p;
+    document.querySelectorAll('.page-view').forEach(v => v.classList.toggle('active', v.id === `page-${p}`));
+    document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.page === p));
+    if (p === 'studio') renderStudio();
+    if (p === 'tasks') { renderQueue(); renderLibrary(); }
+    if (p === 'assets') renderAssets();
+  };
+  window.openStudioMode = (m) => {
+    S.mode = m;
+    const engines = (S.liveCfg.engines || []).filter(e => e.enabled);
+    if (m === 'img2vid' && engines.some(e => e.id === 'i2v_pro')) {
+      S.selectedEngine = 'i2v_pro';
+      S.res = '1080p';
+    } else if (m !== 'img2vid' && S.selectedEngine === 'i2v_pro') {
+      S.selectedEngine = engines[0]?.id || 'high';
+      if (S.res === '1080p') S.res = '720p';
+    }
+    switchPage('studio');
+  };
+  window.openVideoSub = (sub) => {
+    S.vidSub = sub;
+    document.getElementById('viewQueue').style.display = sub === 'queue' ? 'block' : 'none';
+    document.getElementById('viewLibrary').style.display = sub === 'library' ? 'block' : 'none';
+    document.getElementById('subQueueBtn').classList.toggle('active', sub === 'queue');
+    document.getElementById('subLibBtn').classList.toggle('active', sub === 'library');
+    switchPage('tasks');
+  };
+  window.openAssetSub = (tab) => { S.assetTab = tab; switchPage('assets'); };
+
+  function getModStatus(id) {
+    const m = (S.liveCfg.modules || []).find(x => x.id === id);
+    return m ? m.status : 'live';
+  }
+
+  function renderSidebarModes() {
+    const mods = (S.liveCfg.modules || []).filter(m => ['avatar','img2vid','clone','drama','ugc'].includes(m.id) && m.status !== 'hidden');
+    document.getElementById('sidebarModes').innerHTML = mods.map(m => `
+      <button class="nav-sub-item ${m.status==='coming'?'coming':''} ${S.page==='studio'&&S.mode===m.id?'active':''}" onclick="openStudioMode('${m.id}')">
+        <span>${m.icon || ''} ${m.name.replace('工作台','').replace('直出','').slice(0,10)}</span>
+        <span class="badge ${m.status==='live'?'b-primary':m.status==='beta'?'b-purple':'b-gray'}">${m.status==='live'?(m.badge||'上线'):m.status==='beta'?'灰度':'待开放'}</span>
+      </button>`).join('');
+  }
+
+  function renderHome() {
+    const mods = (S.liveCfg.modules || []).filter(m => ['avatar','img2vid','clone'].includes(m.id) && m.status !== 'hidden');
+    document.getElementById('homeModeGrid').innerHTML = mods.map(m => `
+      <div class="mode-card ${m.status==='coming'?'coming':''}" onclick="openStudioMode('${m.id}')">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <b style="font-size:15px;">${m.icon} ${m.name}</b>
+          <span class="badge ${m.status==='live'?'b-green':m.status==='beta'?'b-purple':'b-orange'}">${m.status==='live'?'已上线':m.status==='beta'?'灰度可用':'待开放'}</span>
+        </div>
+        <div style="font-size:12.5px;color:var(--text-sub);">${m.desc}</div>
+      </div>`).join('');
+    renderHomeRecent();
+  }
+
+  function renderHomeRecent() {
+    const el = document.getElementById('homeRecentList');
+    if (!S.tasks.length) {
+      el.innerHTML = '<div style="color:var(--text-muted);font-size:12.5px;">暂无生成记录，点击上方按钮立即创建首条任务。</div>';
+      return;
+    }
+    el.innerHTML = S.tasks.slice(0, 5).map(t => `
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:9px 10px;border-bottom:1px solid var(--border);">
+        <div><b>${t.name}</b> <span class="badge b-gray">${t.mode_label}</span> <span style="font-size:11.5px;color:var(--text-muted);">${t.spec_summary}</span></div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <span class="badge ${t.status==='completed'?'b-green':t.status==='failed'?'b-rose':'b-cyan'}">${t.status} (${t.progress}%)</span>
+          <button class="btn btn-soft btn-sm" onclick="openVideoSub('${t.status==='completed'?'library':'queue'}')">查看</button>
+        </div>
+      </div>`).join('');
+  }
+
+  // ==================== STUDIO RENDER ====================
+  function renderStudio() {
+    renderSidebarModes();
+    const st = getModStatus(S.mode);
+    const isLocked = st === 'coming' || st === 'hidden';
+    document.getElementById('studioComingNotice').style.display = isLocked ? 'block' : 'none';
+    document.getElementById('studioFormWrap').style.opacity = isLocked ? '0.55' : '1';
+    document.getElementById('btnSubmitTask').disabled = isLocked;
+
+    const meta = {
+      avatar: { title: '🗣️ 口播带货工作台', sub: '严格按 lean-minimal-v2.md（去 DSH 纯 Python 版）：step0→step1→step2→step3→step4→step_final，单图池自动分色与搭配去重', badge: 'anchor_lean · lean-minimal-v2' },
+      img2vid: { title: '🖼️ 图生视频三步直通工作台', sub: '阶段 1 场景融图 (rembg+AI生图) → 阶段 2 分镜配音 (LLM+CosyVoice) → 阶段 3 运镜合成 (Remotion 4 + Chromium + FFmpeg，不用AI生视频)', badge: 'img2vid · Remotion 4' },
+      clone: { title: '🛋️ 沙发爆款视频复刻工作台（成品 / 定制）', sub: '商业编导脑 + 导演剪辑眼 6 步复刻引擎：爆款拉片归因 → 区域人文适配 → 客厅锁形融图 → 分镜视频与安全区包装', badge: 'sofa_replicate · 6步复刻' },
+      drama: { title: '🎭 剧情带货', sub: '复用口播 Lean 链路并注入高转化剧情冲突模板', badge: 'anchor_lean · 剧情' },
+      ugc: { title: '✨ UGC 种草', sub: '复用口播 Lean 链路并注入真实买家开箱口碑视角', badge: 'anchor_lean · UGC' },
+    }[S.mode] || { title: 'AI 工作台', sub: '', badge: '' };
+    document.getElementById('studioTitle').textContent = meta.title;
+    document.getElementById('studioSub').textContent = meta.sub;
+    document.getElementById('studioChainBadge').textContent = meta.badge;
+
+    document.getElementById('secAnchorHost').style.display = ['avatar','drama','ugc'].includes(S.mode) ? 'flex' : 'none';
+    document.getElementById('secI2V').style.display = S.mode === 'img2vid' ? 'flex' : 'none';
+    const vmWrap = document.getElementById('videoModelOverrideWrap');
+    if (vmWrap) vmWrap.style.display = S.mode === 'img2vid' ? 'none' : 'block';
+    document.getElementById('secSofaRep').style.display = S.mode === 'clone' ? 'flex' : 'none';
+
+    // SKU quick load chips
+    document.getElementById('skuQuickPicker').innerHTML = S.products.slice(0, 5).map(p =>
+      `<button type="button" class="pill" style="padding:3px 9px;font-size:11.5px;" onclick="loadSkuToStudio('${p.id}')">📦 ${p.name.slice(0,12)}</button>`
+    ).join('');
+
+    // Uploaded image pool
+    document.getElementById('imgCountLbl').textContent = `${S.uploadedImages.length} / 8 张`;
+    document.getElementById('studioImgGrid').innerHTML = S.uploadedImages.map((img, i) => `
+      <div class="img-slot">
+        <img src="${img.url}" alt="${img.name}" />
+        <span class="img-idx">#${i+1}</span>
+        <button type="button" class="img-del" onclick="removeStudioImg(${i})">×</button>
+      </div>`).join('') + (S.uploadedImages.length < 8 ? `<div class="img-add" onclick="document.getElementById('studioFileInput').click()"><span style="font-size:20px;">+</span><span>上传图片</span></div>` : '');
+
+    // Hosts & Locations
+    document.getElementById('studioHostGrid').innerHTML = S.hosts.map(h => `
+      <div class="vis-card ${S.selectedHost===h.id?'active':''}" onclick="pickHost('${h.id}')">
+        <div class="vis-thumb">${h.preview_url ? `<img src="${h.preview_url}" />` : ''}</div>
+        <div class="vis-body"><div style="font-weight:700;font-size:12.5px;">${h.name}</div><div style="font-size:11px;color:var(--text-muted);">${h.tag}</div></div>
+      </div>`).join('');
+    document.getElementById('stLocationSelect').innerHTML = S.locations.map(l => `<option value="${l.id}">${l.name} · ${l.tag}</option>`).join('');
+    const regSel = document.getElementById('stTargetRegion');
+    const curReg = regSel.value || 'US';
+    regSel.innerHTML = (S.liveCfg.sofa_markets || []).map(m => `<option value="${m.code}" ${m.code===curReg?'selected':''}>${m.name}</option>`).join('');
+    const bpSel = document.getElementById('stSofaBlueprint');
+    const curBp = bpSel.value || '';
+    bpSel.innerHTML = '<option value="">✨ 自动匹配（或仅按我上传的参考视频拉片）</option>' + (S.liveCfg.sofa_blueprints || []).map(bp =>
+      `<option value="${bp.id}" ${bp.id===curBp?'selected':''}>${bp.name}</option>`
+    ).join('');
+    if (S.mode === 'clone') renderSofaContextPreview();
+
+    // Engines (from Admin Console)
+    const engines = (S.liveCfg.engines || []).filter(e => e.enabled);
+    if (engines.length && !engines.find(e => e.id === S.selectedEngine)) S.selectedEngine = engines[0].id;
+    document.getElementById('studioEngineGrid').innerHTML = engines.map(e => `
+      <div class="vis-card ${S.selectedEngine===e.id?'active':''}" style="padding:10px;" onclick="pickEngine('${e.id}')">
+        <div style="display:flex;justify-content:space-between;align-items:center;"><b>${e.name}</b><span class="badge b-primary">${e.credits}点</span></div>
+        <div class="mono" style="color:var(--text-muted);margin-top:4px;">${e.video_model || ''} · ${(e.allowed_resolutions||['720p']).join('/')}</div>
+      </div>`).join('');
+
+    // Specs (dynamically filtered by Admin whitelist & selected engine)
+    const specs = S.liveCfg.specs || {};
+    const activeEng = engines.find(e => e.id === S.selectedEngine) || {};
+    const engRes = activeEng.allowed_resolutions || ['720p'];
+
+    document.getElementById('specDurRow').innerHTML = (specs.durations || []).map(d => `
+      <button type="button" class="pill ${S.dur===d.val?'active':''}" ${!d.on?'disabled':''} onclick="pickSpec('dur','${d.val}')">${d.val}s</button>`).join('');
+    document.getElementById('specRatioRow').innerHTML = (specs.ratios || []).map(r => `
+      <button type="button" class="pill ${S.ratio===r.val?'active':''}" ${!r.on?'disabled':''} onclick="pickSpec('ratio','${r.val}')">${r.val}</button>`).join('');
+    document.getElementById('specResRow').innerHTML = (specs.resolutions || []).map(r => {
+      const allowed = r.on && (S.mode === 'img2vid' || engRes.includes(r.val));
+      return `<button type="button" class="pill ${S.res===r.val&&allowed?'active':''}" ${!allowed?'disabled':''} onclick="pickSpec('res','${r.val}')">${r.val}</button>`;
+    }).join('');
+    document.getElementById('stLangSelect').innerHTML = (specs.languages || []).filter(l => l.on).map(l => `<option value="${l.label.replace(/^[^\u4e00-\u9fa5A-Za-z]+/,'')}">${l.label}</option>`).join('');
+
+    const vmSel = document.getElementById('stVideoModelOverride');
+    const curVm = vmSel.value;
+    vmSel.innerHTML = '<option value="">自动（按管理后台影跃广场策略路由）</option>' + (S.liveCfg.available_video_models || []).map(m =>
+      `<option value="${m.id}" ${curVm===m.id?'selected':''}>${m.id} · ${m.family} (${m.resolution}, ¥${m.price_yuan}, ${m.max_prompt_chars}字)</option>`
+    ).join('');
+
+    // Right-hand pipeline binding preview
+    const ptype = S.mode === 'img2vid' ? 'img2vid' : (S.mode === 'clone' ? 'sofa_replicate' : 'anchor_lean');
+    const binds = (S.liveCfg.pipeline_bindings_summary || []).filter(b => b.pipeline_type === ptype);
+    document.getElementById('studioPipelinePreview').innerHTML = binds.map((b, i) => `
+      <div style="padding:9px 11px;border-radius:9px;background:var(--surface-2);border:1px solid var(--border);">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <b style="font-size:12.5px;">${i+1}. ${b.step_label}</b>
+          <span class="badge b-cyan mono">${b.queue}</span>
+        </div>
+        <div class="mono" style="color:var(--primary);margin-top:3px;">主模型/工具：${b.primary_tool}</div>
+      </div>`).join('');
+
+    document.getElementById('submitMetaSummary').textContent =
+      `${meta.title} · ${S.dur}s · ${S.res} · ${S.ratio} · 已传 ${S.uploadedImages.length} 张图`;
+  }
+
+  window.pickHost = (id) => { S.selectedHost = id; renderStudio(); };
+  window.renderSofaContextPreview = () => {
+    const reg = (document.getElementById('stTargetRegion').value || 'US').toUpperCase();
+    const m = (S.liveCfg.sofa_markets || []).find(x => x.code === reg);
+    const mp = document.getElementById('sofaMarketPreview');
+    if (m && mp) {
+      mp.innerHTML = `<b>🌍 ${m.name} 人文与空间策略</b>（单位：${m.units || 'cm'}）<br/>` +
+        `• <b>客厅美学：</b>${m.living_room_aesthetic || '-'}<br/>` +
+        `• <b>高频转化痛点：</b>${(m.pain_points || []).slice(0, 4).join(' / ')}<br/>` +
+        `• <b>建议 CTA：</b>${m.cta_style || '-'} &nbsp;|&nbsp; <span style="color:#be123c;">避坑：${m.avoid || '-'}</span>`;
+    }
+    const bpId = document.getElementById('stSofaBlueprint').value;
+    const bp = (S.liveCfg.sofa_blueprints || []).find(x => x.id === bpId);
+    const bpp = document.getElementById('sofaBlueprintPreview');
+    if (bpp) bpp.textContent = bp ? `🔥 留人公式：${bp.hook_formula}` : '💡 提示：上传参考 MP4 将自动 FFmpeg 抽帧拉片；未上传时自动匹配同类型高转化爆款骨架';
+  };
+  window.pickEngine = (id) => {
+    S.selectedEngine = id;
+    const eng = (S.liveCfg.engines || []).find(e => e.id === id);
+    if (eng && eng.allowed_resolutions && !eng.allowed_resolutions.includes(S.res)) S.res = eng.allowed_resolutions[0];
+    renderStudio();
+  };
+  window.pickSpec = (k, v) => { S[k] = v; renderStudio(); };
+  window.removeStudioImg = (i) => { S.uploadedImages.splice(i, 1); renderStudio(); };
+  window.loadSkuToStudio = (pid) => {
+    const p = S.products.find(x => x.id === pid);
+    if (!p) return;
+    document.getElementById('stProdName').value = p.name;
+    document.getElementById('stProdDetail').value = p.detail || (p.selling_points || []).join('；');
+    S.uploadedImages = (p.images || []).map(im => ({ asset_id: im.asset_id, name: im.name, url: im.url }));
+    renderStudio(); checkCompliance();
+    toast(`📦 已带入商品 SKU「${p.name}」`);
+  };
+
+  document.getElementById('studioFileInput').addEventListener('change', async (e) => {
+    const files = Array.from(e.target.files || []);
+    for (const f of files) {
+      if (S.uploadedImages.length >= 8) break;
+      const fd = new FormData(); fd.append('file', f);
+      try {
+        const up = await api('/api/v1/uploads', { method: 'POST', body: fd });
+        S.uploadedImages.push({ asset_id: up.asset_id, name: up.name, url: up.url });
+      } catch (err) { toast('❌ 上传失败：' + err.message); }
+    }
+    e.target.value = '';
+    renderStudio();
+  });
+
+  window.uploadRefVideo = async (input) => {
+    const f = input.files && input.files[0];
+    if (!f) return;
+    const fd = new FormData(); fd.append('file', f);
+    toast('⏳ 正在上传参考视频...');
+    try {
+      const up = await api('/api/v1/uploads', { method: 'POST', body: fd });
+      S.refVideoAssetId = up.asset_id;
+      document.getElementById('refVideoStatus').textContent = `✓ 已上传参考视频：${up.name} (${(up.size_bytes/1024/1024).toFixed(1)} MB)`;
+    } catch (e) { toast('❌ 视频上传失败：' + e.message); }
+  };
+
+  window.checkCompliance = () => {
+    const txt = document.getElementById('stProdDetail').value || '';
+    document.getElementById('spLenLbl').textContent = `${txt.length} 字`;
+    const hits = S.compliance.filter(c => txt.toLowerCase().includes(c.blocked_term.toLowerCase()));
+    const box = document.getElementById('compAlert');
+    if (hits.length) {
+      box.style.display = 'flex';
+      document.getElementById('compMsg').textContent = `🛡️ 检测到违禁词：${hits.map(h => h.blocked_term).join('、')}`;
+    } else box.style.display = 'none';
+  };
+  window.sanitizeDetail = () => {
+    let txt = document.getElementById('stProdDetail').value || '';
+    S.compliance.forEach(c => {
+      if (c.safe_alternative) txt = txt.replace(new RegExp(c.blocked_term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), c.safe_alternative);
+    });
+    document.getElementById('stProdDetail').value = txt;
+    checkCompliance();
+    toast('✨ 已自动替换为合规安全话术');
+  };
+
+  window.submitTask = async () => {
+    if (!S.uploadedImages.length) { toast('⚠️ 请至少上传 1 张商品图片'); return; }
+    const prodName = document.getElementById('stProdName').value.trim();
+    const prodDetail = document.getElementById('stProdDetail').value.trim();
+    if (!prodName || !prodDetail) { toast('⚠️ 请填写商品名称与详情卖点'); return; }
+
+    const body = {
+      mode: S.mode,
+      name: document.getElementById('stTaskName').value.trim() || null,
+      product_name: prodName,
+      product_detail: prodDetail,
+      creative_requirements: document.getElementById('stCreativeReq').value.trim(),
+      scene_style: document.getElementById('stSceneStyle').value.trim(),
+      image_asset_ids: S.uploadedImages.map(i => i.asset_id),
+      host_id: S.selectedHost,
+      outfit_id: document.getElementById('stOutfitSelect').value,
+      location_id: document.getElementById('stLocationSelect').value || 'P001',
+      engine_tier: S.selectedEngine,
+      video_model_id: S.mode === 'img2vid' ? null : (document.getElementById('stVideoModelOverride').value || null),
+      params: {
+        duration: Number(S.dur) || 15,
+        resolution: S.res || '720p',
+        ratio: S.ratio || '9:16',
+        language: document.getElementById('stLangSelect').value || '英文',
+      },
+      reference_video_asset_id: S.refVideoAssetId,
+      reference_video_url: document.getElementById('stRefVideoUrl').value.trim(),
+      reference_video_notes: document.getElementById('stRefVideoNotes').value.trim(),
+      blueprint_id: document.getElementById('stSofaBlueprint').value || '',
+      sofa_type: document.getElementById('stSofaType').value,
+      sofa_dimensions: document.getElementById('stSofaDimensions').value.trim(),
+      fabric_swatches: document.getElementById('stFabricSwatches').value.trim(),
+      custom_options: document.getElementById('stCustomOptions').value.trim(),
+      target_region: document.getElementById('stTargetRegion').value || 'US',
+      batch_hooks: Number(document.getElementById('stBatchHooks').value) || 1,
+    };
+    try {
+      const idem = 'web-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+      await api('/api/v1/tasks', { method: 'POST', headers: { 'Idempotency-Key': idem }, body: JSON.stringify(body) });
+      toast('🚀 任务已提交至 Celery 异步队列，正在后台执行！');
+      await refreshTasksAndVideos();
+      openVideoSub('queue');
+    } catch (e) { toast('❌ 提交失败：' + e.message); }
+  };
+
+  // ==================== QUEUE & CONTRACTS ====================
+  window.setQFilter = (f) => {
+    S.qFilter = f;
+    document.querySelectorAll('[data-qf]').forEach(b => b.classList.toggle('active', b.dataset.qf === f));
+    renderQueue();
+  };
+
+  function renderQueue() {
+    const active = S.tasks.filter(t => t.status === 'queued' || t.status === 'running');
+    const done = S.tasks.filter(t => t.status === 'completed');
+    const failed = S.tasks.filter(t => t.status === 'failed');
+    const cost = S.tasks.reduce((a, b) => a + (b.total_cost_yuan || 0), 0);
+    document.getElementById('kqActive').textContent = active.length;
+    document.getElementById('kqDone').textContent = done.length;
+    document.getElementById('kqFailed').textContent = failed.length;
+    document.getElementById('kqCost').textContent = `¥${cost.toFixed(2)}`;
+
+    const list = S.tasks.filter(t => {
+      if (S.qFilter === 'active') return t.status === 'queued' || t.status === 'running';
+      if (S.qFilter === 'failed') return t.status === 'failed';
+      if (S.qFilter === 'completed') return t.status === 'completed';
+      return true;
+    });
+    const el = document.getElementById('queueListEl');
+    if (!list.length) { el.innerHTML = '<div style="text-align:center;padding:30px;color:var(--text-muted);">当前筛选下暂无任务</div>'; return; }
+    el.innerHTML = list.map(t => `
+      <div class="job-card" style="${t.status==='failed'?'border-color:#fda4af;background:#fff1f2;':t.status==='completed'?'border-color:#a7f3d0;':''}">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;">
+          <div>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <b>${t.name}</b>
+              ${t.version>1?`<span class="badge b-purple">v${t.version} 改版</span>`:''}
+              <span class="badge b-primary">${t.mode_label}</span>
+              <span class="badge b-gray mono">${t.id}</span>
+              <span class="badge ${t.status==='completed'?'b-green':t.status==='failed'?'b-rose':t.status==='cancelled'?'b-gray':'b-cyan'}">${t.status} · ${t.progress}%</span>
+              <span class="mono" style="color:var(--text-sub);">成本 ¥${Number(t.total_cost_yuan||0).toFixed(2)}</span>
+            </div>
+            <div style="font-size:12px;color:${t.status==='failed'?'#be123c':'var(--text-sub)'};margin-top:3px;">
+              ${t.spec_summary} ${t.revision_summary ? `· 🔄 ${t.revision_summary}` : ''} ${t.error_message ? `· ❌ ${t.error_message}` : ''}
+            </div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            ${t.video ? `<button class="btn btn-primary btn-sm" onclick="openPlayer('${t.video.id}')">▶ 播放成片</button>` : ''}
+            ${t.status==='completed'||t.status==='failed' ? `<button class="btn btn-soft btn-sm" onclick="openDiagModal('${t.id}')">🔍 AI 诊断 / 改一版</button>` : ''}
+            ${t.status==='failed' ? `<button class="btn btn-primary btn-sm" onclick="retryTask('${t.id}')">🔄 从断点重试</button>` : ''}
+            ${(t.status==='queued'||t.status==='running') ? `<button class="btn btn-danger btn-sm" onclick="cancelTask('${t.id}')">✕ 取消</button>` : ''}
+          </div>
+        </div>
+        <div class="steps-bar">
+          ${(t.steps || []).map(st => `
+            <div class="step-pill ${st.status}" onclick="inspectStepContract('${t.id}','${st.step_key}')" title="点击查看此步骤标准化输入/输出契约">
+              <div style="display:flex;justify-content:space-between;"><b>${st.step_order}. ${st.step_label}</b><span>${st.status==='succeeded'?'✓':st.status==='running'?'⏳':st.status==='failed'?'✕':st.status==='skipped'?'⏭':'·'}</span></div>
+              <div class="mono" style="font-size:10px;opacity:0.85;">${st.actual_model || st.queue_name} ${st.cost_yuan>0?`· ¥${st.cost_yuan.toFixed(2)}`:''}</div>
+            </div>`).join('')}
+        </div>
+      </div>`).join('');
+  }
+
+  window.inspectStepContract = async (taskId, stepKey) => {
+    try {
+      const data = await api(`/api/v1/tasks/${taskId}/steps`);
+      const st = (data.steps || []).reverse().find(x => x.step_key === stepKey);
+      if (!st) return;
+      document.getElementById('cmTitle').textContent = `📜 契约透视 · ${st.step_label} (${st.step_key})`;
+      document.getElementById('cmMeta').textContent = `task_id=${taskId} · queue=${st.queue_name} · model=${st.actual_model||'-'} · latency=${st.latency_ms}ms · cost=¥${st.cost_yuan}`;
+      const richBox = document.getElementById('cmRichBox');
+      const out = st.output_contract || {};
+      if (st.step_key === 'rep_step0_deconstruct' && Array.isArray(out.shots) && out.shots.length) {
+        const dna = out.viral_dna || {};
+        richBox.style.display = 'block';
+        richBox.innerHTML = `
+          <div style="padding:11px 13px;border-radius:10px;background:#eef2ff;border:1px solid #c7d2fe;font-size:12px;">
+            <div style="font-weight:800;color:var(--primary);margin-bottom:6px;">🧠 商业编导拉片归因卡（为何这一秒留人 · 为何这镜促单）</div>
+            <div style="margin-bottom:8px;"><b>前3秒留人公式：</b>${dna.core_hook_formula || '-'} &nbsp;|&nbsp; <b>转化弧线：</b>${dna.conversion_arc || '-'}</div>
+            <div style="display:grid;gap:6px;">
+              ${out.shots.map(sh => `
+                <div style="background:#fff;padding:8px 10px;border-radius:8px;border:1px solid var(--border);">
+                  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:3px;">
+                    <b>镜头 ${sh.shot_no}（${sh.start_sec}s–${sh.end_sec}s · ${sh.shot_type || ''}）</b>
+                    <span class="badge b-cyan mono">${sh.shot_routing_class || 'space_dolly'}</span>
+                  </div>
+                  <div style="color:#0f766e;">👁️ <b>为何留人：</b>${sh.why_this_second_retains || '-'}</div>
+                  <div style="color:#b45309;">🛒 <b>为何促单：</b>${sh.why_this_shot_converts || '-'}</div>
+                </div>`).join('')}
+            </div>
+          </div>`;
+      } else if (st.step_key === 'rep_step3_keyframe_fusion' && Array.isArray(out.fused_keyframes) && out.fused_keyframes.length) {
+        richBox.style.display = 'block';
+        richBox.innerHTML = `
+          <div style="padding:11px 13px;border-radius:10px;background:#f8fafc;border:1px solid var(--border);font-size:12px;">
+            <div style="font-weight:800;margin-bottom:8px;">🖼️ 客厅空间锁形融图关键帧画廊（抠图引擎：${out.cutout_engine || '-'}）</div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;">
+              ${out.fused_keyframes.map(kf => `
+                <a href="${kf.url}" target="_blank" style="text-decoration:none;color:inherit;border:1px solid var(--border);border-radius:8px;overflow:hidden;background:#fff;">
+                  <img src="${kf.url}" style="width:100%;height:130px;object-fit:cover;display:block;" />
+                  <div style="padding:5px 7px;font-size:11px;"><b>镜#${kf.shot_no}</b> · <span class="mono">${kf.shot_routing_class || ''}</span></div>
+                </a>`).join('')}
+            </div>
+          </div>`;
+      } else {
+        richBox.style.display = 'none';
+        richBox.innerHTML = '';
+      }
+      document.getElementById('cmInput').textContent = JSON.stringify(st.input_contract || {}, null, 2);
+      document.getElementById('cmOutput').textContent = JSON.stringify(st.output_contract || {}, null, 2);
+      const warns = (st.validation_report || {}).warnings || [];
+      document.getElementById('cmValBox').innerHTML = st.error_detail
+        ? `<div style="padding:9px;border-radius:8px;background:#fff1f2;color:#be123c;font-size:12px;">❌ 错误详情：${st.error_detail}</div>`
+        : warns.length
+        ? `<div style="padding:9px;border-radius:8px;background:#fffbeb;color:#b45309;font-size:12px;">⚠️ 契约提醒：${warns.join('；')}</div>`
+        : `<div style="padding:9px;border-radius:8px;background:#ecfdf5;color:#065f46;font-size:12px;">✅ 标准化契约校验通过，可供下游步骤独立续跑与 AI 诊断读取。</div>`;
+      document.getElementById('contractModal').classList.add('open');
+    } catch (e) { toast('❌ 读取契约失败：' + e.message); }
+  };
+
+  window.retryTask = async (tid) => {
+    try { await api(`/api/v1/tasks/${tid}/retry`, { method: 'POST' }); toast('🔄 已保留上游契约并从失败步骤恢复执行！'); refreshTasksAndVideos(); }
+    catch (e) { toast('❌ 重试失败：' + e.message); }
+  };
+  window.cancelTask = async (tid) => {
+    try { await api(`/api/v1/tasks/${tid}/cancel`, { method: 'POST' }); toast('↩️ 已取消任务并退还算力'); refreshTasksAndVideos(); }
+    catch (e) { toast('❌ 取消失败：' + e.message); }
+  };
+
+  // ==================== AI CONTRACT DIAGNOSIS & REDO (2.2) ====================
+  window.openDiagModal = (taskId) => {
+    S.diagTaskId = taskId; S.diagId = null; S.diagTags = new Set();
+    document.getElementById('dmFeedback').value = '';
+    document.getElementById('dmResultBox').style.display = 'none';
+    const tags = S.liveCfg.feedback_tags || [];
+    document.getElementById('dmTagList').innerHTML = tags.map((t, i) => `
+      <button type="button" class="regen-tag" id="dtag_${i}" onclick="toggleDiagTag(${i}, '${t.label.replace(/'/g,"\\'")}')">${t.label}</button>`).join('');
+    document.getElementById('diagModal').classList.add('open');
+  };
+  window.toggleDiagTag = (i, lbl) => {
+    if (S.diagTags.has(lbl)) S.diagTags.delete(lbl); else S.diagTags.add(lbl);
+    document.getElementById(`dtag_${i}`).classList.toggle('active', S.diagTags.has(lbl));
+  };
+  window.runAiDiagnosis = async () => {
+    const fb = document.getElementById('dmFeedback').value.trim();
+    const tags = Array.from(S.diagTags);
+    if (!fb && !tags.length) { toast('⚠️ 请至少勾选一个问题标签或填写意见'); return; }
+    toast('🧠 AI 正在读取 PostgreSQL 全链路步骤契约进行根因诊断...');
+    try {
+      const r = await api(`/api/v1/tasks/${S.diagTaskId}/diagnose`, {
+        method: 'POST', body: JSON.stringify({ user_feedback: fb, issue_tags: tags }),
+      });
+      S.diagId = r.id;
+      document.getElementById('dmSummary').textContent = `诊断结论（${r.model_used}）：${r.root_cause_summary}`;
+      document.getElementById('dmSuspects').innerHTML = (r.suspected_steps || []).map(x => `
+        <div style="padding:8px 10px;background:#fff;border:1px solid var(--border);border-radius:8px;font-size:12px;">
+          <b>疑似问题步骤：${x.step_key}</b> <span class="badge b-rose">${x.severity}</span><br/>
+          证据：${x.evidence || '-'}<br/>建议修正：${x.fix_action || '-'}
+        </div>`).join('');
+      const task = S.tasks.find(t => t.id === S.diagTaskId);
+      const stepOpts = (task && task.steps || []).map(st => `<option value="${st.step_key}" ${st.step_key===r.recommended_rerun_step?'selected':''}>${st.step_label} (${st.step_key})</option>`).join('');
+      document.getElementById('dmRerunStep').innerHTML = stepOpts;
+      document.getElementById('dmReuseNote').textContent = `✓ 将自动复用上游 ${(r.reusable_steps||[]).length} 个步骤的数据库契约：${(r.reusable_steps||[]).join(' → ') || '无'}`;
+      document.getElementById('dmResultBox').style.display = 'block';
+    } catch (e) { toast('❌ 诊断失败：' + e.message); }
+  };
+  window.submitRedoVersion = async () => {
+    const fb = document.getElementById('dmFeedback').value.trim();
+    const tags = Array.from(S.diagTags);
+    if (!fb && !tags.length && !S.diagId) { toast('⚠️ 请填写修改意见或先运行 AI 诊断'); return; }
+    const rerunEl = document.getElementById('dmRerunStep');
+    const rerun_from_step = document.getElementById('dmResultBox').style.display !== 'none' ? rerunEl.value : null;
+    try {
+      await api(`/api/v1/tasks/${S.diagTaskId}/redo`, {
+        method: 'POST',
+        body: JSON.stringify({ revision_feedback: fb, issue_tags: tags, rerun_from_step, diagnosis_id: S.diagId }),
+      });
+      document.getElementById('diagModal').classList.remove('open');
+      toast('🚀 已基于上游数据库契约创建新版本任务！');
+      await refreshTasksAndVideos();
+      openVideoSub('queue');
+    } catch (e) { toast('❌ 重改提交失败：' + e.message); }
+  };
+
+  // ==================== VIDEO LIBRARY ====================
+  function renderLibrary() {
+    const q = (document.getElementById('vidSearch').value || '').trim().toLowerCase();
+    const list = S.videos.filter(v => !q || `${v.name} ${v.note} ${v.spec_summary}`.toLowerCase().includes(q));
+    document.getElementById('btnBatchZip').style.display = S.selectedVidIds.size > 0 ? 'inline-flex' : 'none';
+    const el = document.getElementById('videoLibGrid');
+    if (!list.length) { el.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:36px;color:var(--text-muted);">暂无成品视频，提交任务生成后会自动归档于此。</div>'; return; }
+    el.innerHTML = list.map(v => `
+      <div class="vid-card">
+        <div class="vid-thumb" onclick="openPlayer('${v.id}')">
+          ${v.poster_url ? `<img src="${v.poster_url}" />` : `<video src="${v.url}" muted preload="metadata"></video>`}
+          <input type="checkbox" ${S.selectedVidIds.has(v.id)?'checked':''} onclick="event.stopPropagation();toggleVidSel('${v.id}')" style="position:absolute;top:10px;left:10px;width:18px;height:18px;" />
+          <span class="badge ${v.publish_status==='published'?'b-purple':'b-green'}" style="position:absolute;top:10px;right:10px;">${v.publish_status==='published'?'🚀 已投放':'✓ 成片'}</span>
+        </div>
+        <div class="vid-body">
+          <div style="font-weight:800;font-size:13.5px;">${v.name} ${v.version>1?`<span class="badge b-purple">v${v.version}</span>`:''}</div>
+          <div style="font-size:11.5px;color:var(--text-sub);">${v.mode_label} · ${v.spec_summary} · ¥${v.total_cost_yuan.toFixed(2)}</div>
+          ${v.note?`<div style="font-size:11.5px;color:var(--primary);">📝 ${v.note}</div>`:''}
+          <div style="display:flex;gap:6px;margin-top:auto;padding-top:6px;">
+            <button class="btn btn-primary btn-sm" style="flex:1;" onclick="openPlayer('${v.id}')">▶ 播放</button>
+            ${v.task_id ? `<button class="btn btn-soft btn-sm" style="flex:1;" onclick="openDiagModal('${v.task_id}')">✏️ 改一版</button>` : ''}
+            <a class="btn btn-secondary btn-sm" href="${v.url}" download>⬇️</a>
+          </div>
+        </div>
+      </div>`).join('');
+  }
+  window.toggleVidSel = (id) => { if (S.selectedVidIds.has(id)) S.selectedVidIds.delete(id); else S.selectedVidIds.add(id); renderLibrary(); };
+  window.batchDownloadZip = async () => {
+    const res = await fetch('/api/v1/videos/batch-zip', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ video_ids: Array.from(S.selectedVidIds) }),
+    });
+    if (!res.ok) { toast('❌ 打包下载失败'); return; }
+    const blob = await res.blob();
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'flowai_videos.zip'; a.click();
+  };
+
+  window.openPlayer = (vidId) => {
+    const v = S.videos.find(x => x.id === vidId);
+    if (!v) return;
+    S.playingVid = v;
+    document.getElementById('pmTitle').textContent = `${v.name} (v${v.version})`;
+    document.getElementById('pmMeta').textContent = `${v.spec_summary} · 模型 ${v.model_used} · 成本 ¥${v.total_cost_yuan.toFixed(2)}`;
+    const rb = document.getElementById('pmRevBanner');
+    if (v.revision_summary) { rb.style.display = 'block'; rb.textContent = `🔄 版本修改依据：${v.revision_summary}`; } else rb.style.display = 'none';
+    const vidEl = document.getElementById('pmVideo');
+    vidEl.src = v.url; vidEl.load();
+    document.getElementById('pmNoteInput').value = v.note || '';
+    document.getElementById('pmDownloadBtn').href = v.url;
+    document.getElementById('pmDiagBtn').onclick = () => { closePlayer(); if (v.task_id) openDiagModal(v.task_id); };
+    document.getElementById('pmPubBtn').onclick = async () => {
+      await api(`/api/v1/videos/${v.id}`, { method: 'PATCH', body: JSON.stringify({ publish_status: 'published' }) });
+      toast('🚀 已标记为已推送投放'); closePlayer(); refreshTasksAndVideos();
+    };
+    document.getElementById('playerModal').classList.add('open');
+  };
+  window.closePlayer = () => { document.getElementById('pmVideo').pause(); document.getElementById('playerModal').classList.remove('open'); };
+  window.saveVideoNote = async () => {
+    if (!S.playingVid) return;
+    await api(`/api/v1/videos/${S.playingVid.id}`, { method: 'PATCH', body: JSON.stringify({ note: document.getElementById('pmNoteInput').value }) });
+    toast('✓ 备注已保存'); refreshTasksAndVideos();
+  };
+
+  // ==================== ENTERPRISE ASSETS ====================
+  function renderAssets() {
+    const titles = { products: '📦 商品 SKU 库', hosts: '🧑‍💼 数字人主播 & 音色库', scenes: '🏡 拍摄场景库', compliance: '🛡️ 广告合规词库' };
+    document.getElementById('assetTitle').textContent = titles[S.assetTab] || '资产库';
+    const box = document.getElementById('assetGridContainer');
+    if (S.assetTab === 'products') {
+      box.innerHTML = `<div class="asset-grid">${S.products.map(p => `
+        <div class="asset-card">
+          <div style="height:120px;border-radius:8px;overflow:hidden;background:var(--surface-2);">${(p.images||[])[0]?`<img src="${p.images[0].url}" style="width:100%;height:100%;object-fit:cover;"/>`:''}</div>
+          <b>${p.name}</b>
+          <div style="font-size:12px;color:var(--text-sub);">${p.detail.slice(0,80)}</div>
+          <button class="btn btn-soft btn-sm" onclick="loadSkuToStudio('${p.id}');openStudioMode('avatar');">带入工作台 →</button>
+        </div>`).join('') || '<div style="color:var(--text-muted);">暂无商品 SKU，点击右上角「+ 新增」创建。</div>'}</div>`;
+    } else if (S.assetTab === 'hosts') {
+      box.innerHTML = `<div class="asset-grid">${S.hosts.map(h => `
+        <div class="asset-card">
+          <div style="height:140px;border-radius:8px;overflow:hidden;background:#0f172a;">${h.preview_url?`<img src="${h.preview_url}" style="width:100%;height:100%;object-fit:cover;"/>`:''}</div>
+          <b>${h.name}</b><span class="badge b-primary">${h.id}</span>
+          <div style="font-size:12px;color:var(--text-sub);">${h.tag}</div>
+        </div>`).join('')}</div>`;
+    } else if (S.assetTab === 'scenes') {
+      box.innerHTML = `<div class="asset-grid">${S.locations.map(l => `
+        <div class="asset-card">
+          <div style="height:130px;border-radius:8px;overflow:hidden;background:#0f172a;">${l.preview_url?`<img src="${l.preview_url}" style="width:100%;height:100%;object-fit:cover;"/>`:''}</div>
+          <b>${l.name}</b><span class="badge b-cyan">${l.id}</span>
+          <div style="font-size:12px;color:var(--text-sub);">${l.description}</div>
+        </div>`).join('')}</div>`;
+    } else {
+      box.innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:8px;">${S.compliance.map(c => `
+        <span class="badge b-rose" style="padding:6px 10px;font-size:12px;">
+          🚫 ${c.blocked_term} → ✅ ${c.safe_alternative || '删除'}
+          <span style="cursor:pointer;margin-left:5px;" onclick="delComp(${c.id})">×</span>
+        </span>`).join('')}</div>`;
+    }
+  }
+  window.delComp = async (id) => { await api(`/api/v1/compliance/${id}`, { method: 'DELETE' }); await bootstrap(); renderAssets(); };
+  window.openNewAssetModal = () => {
+    const body = document.getElementById('amBody');
+    if (S.assetTab === 'compliance') {
+      document.getElementById('amTitle').textContent = '🛡️ 新增广告违禁词';
+      body.innerHTML = `<div><label class="field-lbl">违禁词 *</label><input id="amF1" /></div><div><label class="field-lbl">安全替代表达</label><input id="amF2" /></div>`;
+    } else {
+      document.getElementById('amTitle').textContent = '📦 新增商品 SKU';
+      body.innerHTML = `<div><label class="field-lbl">商品名称 *</label><input id="amF1" /></div><div><label class="field-lbl">商品详情与核心卖点 *</label><textarea id="amF2" rows="4"></textarea></div>`;
+    }
+    document.getElementById('assetModal').classList.add('open');
+  };
+  window.saveNewAsset = async () => {
+    const f1 = document.getElementById('amF1').value.trim();
+    const f2 = document.getElementById('amF2').value.trim();
+    if (!f1) return;
+    if (S.assetTab === 'compliance') {
+      await api('/api/v1/compliance', { method: 'POST', body: JSON.stringify({ blocked_term: f1, safe_alternative: f2 }) });
+    } else {
+      await api('/api/v1/products', { method: 'POST', body: JSON.stringify({ name: f1, detail: f2, image_asset_ids: S.uploadedImages.map(i => i.asset_id) }) });
+    }
+    document.getElementById('assetModal').classList.remove('open');
+    toast('✓ 已保存到 PostgreSQL 资产库'); await bootstrap(); renderAssets();
+  };
+
+  bootstrap();
+})();
+</script>
+</body>
+</html>

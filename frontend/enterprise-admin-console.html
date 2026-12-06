@@ -1,0 +1,1113 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FlowAI Admin · 企业级模型工具、链路编排与权限管理后台</title>
+  <style>
+    :root {
+      --bg: #f4f6fb; --surface: #ffffff; --surface-2: #f8fafc;
+      --sidebar-bg: #0f172a; --sidebar-hover: rgba(255,255,255,0.07); --sidebar-active: rgba(79,70,229,0.25);
+      --border: #e2e8f0; --border-strong: #cbd5e1;
+      --text: #0f172a; --text-sub: #475569; --text-muted: #94a3b8;
+      --primary: #4f46e5; --primary-hover: #4338ca; --primary-soft: #eef2ff;
+      --green: #10b981; --green-soft: #ecfdf5; --orange: #f59e0b; --orange-soft: #fffbeb;
+      --rose: #f43f5e; --rose-soft: #fff1f2; --cyan: #0ea5e9; --cyan-soft: #f0f9ff;
+      --purple: #7c3aed; --purple-soft: #f5f3ff;
+      --radius: 12px; --shadow-sm: 0 1px 2px rgba(15,23,42,0.04);
+      --font: -apple-system, BlinkMacSystemFont, "PingFang SC", "Inter", "Segoe UI", sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: var(--font); background: var(--bg); color: var(--text); font-size: 13.5px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+    .admin-layout { display: grid; grid-template-columns: 252px minmax(0, 1fr); min-height: 100vh; }
+    .sidebar { background: var(--sidebar-bg); color: #e2e8f0; display: flex; flex-direction: column; padding: 18px 12px; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
+    .brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px 16px; border-bottom: 1px solid rgba(255,255,255,0.08); margin-bottom: 12px; }
+    .brand-logo { width: 34px; height: 34px; border-radius: 10px; background: linear-gradient(135deg, #6366f1, #0ea5e9); display: grid; place-items: center; font-weight: 900; font-size: 15px; color: #fff; flex-shrink: 0; }
+    .brand-title { font-weight: 800; font-size: 14.5px; color: #fff; }
+    .brand-sub { font-size: 11px; color: #94a3b8; }
+    .nav-group { font-size: 10.5px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.7px; padding: 12px 10px 6px; }
+    .nav-btn { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 11px; border-radius: 9px; border: none; background: transparent; color: #cbd5e1; font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.14s; margin-bottom: 3px; text-align: left; }
+    .nav-btn:hover { background: var(--sidebar-hover); color: #fff; }
+    .nav-btn.active { background: var(--sidebar-active); color: #fff; box-shadow: inset 3px 0 0 #818cf8; }
+    .nav-pill { font-size: 10.5px; padding: 1px 7px; border-radius: 99px; background: rgba(255,255,255,0.1); color: #cbd5e1; font-weight: 700; }
+    .nav-btn.active .nav-pill { background: #6366f1; color: #fff; }
+    .sidebar-foot { margin-top: auto; padding-top: 14px; border-top: 1px solid rgba(255,255,255,0.08); }
+    .admin-profile { display: flex; align-items: center; gap: 9px; padding: 8px; border-radius: 10px; background: rgba(255,255,255,0.05); }
+    .avatar { width: 32px; height: 32px; border-radius: 50%; background: linear-gradient(135deg, #4f46e5, #7c3aed); display: grid; place-items: center; font-weight: 800; font-size: 12px; color: #fff; flex-shrink: 0; }
+    .main { display: flex; flex-direction: column; min-width: 0; }
+    .topbar { height: 60px; background: var(--surface); border-bottom: 1px solid var(--border); padding: 0 24px; display: flex; align-items: center; justify-content: space-between; gap: 14px; position: sticky; top: 0; z-index: 20; }
+    .topbar-left { display: flex; align-items: center; gap: 10px; }
+    .topbar-title { font-size: 16px; font-weight: 800; }
+    .topbar-right { display: flex; align-items: center; gap: 10px; }
+    .content { padding: 22px 24px 44px; max-width: 1460px; width: 100%; margin: 0 auto; }
+    .page-view { display: none; }
+    .page-view.active { display: block; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px 20px; box-shadow: var(--shadow-sm); margin-bottom: 18px; }
+    .card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+    .card-title { font-size: 15px; font-weight: 800; }
+    .card-sub { font-size: 12px; color: var(--text-sub); margin-top: 2px; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 18px; }
+    .kpi-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 18px; box-shadow: var(--shadow-sm); }
+    .kpi-label { font-size: 12px; color: var(--text-sub); font-weight: 600; }
+    .kpi-val { font-size: 24px; font-weight: 800; margin: 6px 0 3px; letter-spacing: -0.5px; }
+    .kpi-sub { font-size: 11.5px; color: var(--text-muted); }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 14px; border-radius: 8px; font-size: 12.5px; font-weight: 600; border: 1px solid transparent; cursor: pointer; transition: all 0.14s; text-decoration: none; white-space: nowrap; }
+    .btn-sm { padding: 5px 10px; font-size: 12px; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-secondary { background: #fff; color: var(--text); border-color: var(--border-strong); }
+    .btn-secondary:hover { background: var(--surface-2); }
+    .btn-soft { background: var(--primary-soft); color: var(--primary); border-color: #c7d2fe; }
+    .btn-danger { background: var(--rose-soft); color: var(--rose); border-color: #fecdd3; }
+    .badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 700; white-space: nowrap; }
+    .b-primary { background: var(--primary-soft); color: var(--primary); }
+    .b-green { background: var(--green-soft); color: #059669; }
+    .b-orange { background: var(--orange-soft); color: #d97706; }
+    .b-rose { background: var(--rose-soft); color: #e11d48; }
+    .b-cyan { background: var(--cyan-soft); color: #0284c7; }
+    .b-purple { background: var(--purple-soft); color: var(--purple); }
+    .b-gray { background: #f1f5f9; color: var(--text-sub); }
+    input[type="text"], input[type="number"], input[type="email"], input[type="password"], select, textarea {
+      width: 100%; padding: 7px 10px; border: 1px solid var(--border-strong); border-radius: 8px;
+      font-family: inherit; font-size: 13px; color: var(--text); background: #fff; outline: none;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(79,70,229,0.12); }
+    .field-lbl { font-size: 11.5px; color: var(--text-sub); font-weight: 600; margin-bottom: 4px; display: block; }
+    .switch { position: relative; display: inline-block; width: 40px; height: 22px; flex-shrink: 0; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider { position: absolute; cursor: pointer; inset: 0; background: #cbd5e1; border-radius: 99px; transition: 0.2s; }
+    .slider:before { content: ""; position: absolute; height: 16px; width: 16px; left: 3px; bottom: 3px; background: #fff; border-radius: 50%; transition: 0.2s; }
+    .switch input:checked + .slider { background: var(--primary); }
+    .switch input:checked + .slider:before { transform: translateX(18px); }
+    .data-table { width: 100%; border-collapse: collapse; font-size: 12.8px; }
+    .data-table th { text-align: left; font-size: 11.5px; font-weight: 700; color: var(--text-sub); padding: 10px; background: var(--surface-2); border-bottom: 1px solid var(--border); white-space: nowrap; }
+    .data-table td { padding: 11px 10px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    .data-table tr:hover td { background: #fafbff; }
+    .mod-grid, .engine-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 13px; }
+    .mod-card, .engine-card { border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; background: #fff; display: flex; flex-direction: column; gap: 10px; }
+    .spec-group { padding: 12px 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2); margin-bottom: 10px; }
+    .spec-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+    .spec-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border-radius: 8px; border: 1px solid var(--border-strong); background: #fff; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+    .spec-chip.on { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); }
+    .spec-chip.off { color: var(--text-muted); text-decoration: line-through; background: #f1f5f9; }
+    .tabs-bar { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+    .tab-pill { padding: 7px 14px; border-radius: 9px; border: 1px solid var(--border-strong); background: #fff; font-size: 12.5px; font-weight: 700; cursor: pointer; color: var(--text-sub); }
+    .tab-pill.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .rbac-grid { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 16px; align-items: start; }
+    .role-item { padding: 12px; border-radius: 10px; border: 1px solid var(--border); background: #fff; cursor: pointer; margin-bottom: 8px; }
+    .role-item.active { border-color: var(--primary); background: var(--primary-soft); }
+    .perm-group { border: 1px solid var(--border); border-radius: 10px; padding: 13px 15px; margin-bottom: 12px; }
+    .perm-items { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; margin-top: 9px; }
+    .perm-check { display: flex; align-items: center; gap: 7px; padding: 7px 10px; border-radius: 8px; background: var(--surface-2); font-size: 12.5px; cursor: pointer; }
+    .perm-check.checked { background: var(--primary-soft); color: var(--primary); font-weight: 600; }
+    .modal-mask { position: fixed; inset: 0; background: rgba(15,23,42,0.5); display: none; align-items: center; justify-content: center; z-index: 100; padding: 16px; backdrop-filter: blur(2px); }
+    .modal-mask.open { display: flex; }
+    .modal-box { background: #fff; border-radius: 14px; width: 100%; max-width: 580px; padding: 20px; box-shadow: 0 20px 50px rgba(15,23,42,0.22); max-height: 90vh; overflow-y: auto; }
+    .toast { position: fixed; bottom: 24px; right: 24px; background: #0f172a; color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 13px; font-weight: 600; box-shadow: 0 10px 30px rgba(15,23,42,0.25); display: none; align-items: center; gap: 8px; z-index: 200; }
+    .code-box { background: #0f172a; color: #e2e8f0; font-family: var(--mono); font-size: 11.5px; padding: 14px; border-radius: 10px; max-height: 380px; overflow: auto; white-space: pre; }
+    .mono { font-family: var(--mono); font-size: 11.5px; }
+    @media (max-width: 1100px) { .kpi-grid, .mod-grid, .engine-grid, .perm-items { grid-template-columns: repeat(2, 1fr); } .rbac-grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+<div class="admin-layout">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-logo">FA</div>
+      <div>
+        <div class="brand-title">FlowAI Admin</div>
+        <div class="brand-sub">PostgreSQL 16 + Celery 治理台</div>
+      </div>
+    </div>
+
+    <div class="nav-group">平台监控</div>
+    <button class="nav-btn active" data-page="overview">
+      <span>📊 控制台总览</span>
+      <span class="nav-pill" id="navHealthPill" style="background:rgba(16,185,129,0.2);color:#34d399;">在线</span>
+    </button>
+
+    <div class="nav-group">AI 模型与链路编排（4.1 / 4.2）</div>
+    <button class="nav-btn" data-page="models">
+      <span>🧠 基础模型与工具配置</span>
+      <span class="nav-pill" id="navToolsCount">11</span>
+    </button>
+    <button class="nav-btn" data-page="pipelines">
+      <span>🔗 链路步骤模型编排</span>
+      <span class="nav-pill" id="navBindingsCount">17</span>
+    </button>
+
+    <div class="nav-group">工作台动态配置</div>
+    <button class="nav-btn" data-page="modules">
+      <span>🎛️ 功能模块与规格开关</span>
+      <span class="nav-pill" id="navModCount">7</span>
+    </button>
+    <button class="nav-btn" data-page="engines">
+      <span>⚡ 生成引擎与反馈标签</span>
+      <span class="nav-pill" id="navEngineCount">3</span>
+    </button>
+
+    <div class="nav-group">组织与权限中心 (RBAC)</div>
+    <button class="nav-btn" data-page="users">
+      <span>👥 账号与团队管理</span>
+      <span class="nav-pill" id="navUserCount">4</span>
+    </button>
+    <button class="nav-btn" data-page="roles">
+      <span>🔐 角色与功能权限矩阵</span>
+      <span class="nav-pill" id="navRoleCount">5</span>
+    </button>
+
+    <div class="nav-group">安全与审计</div>
+    <button class="nav-btn" data-page="audit">
+      <span>📜 操作审计日志</span>
+      <span class="nav-pill" id="navAuditCount">0</span>
+    </button>
+
+    <div class="sidebar-foot">
+      <div class="admin-profile">
+        <div class="avatar">陈</div>
+        <div style="min-width:0;flex:1;">
+          <div style="font-size:12.5px;font-weight:700;color:#fff;">陈思远 (Admin)</div>
+          <div style="font-size:11px;color:#94a3b8;">👑 超级管理员 · 实时落库</div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="topbar-title" id="topbarTitle">📊 控制台总览</div>
+        <span class="badge b-green" id="syncBadge">✓ PostgreSQL 16 实时持久化</span>
+      </div>
+      <div class="topbar-right">
+        <button class="btn btn-secondary btn-sm" onclick="reloadAll()">🔄 刷新实时数据</button>
+        <button class="btn btn-secondary btn-sm" onclick="openConfigJsonModal()">{ } 查看生效配置 JSON</button>
+        <a class="btn btn-soft btn-sm" href="/" target="_blank">↗ 打开创作工作台</a>
+      </div>
+    </header>
+
+    <main class="content">
+      <!-- ==================== PAGE 1: OVERVIEW ==================== -->
+      <section class="page-view active" id="page-overview">
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label">启用账号 / 企业总成员</div>
+            <div class="kpi-val" id="ovUsers">-</div>
+            <div class="kpi-sub">RBAC 角色与月度配额隔离</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">总视频任务 / 完成率</div>
+            <div class="kpi-val" style="color:var(--green);" id="ovTasks">-</div>
+            <div class="kpi-sub" id="ovTasksSub">实时读取 PostgreSQL 任务契约表</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">累计真实模型账本成本</div>
+            <div class="kpi-val" style="color:var(--primary);" id="ovCost">¥0.00</div>
+            <div class="kpi-sub">按 4.1 配置价格自动逐步骤核算</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">已启用基础模型工具 / 链路绑定</div>
+            <div class="kpi-val" id="ovTools">-</div>
+            <div class="kpi-sub">全部热更新生效，无需重启容器</div>
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1.25fr 1fr;gap:16px;">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <div class="card-title">⚙️ Celery 4 队列实时负载监控</div>
+                <div class="card-sub">Redis Broker + 4 类独立隔离队列（长任务限流、超时与重连恢复）</div>
+              </div>
+            </div>
+            <table class="data-table">
+              <thead><tr><th>队列标识</th><th>承载职责</th><th>执行中</th><th>排队中</th><th>状态</th></tr></thead>
+              <tbody id="ovQueuesBody"></tbody>
+            </table>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <div class="card-title">⚡ 高频治理快捷入口</div>
+                <div class="card-sub">一键管理 API Key / 代理 URL / 链路模型选择 / 灰度开关</div>
+              </div>
+            </div>
+            <div style="display:grid;gap:10px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;padding:11px 13px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border);">
+                <div><b>🧠 配置模型 API Key、中转 URL 与计价</b><div style="font-size:11.5px;color:var(--text-sub);">Gemini / GPT-Image / 影跃 AI / 阿里云 CosyVoice / 本地工具</div></div>
+                <button class="btn btn-primary btn-sm" onclick="switchPage('models')">去配置</button>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;padding:11px 13px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border);">
+                <div><b>🔗 编排口播带货 / 图生视频 / 复刻各步模型</b><div style="font-size:11.5px;color:var(--text-sub);">每一步主模型、备选降级模型与辅助工具动态热切换</div></div>
+                <button class="btn btn-soft btn-sm" onclick="switchPage('pipelines')">去编排</button>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;padding:11px 13px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border);">
+                <div><b>🎛️ 开关「沙发视频复刻 / 剧情 / UGC」灰度</b><div style="font-size:11.5px;color:var(--text-sub);">一键将「爆款视频复刻」从待开放切为全员上线</div></div>
+                <button class="btn btn-soft btn-sm" onclick="switchPage('modules')">去开关</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div><div class="card-title">📜 最近管理变更记录</div></div>
+            <button class="btn btn-secondary btn-sm" onclick="switchPage('audit')">查看全部 →</button>
+          </div>
+          <div id="ovAuditList"></div>
+        </div>
+      </section>
+
+      <!-- ==================== PAGE 2: 4.1 MODEL & TOOL REGISTRY ==================== -->
+      <section class="page-view" id="page-models">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <div class="card-title">🧠 4.1 基础模型与工具注册中心（中转代理 URL / API Key 加密 / 计价配置）</div>
+              <div class="card-sub">统一管理文本与多模态理解、AI生图、AI生视频、TTS及本地 rembg/Pillow/Remotion/FFmpeg 工具，保存后全平台实时热生效</div>
+            </div>
+            <div style="display:flex;gap:8px;">
+              <button class="btn btn-soft btn-sm" onclick="syncYYPlaza()">🔄 影跃广场无登录同步</button>
+              <button class="btn btn-primary btn-sm" onclick="openToolModal(null)">+ 新增模型/工具</button>
+            </div>
+          </div>
+          <div style="overflow-x:auto;">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>分类</th>
+                  <th>模型 / 工具名称与编码</th>
+                  <th>访问 URL（中转代理 / 本地）</th>
+                  <th>API Key</th>
+                  <th>计价方式与单价</th>
+                  <th>启用</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody id="modelToolsBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <div class="card-title">🎬 影跃 AI 模型广场实时目录（无需登录自动解析 RSC，用于 step_final 策略路由与降级）</div>
+              <div class="card-sub">默认策略优先 Seedance 2.5 (1–5元、提示词≥10,000字) → MAGI 2 → Seedance 2.0；若广场改需登录则自动沿用本地已保存目录</div>
+            </div>
+            <button class="btn btn-secondary btn-sm" onclick="syncYYPlaza()">🔄 立即刷新广场目录</button>
+          </div>
+          <div style="overflow-x:auto;">
+            <table class="data-table">
+              <thead><tr><th>Variant ID</th><th>模型家族</th><th>广场标签</th><th>清晰度</th><th>15秒参考价</th><th>提示词上限</th><th>图/音上限</th><th>状态</th></tr></thead>
+              <tbody id="yyCatalogBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== PAGE 3: 4.2 PIPELINE STEP BINDINGS ==================== -->
+      <section class="page-view" id="page-pipelines">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <div class="card-title">🔗 4.2 多链路过程模型与工具动态编排</div>
+              <div class="card-sub">为「口播带货 (lean-minimal-v2)」「图生视频 (三步链路)」「沙发视频复刻 (6步引擎)」与「AI 契约诊断」的每个步骤自由选择主模型、备选模型与辅助工具</div>
+            </div>
+          </div>
+
+          <div class="tabs-bar" id="pipelineTabBar">
+            <button class="tab-pill active" data-ptype="anchor_lean" onclick="pickPipeTab('anchor_lean')">🗣️ 口播带货 (step0–step5 + step_final)</button>
+            <button class="tab-pill" data-ptype="img2vid" onclick="pickPipeTab('img2vid')">🖼️ 图生视频 (融图 → 分镜配音 → Remotion 运镜合成)</button>
+            <button class="tab-pill" data-ptype="sofa_replicate" onclick="pickPipeTab('sofa_replicate')">🛋️ 沙发视频复刻 (6 步复刻引擎)</button>
+            <button class="tab-pill" data-ptype="diagnosis" onclick="pickPipeTab('diagnosis')">🔍 AI 契约诊断引擎</button>
+          </div>
+
+          <div style="overflow-x:auto;">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>步骤顺序与契约 Key</th>
+                  <th>Celery 队列</th>
+                  <th>主选模型 / 工具（下拉切换）</th>
+                  <th>备选降级模型</th>
+                  <th>辅助工具（多选编码，逗号隔开）</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody id="pipelineBindingsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== PAGE 4: MODULES & SPECS ==================== -->
+      <section class="page-view" id="page-modules">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <div class="card-title">🎛️ 工作台功能模块开关（动态灰度 / 免发版上下线）</div>
+              <div class="card-sub">「爆款视频复刻（沙发成品/定制）」当前默认「待开放(置灰)」，可在此一键切换为「全员上线」或「仅管理员灰度」</div>
+            </div>
+            <button class="btn btn-primary btn-sm" onclick="saveModulesAndSpecs()">💾 保存并同步至创作工作台</button>
+          </div>
+          <div class="mod-grid" id="modConfigGrid"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <div class="card-title">📐 输出规格与清晰度白名单配置</div>
+              <div class="card-sub">按底层视频模型真实能力灵活控制工作台可选时长、画幅、清晰度与语种</div>
+            </div>
+          </div>
+          <div id="specWhitelistContainer"></div>
+        </div>
+      </section>
+
+      <!-- ==================== PAGE 5: ENGINES & FEEDBACK TAGS ==================== -->
+      <section class="page-view" id="page-engines">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <div class="card-title">⚡ 工作台生成引擎档位与算力计费</div>
+              <div class="card-sub">每个引擎档位动态关联 4.1 中的 LLM 与影跃视频模型，并自动约束允许清晰度</div>
+            </div>
+            <button class="btn btn-primary btn-sm" onclick="saveEnginesConfig()">💾 保存引擎配置</button>
+          </div>
+          <div class="engine-grid" id="engineConfigGrid"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <div class="card-title">🏷️ 「不满意改一版」快捷问题标签配置（联动 AI 契约诊断）</div>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;margin-bottom:12px;">
+            <select id="newTagCat" style="width:150px;flex-shrink:0;">
+              <option value="话术与卖点">🗣️ 话术与卖点</option>
+              <option value="画面与镜头">🎬 画面与镜头</option>
+              <option value="画质与细节">🎞️ 画质与细节</option>
+            </select>
+            <input type="text" id="newTagInput" placeholder="输入新的快捷问题标签..." />
+            <button class="btn btn-primary btn-sm" onclick="addFeedbackTag()">+ 添加</button>
+          </div>
+          <div id="feedbackTagsList" style="display:flex;flex-wrap:wrap;gap:8px;"></div>
+        </div>
+      </section>
+
+      <!-- ==================== PAGE 6: USERS ==================== -->
+      <section class="page-view" id="page-users">
+        <div class="card">
+          <div class="card-head">
+            <div><div class="card-title">👥 企业账号与成员管理</div></div>
+            <button class="btn btn-primary btn-sm" onclick="openAddUserModal()">+ 新增成员账号</button>
+          </div>
+          <table class="data-table">
+            <thead><tr><th>成员与邮箱</th><th>所属部门</th><th>角色</th><th>本月算力配额</th><th>状态</th><th>操作</th></tr></thead>
+            <tbody id="usersTableBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ==================== PAGE 7: RBAC ROLES ==================== -->
+      <section class="page-view" id="page-roles">
+        <div class="rbac-grid">
+          <div class="card" style="padding:14px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+              <b>🔐 角色列表</b>
+              <button class="btn btn-soft btn-sm" onclick="openAddRoleModal()">+ 新建</button>
+            </div>
+            <div id="roleListContainer"></div>
+          </div>
+          <div class="card">
+            <div class="card-head">
+              <div><div class="card-title" id="activeRoleTitle">角色权限</div><div class="card-sub" id="activeRoleDesc"></div></div>
+              <button class="btn btn-primary btn-sm" onclick="saveActiveRole()">💾 保存角色权限</button>
+            </div>
+            <div id="permMatrixContainer"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== PAGE 8: AUDIT ==================== -->
+      <section class="page-view" id="page-audit">
+        <div class="card">
+          <div class="card-head">
+            <div><div class="card-title">📜 后台操作审计日志</div></div>
+            <div style="display:flex;gap:8px;">
+              <select id="auditFilter" style="width:auto;" onchange="loadAudit()">
+                <option value="all">全部模块</option>
+                <option value="模型工具配置">模型工具配置</option>
+                <option value="链路模型编排">链路模型编排</option>
+                <option value="功能配置">功能配置</option>
+                <option value="账号管理">账号管理</option>
+                <option value="角色权限">角色权限</option>
+              </select>
+              <a class="btn btn-secondary btn-sm" href="/api/v1/admin/audit-logs/export" target="_blank">⬇️ 导出 CSV</a>
+            </div>
+          </div>
+          <table class="data-table">
+            <thead><tr><th>时间</th><th>操作人</th><th>模块</th><th>详情</th><th>状态</th></tr></thead>
+            <tbody id="auditTableBody"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<!-- MODAL: EDIT / ADD MODEL TOOL (4.1) -->
+<div class="modal-mask" id="toolModal">
+  <div class="modal-box">
+    <div class="card-head" style="margin-bottom:12px;">
+      <div>
+        <div class="card-title" id="tmTitle">🧠 编辑模型 / 工具配置</div>
+        <div class="card-sub">API Key 采用 Fernet 对称加密存入 PostgreSQL，留空表示保持原 Key 不变</div>
+      </div>
+      <button class="btn btn-secondary btn-sm" onclick="closeToolModal()">✕</button>
+    </div>
+    <div style="display:grid;gap:10px;">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <div><label class="field-lbl">唯一编码 (code) *</label><input type="text" id="tmCode" /></div>
+        <div><label class="field-lbl">展示名称 *</label><input type="text" id="tmName" /></div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;">
+        <div>
+          <label class="field-lbl">能力分类</label>
+          <select id="tmCategory">
+            <option value="llm_multimodal">文本与多模态理解</option>
+            <option value="image_gen">AI 生图</option>
+            <option value="video_gen">AI 生视频</option>
+            <option value="tts">AI 语音合成 (TTS)</option>
+            <option value="cutout">AI 抠图 (rembg)</option>
+            <option value="image_proc">图像处理 (Pillow)</option>
+            <option value="template_render">模板视频渲染 (Remotion)</option>
+            <option value="media_proc">底层音视频 (FFmpeg)</option>
+          </select>
+        </div>
+        <div>
+          <label class="field-lbl">Provider 协议</label>
+          <select id="tmProvider">
+            <option value="gemini_relay">Gemini 中转 (/v1beta)</option>
+            <option value="openai_relay">OpenAI 中转 (/v1)</option>
+            <option value="yingyue">影跃 AI (HTTPS)</option>
+            <option value="aliyun_dashscope">阿里云百炼 DashScope</option>
+            <option value="local_rembg">本地 rembg</option>
+            <option value="local_pillow">本地 Pillow</option>
+            <option value="local_remotion">本地 Remotion</option>
+            <option value="local_ffmpeg">本地 FFmpeg</option>
+          </select>
+        </div>
+        <div><label class="field-lbl">实际模型名 / Variant ID *</label><input type="text" id="tmModelName" /></div>
+      </div>
+      <div><label class="field-lbl">访问 URL（中转代理 Base URL 或本地地址）</label><input type="text" id="tmBaseUrl" placeholder="例如：https://sapi.zly168.cn/v1beta" /></div>
+      <div><label class="field-lbl">API Key（留空保持现有密钥不变）</label><input type="password" id="tmApiKey" placeholder="输入新的 API Key（云端模型填写）" /></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;">
+        <div>
+          <label class="field-lbl">计价方式</label>
+          <select id="tmBillingMode">
+            <option value="per_call">按次计价 (元/次)</option>
+            <option value="per_image">按张计价 (元/张)</option>
+            <option value="per_token">按 Token (元/1K)</option>
+            <option value="per_second">按秒计价 (元/秒)</option>
+            <option value="free_local">本地工具免费</option>
+            <option value="unknown">未知</option>
+          </select>
+        </div>
+        <div><label class="field-lbl">单价（元/次或张）</label><input type="number" step="0.01" id="tmUnitPrice" placeholder="如 0.06 / 0.15 / 3.5" /></div>
+        <div><label class="field-lbl">价格备注</label><input type="text" id="tmPriceNote" placeholder="如 0.06元/次" /></div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <div><label class="field-lbl">Input Token 单价（元/1K，按token时填）</label><input type="number" step="0.0001" id="tmInTok" /></div>
+        <div><label class="field-lbl">Output Token 单价（元/1K，按token时填）</label><input type="number" step="0.0001" id="tmOutTok" /></div>
+      </div>
+    </div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;padding-top:12px;border-top:1px solid var(--border);">
+      <button class="btn btn-secondary btn-sm" onclick="closeToolModal()">取消</button>
+      <button class="btn btn-primary btn-sm" onclick="saveToolModal()">💾 保存到数据库</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: ADD USER -->
+<div class="modal-mask" id="userModal">
+  <div class="modal-box" style="max-width:460px;">
+    <div class="card-head" style="margin-bottom:10px;"><div class="card-title">👤 新增成员账号</div><button class="btn btn-secondary btn-sm" onclick="closeUserModal()">✕</button></div>
+    <div style="display:grid;gap:10px;">
+      <div><label class="field-lbl">姓名 *</label><input type="text" id="umName" /></div>
+      <div><label class="field-lbl">企业邮箱 *</label><input type="email" id="umEmail" /></div>
+      <div><label class="field-lbl">部门</label><input type="text" id="umDept" value="北美创意编导组" /></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <div><label class="field-lbl">角色</label><select id="umRole"></select></div>
+        <div><label class="field-lbl">月度算力配额</label><input type="number" id="umQuota" value="800" /></div>
+      </div>
+    </div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+      <button class="btn btn-secondary btn-sm" onclick="closeUserModal()">取消</button>
+      <button class="btn btn-primary btn-sm" onclick="submitAddUser()">✓ 创建</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: ADD ROLE -->
+<div class="modal-mask" id="roleModal">
+  <div class="modal-box" style="max-width:420px;">
+    <div class="card-head" style="margin-bottom:10px;"><div class="card-title">🔐 新建自定义角色</div><button class="btn btn-secondary btn-sm" onclick="closeRoleModal()">✕</button></div>
+    <div style="display:grid;gap:10px;">
+      <div><label class="field-lbl">角色名称 *</label><input type="text" id="rmName" /></div>
+      <div><label class="field-lbl">角色说明</label><input type="text" id="rmDesc" /></div>
+    </div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+      <button class="btn btn-secondary btn-sm" onclick="closeRoleModal()">取消</button>
+      <button class="btn btn-primary btn-sm" onclick="submitAddRole()">✓ 创建</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: LIVE JSON -->
+<div class="modal-mask" id="jsonModal">
+  <div class="modal-box" style="max-width:660px;">
+    <div class="card-head" style="margin-bottom:10px;"><div class="card-title">{ } 当前下发至创作工作台的实时配置</div><button class="btn btn-secondary btn-sm" onclick="document.getElementById('jsonModal').classList.remove('open')">✕</button></div>
+    <div class="code-box" id="jsonPreviewContent"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  const CAT_LABELS = {
+    llm_multimodal: '🧠 文本与多模态理解',
+    image_gen: '🎨 AI 生图',
+    video_gen: '🎬 AI 生视频',
+    tts: '🎙️ AI 语音合成 (TTS)',
+    cutout: '✂️ AI 抠图',
+    image_proc: '🖼️ 图像处理',
+    template_render: '🎞️ 模板视频渲染',
+    media_proc: '⚙️ 底层音视频',
+  };
+  const QUEUE_DESC = {
+    llm_queue: '多模态理解 / 编剧 / 审修 / 导演 / AI 诊断',
+    image_queue: 'rembg 抠图 / Pillow / gpt-image 场景融图',
+    video_queue: '影跃 AI 视频长任务提交、幂等防重与轮询',
+    render_queue: '阿里云 TTS / Remotion 模板渲染 / FFmpeg 混流',
+  };
+  const PERM_GROUPS = [
+    { title: '🎬 创作工作台权限', items: [
+      { key: 'studio.avatar', label: '使用口播带货' }, { key: 'studio.img2vid', label: '使用图生视频' },
+      { key: 'studio.sofa_replicate', label: '使用沙发视频复刻' }, { key: 'studio.batch', label: '批量裂变量产' },
+      { key: 'studio.vip_engine', label: '调用高配引擎' },
+    ]},
+    { title: '🎞️ 视频与契约诊断', items: [
+      { key: 'video.view_own', label: '查看本人任务' }, { key: 'video.view_team', label: '查看全团队成片' },
+      { key: 'video.regen', label: 'AI 诊断与改一版' }, { key: 'video.download', label: '单条/批量下载' }, { key: 'video.delete', label: '删除视频记录' },
+    ]},
+    { title: '⚙️ 管理后台治理', items: [
+      { key: 'admin.models', label: '配置 4.1 模型工具' }, { key: 'admin.pipelines', label: '配置 4.2 链路编排' },
+      { key: 'admin.config', label: '配置模块与规格开关' }, { key: 'admin.users', label: '管理账号与配额' }, { key: 'admin.roles', label: '管理 RBAC 角色' },
+    ]},
+  ];
+
+  const S = {
+    page: 'overview',
+    pipeTab: 'anchor_lean',
+    overview: null,
+    config: {},
+    tools: [],
+    yyCatalog: [],
+    bindings: [],
+    users: [],
+    roles: [],
+    activeRoleId: 'ops_lead',
+    audits: [],
+    editingToolCode: null,
+  };
+
+  function toast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.style.display = 'flex';
+    clearTimeout(el._t);
+    el._t = setTimeout(() => { el.style.display = 'none'; }, 2800);
+  }
+
+  async function api(path, opts = {}) {
+    const res = await fetch(path, {
+      headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
+      ...opts,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+    return data;
+  }
+
+  window.reloadAll = async () => {
+    try {
+      const [ov, cfg, tools, yy, binds, users, roles, audits] = await Promise.all([
+        api('/api/v1/admin/overview'),
+        api('/api/v1/admin/config'),
+        api('/api/v1/admin/model-tools'),
+        api('/api/v1/admin/yy-catalog'),
+        api('/api/v1/admin/pipeline-bindings'),
+        api('/api/v1/admin/users'),
+        api('/api/v1/admin/roles'),
+        api('/api/v1/admin/audit-logs?limit=100'),
+      ]);
+      S.overview = ov; S.config = cfg; S.tools = tools.items || []; S.yyCatalog = yy.items || [];
+      S.bindings = binds.items || []; S.users = users.items || []; S.roles = roles.items || []; S.audits = audits.items || [];
+      renderAll();
+    } catch (e) {
+      toast('❌ 加载后台数据失败：' + e.message);
+    }
+  };
+
+  const TITLES = {
+    overview: '📊 控制台总览', models: '🧠 4.1 基础模型与工具配置', pipelines: '🔗 4.2 链路步骤模型编排',
+    modules: '🎛️ 功能模块与规格开关', engines: '⚡ 生成引擎与反馈标签', users: '👥 账号与团队管理',
+    roles: '🔐 角色与功能权限矩阵 (RBAC)', audit: '📜 操作审计日志',
+  };
+  window.switchPage = (p) => {
+    S.page = p;
+    document.querySelectorAll('.page-view').forEach(v => v.classList.toggle('active', v.id === `page-${p}`));
+    document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.page === p));
+    document.getElementById('topbarTitle').textContent = TITLES[p] || '管理后台';
+    renderAll();
+  };
+  document.querySelectorAll('.nav-btn').forEach(b => b.addEventListener('click', () => switchPage(b.dataset.page)));
+
+  function renderAll() {
+    document.getElementById('navToolsCount').textContent = S.tools.length;
+    document.getElementById('navBindingsCount').textContent = S.bindings.length;
+    document.getElementById('navModCount').textContent = (S.config.modules || []).length;
+    document.getElementById('navEngineCount').textContent = (S.config.engines || []).length;
+    document.getElementById('navUserCount').textContent = S.users.length;
+    document.getElementById('navRoleCount').textContent = S.roles.length;
+    document.getElementById('navAuditCount').textContent = S.audits.length;
+
+    renderOverview();
+    renderModels();
+    renderPipelines();
+    renderModules();
+    renderEngines();
+    renderUsers();
+    renderRoles();
+    renderAudit();
+  }
+
+  function renderOverview() {
+    if (!S.overview) return;
+    const k = S.overview.kpis;
+    document.getElementById('ovUsers').textContent = `${k.active_users} / ${k.total_users}`;
+    document.getElementById('ovTasks').innerHTML = `${k.total_tasks} <span style="font-size:14px;">(${k.success_rate}%)</span>`;
+    document.getElementById('ovTasksSub').textContent = `完成 ${k.completed_tasks} · 进行中 ${k.running_tasks} · 异常 ${k.failed_tasks} · 成片 ${k.videos_count}`;
+    document.getElementById('ovCost').textContent = `¥${Number(k.total_cost_yuan || 0).toFixed(2)}`;
+    document.getElementById('ovTools').textContent = `${k.enabled_tools} / ${k.pipeline_bindings_count}`;
+
+    const qs = S.overview.queue_stats || {};
+    document.getElementById('ovQueuesBody').innerHTML = Object.keys(QUEUE_DESC).map(q => {
+      const st = qs[q] || { running: 0, pending: 0 };
+      return `<tr>
+        <td class="mono" style="font-weight:700;color:var(--primary);">${q}</td>
+        <td>${QUEUE_DESC[q]}</td>
+        <td><b>${st.running}</b></td>
+        <td>${st.pending}</td>
+        <td><span class="badge b-green">● 就绪</span></td>
+      </tr>`;
+    }).join('');
+
+    document.getElementById('ovAuditList').innerHTML = `<table class="data-table"><tbody>${(S.overview.recent_audits || []).map(a => `
+      <tr>
+        <td class="mono" style="width:140px;color:var(--text-muted);">${a.time}</td>
+        <td style="width:120px;font-weight:600;">${a.actor}</td>
+        <td style="width:110px;"><span class="badge b-primary">${a.module}</span></td>
+        <td>${a.detail}</td>
+      </tr>`).join('')}</tbody></table>`;
+  }
+
+  function renderModels() {
+    document.getElementById('modelToolsBody').innerHTML = S.tools.map(t => {
+      const priceText = t.is_local
+        ? '<span class="badge b-gray">本地工具 ¥0</span>'
+        : t.billing_mode === 'unknown' || t.unit_price_yuan === null
+        ? '<span class="badge b-orange">未知（可编辑）</span>'
+        : `<b style="color:var(--primary);">¥${t.unit_price_yuan}</b> <span style="font-size:11px;color:var(--text-muted);">(${t.billing_mode})</span>`;
+      return `<tr>
+        <td><span class="badge b-cyan">${CAT_LABELS[t.category] || t.category}</span></td>
+        <td>
+          <div style="font-weight:700;">${t.name}</div>
+          <div class="mono" style="color:var(--text-muted);">${t.code} · model=${t.model_name}</div>
+        </td>
+        <td class="mono" style="max-width:220px;word-break:break-all;color:var(--text-sub);">${t.base_url || '-'}</td>
+        <td>${t.is_local ? '<span class="badge b-gray">无需 Key</span>' : (t.has_api_key ? `<span class="badge b-green mono">${t.api_key_masked}</span>` : '<span class="badge b-rose">未配置 Key</span>')}</td>
+        <td><div>${priceText}</div><div style="font-size:11px;color:var(--text-muted);">${t.price_note || ''}</div></td>
+        <td>
+          <label class="switch">
+            <input type="checkbox" ${t.enabled ? 'checked' : ''} onchange="toggleToolEnabled('${t.code}', this.checked)" />
+            <span class="slider"></span>
+          </label>
+        </td>
+        <td>
+          <div style="display:flex;gap:6px;">
+            <button class="btn btn-soft btn-sm" onclick="openToolModal('${t.code}')">编辑</button>
+            <button class="btn btn-secondary btn-sm" onclick="testTool('${t.code}')">测试</button>
+          </div>
+        </td>
+      </tr>`;
+    }).join('');
+
+    document.getElementById('yyCatalogBody').innerHTML = S.yyCatalog.map(m => `<tr>
+      <td class="mono" style="font-weight:700;">${m.variant_id}</td>
+      <td><span class="badge b-purple">${m.family}</span></td>
+      <td>${m.label}</td>
+      <td>${m.resolution}</td>
+      <td><b>¥${Number(m.price_yuan).toFixed(2)}</b></td>
+      <td class="mono">${Number(m.max_prompt_chars).toLocaleString()} 字</td>
+      <td class="mono">${m.max_images}图 / ${m.max_audios}音</td>
+      <td>${m.status === 'available' ? '<span class="badge b-green">可用</span>' : '<span class="badge b-gray">暂停/历史</span>'}</td>
+    </tr>`).join('');
+  }
+
+  window.openToolModal = (code) => {
+    S.editingToolCode = code;
+    const t = code ? S.tools.find(x => x.code === code) : null;
+    document.getElementById('tmTitle').textContent = t ? `🧠 编辑模型/工具：${t.code}` : '🧠 新增基础模型 / 工具';
+    document.getElementById('tmCode').value = t ? t.code : '';
+    document.getElementById('tmCode').disabled = Boolean(t);
+    document.getElementById('tmName').value = t ? t.name : '';
+    document.getElementById('tmCategory').value = t ? t.category : 'llm_multimodal';
+    document.getElementById('tmProvider').value = t ? t.provider : 'gemini_relay';
+    document.getElementById('tmModelName').value = t ? t.model_name : '';
+    document.getElementById('tmBaseUrl').value = t ? t.base_url : 'https://sapi.zly168.cn/v1beta';
+    document.getElementById('tmApiKey').value = '';
+    document.getElementById('tmBillingMode').value = t ? t.billing_mode : 'per_call';
+    document.getElementById('tmUnitPrice').value = t && t.unit_price_yuan !== null ? t.unit_price_yuan : '';
+    document.getElementById('tmPriceNote').value = t ? (t.price_note || '') : '';
+    document.getElementById('tmInTok').value = t && t.input_token_price_per_1k !== null ? t.input_token_price_per_1k : '';
+    document.getElementById('tmOutTok').value = t && t.output_token_price_per_1k !== null ? t.output_token_price_per_1k : '';
+    document.getElementById('toolModal').classList.add('open');
+  };
+  window.closeToolModal = () => document.getElementById('toolModal').classList.remove('open');
+
+  window.saveToolModal = async () => {
+    const code = document.getElementById('tmCode').value.trim();
+    const name = document.getElementById('tmName').value.trim();
+    const model_name = document.getElementById('tmModelName').value.trim();
+    if (!code || !name || !model_name) { toast('⚠️ 请填写编码、名称与模型名'); return; }
+    const upVal = document.getElementById('tmUnitPrice').value;
+    const inVal = document.getElementById('tmInTok').value;
+    const outVal = document.getElementById('tmOutTok').value;
+    const payload = {
+      name,
+      category: document.getElementById('tmCategory').value,
+      provider: document.getElementById('tmProvider').value,
+      model_name,
+      is_local: document.getElementById('tmProvider').value.startsWith('local_'),
+      base_url: document.getElementById('tmBaseUrl').value.trim(),
+      api_key: document.getElementById('tmApiKey').value.trim() || undefined,
+      billing_mode: document.getElementById('tmBillingMode').value,
+      unit_price_yuan: upVal !== '' ? Number(upVal) : null,
+      input_token_price_per_1k: inVal !== '' ? Number(inVal) : null,
+      output_token_price_per_1k: outVal !== '' ? Number(outVal) : null,
+      price_note: document.getElementById('tmPriceNote').value.trim(),
+    };
+    try {
+      if (S.editingToolCode) {
+        await api(`/api/v1/admin/model-tools/${encodeURIComponent(S.editingToolCode)}`, { method: 'PATCH', body: JSON.stringify(payload) });
+      } else {
+        await api('/api/v1/admin/model-tools', { method: 'POST', body: JSON.stringify({ code, ...payload }) });
+      }
+      closeToolModal();
+      toast('✓ 模型/工具配置已保存并即时热生效！');
+      await reloadAll();
+    } catch (e) { toast('❌ 保存失败：' + e.message); }
+  };
+
+  window.toggleToolEnabled = async (code, enabled) => {
+    try {
+      await api(`/api/v1/admin/model-tools/${encodeURIComponent(code)}`, { method: 'PATCH', body: JSON.stringify({ enabled }) });
+      toast(`✓ 已${enabled ? '启用' : '停用'} ${code}`);
+      await reloadAll();
+    } catch (e) { toast('❌ 失败：' + e.message); }
+  };
+
+  window.testTool = async (code) => {
+    toast(`🔌 正在测试 ${code} 连通性...`);
+    try {
+      const r = await api(`/api/v1/admin/model-tools/${encodeURIComponent(code)}/test`, { method: 'POST' });
+      toast(r.ok ? `✅ ${code} 连通正常 (${r.latency_ms || 0}ms)` : `⚠️ ${code} 测试未通过：${r.error || r.message}`);
+    } catch (e) { toast('❌ 测试异常：' + e.message); }
+  };
+
+  window.syncYYPlaza = async () => {
+    toast('🔄 正在无登录抓取影跃模型广场...');
+    try {
+      const r = await api('/api/v1/admin/yy-catalog/sync', { method: 'POST' });
+      toast(r.ok ? `✅ 广场同步成功：更新 ${r.synced} 个模型，可用 ${r.available_count} 个` : `⚠️ 广场同步已降级保留本地目录：${r.message}`);
+      await reloadAll();
+    } catch (e) { toast('❌ 同步失败：' + e.message); }
+  };
+
+  // ==================== 4.2 PIPELINE BINDINGS ====================
+  window.pickPipeTab = (pt) => {
+    S.pipeTab = pt;
+    document.querySelectorAll('#pipelineTabBar .tab-pill').forEach(b => b.classList.toggle('active', b.dataset.ptype === pt));
+    renderPipelines();
+  };
+
+  function renderPipelines() {
+    const list = S.bindings.filter(b => b.pipeline_type === S.pipeTab);
+    const toolOpts = (selected) => S.tools.map(t => `<option value="${t.code}" ${t.code === selected ? 'selected' : ''}>${t.code} · ${t.name.slice(0,22)}</option>`).join('');
+    document.getElementById('pipelineBindingsBody').innerHTML = list.map(b => {
+      const rowKey = `${b.pipeline_type}__${b.step_key}`;
+      return `<tr>
+        <td>
+          <div style="font-weight:700;">${b.step_label}</div>
+          <div class="mono" style="color:var(--text-muted);">${b.step_key}</div>
+        </td>
+        <td>
+          <select id="q_${rowKey}" style="width:130px;">
+            ${['llm_queue','image_queue','video_queue','render_queue'].map(q => `<option value="${q}" ${b.queue_name===q?'selected':''}>${q}</option>`).join('')}
+          </select>
+        </td>
+        <td><select id="p_${rowKey}" style="min-width:210px;">${toolOpts(b.primary_tool_code)}</select></td>
+        <td><input type="text" id="fb_${rowKey}" value="${(b.fallback_tool_codes||[]).join(', ')}" placeholder="如 gemini-3.8-flash" style="width:170px;" /></td>
+        <td><input type="text" id="aux_${rowKey}" value="${(b.aux_tool_codes||[]).join(', ')}" placeholder="如 local-rembg, local-pillow" style="width:200px;" /></td>
+        <td><button class="btn btn-primary btn-sm" onclick="saveBinding('${b.pipeline_type}','${b.step_key}')">保存</button></td>
+      </tr>`;
+    }).join('');
+  }
+
+  window.saveBinding = async (ptype, skey) => {
+    const rk = `${ptype}__${skey}`;
+    const primary_tool_code = document.getElementById(`p_${rk}`).value;
+    const queue_name = document.getElementById(`q_${rk}`).value;
+    const fallback_tool_codes = document.getElementById(`fb_${rk}`).value.split(',').map(x => x.trim()).filter(Boolean);
+    const aux_tool_codes = document.getElementById(`aux_${rk}`).value.split(',').map(x => x.trim()).filter(Boolean);
+    try {
+      await api(`/api/v1/admin/pipeline-bindings/${ptype}/${skey}`, {
+        method: 'PUT',
+        body: JSON.stringify({ primary_tool_code, fallback_tool_codes, aux_tool_codes, queue_name, enabled: true }),
+      });
+      toast(`✅ 已更新 ${ptype}.${skey} → 主模型 ${primary_tool_code}`);
+      await reloadAll();
+    } catch (e) { toast('❌ 保存失败：' + e.message); }
+  };
+
+  // ==================== MODULES & SPECS ====================
+  function renderModules() {
+    const mods = S.config.modules || [];
+    document.getElementById('modConfigGrid').innerHTML = mods.map((m, idx) => `
+      <div class="mod-card">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">
+          <div>
+            <div style="font-weight:800;">${m.icon || ''} ${m.name}</div>
+            <div style="font-size:12px;color:var(--text-sub);margin-top:2px;">${m.desc || ''}</div>
+          </div>
+          <span class="badge ${m.status==='live'?'b-green':m.status==='beta'?'b-purple':m.status==='coming'?'b-orange':'b-gray'}">${m.status}</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding-top:8px;border-top:1px dashed var(--border);">
+          <span style="font-size:11.5px;color:var(--text-muted);">工作台展示状态：</span>
+          <select style="width:185px;" onchange="setModStatus(${idx}, this.value)">
+            <option value="live" ${m.status==='live'?'selected':''}>✓ 全员上线可用</option>
+            <option value="beta" ${m.status==='beta'?'selected':''}>🧪 仅管理员/主管灰度</option>
+            <option value="coming" ${m.status==='coming'?'selected':''}>🔒 待开放（前台置灰）</option>
+            <option value="hidden" ${m.status==='hidden'?'selected':''}>⛔ 完全隐藏</option>
+          </select>
+        </div>
+      </div>`).join('');
+
+    const specs = S.config.specs || {};
+    const groups = [
+      { key: 'durations', title: '⏱️ 视频时长白名单' },
+      { key: 'ratios', title: '📐 画幅比例白名单' },
+      { key: 'resolutions', title: '🎞️ 清晰度白名单（Seedance 锁定 720p）' },
+      { key: 'languages', title: '🌍 语种白名单' },
+    ];
+    document.getElementById('specWhitelistContainer').innerHTML = groups.map(g => `
+      <div class="spec-group">
+        <b style="font-size:13px;">${g.title}</b>
+        <div class="spec-chips">
+          ${(specs[g.key] || []).map((it, i) => `
+            <button type="button" class="spec-chip ${it.on?'on':'off'}" onclick="toggleSpec('${g.key}',${i})">
+              ${it.on ? '✓' : '✕'} ${it.label}
+            </button>`).join('')}
+        </div>
+      </div>`).join('');
+  }
+  window.setModStatus = (idx, val) => { S.config.modules[idx].status = val; renderModules(); };
+  window.toggleSpec = (k, idx) => { S.config.specs[k][idx].on = !S.config.specs[k][idx].on; renderModules(); };
+  window.saveModulesAndSpecs = async () => {
+    try {
+      await api('/api/v1/admin/config/modules', { method: 'PUT', body: JSON.stringify({ value: S.config.modules, audit_detail: '更新工作台功能模块开关' }) });
+      await api('/api/v1/admin/config/specs', { method: 'PUT', body: JSON.stringify({ value: S.config.specs, audit_detail: '更新输出规格与清晰度白名单' }) });
+      toast('🚀 模块开关与规格白名单已持久化并同步至工作台！');
+      await reloadAll();
+    } catch (e) { toast('❌ 保存失败：' + e.message); }
+  };
+
+  // ==================== ENGINES & TAGS ====================
+  function renderEngines() {
+    const engines = S.config.engines || [];
+    document.getElementById('engineConfigGrid').innerHTML = engines.map((e, i) => `
+      <div class="engine-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <div><b>${e.name}</b> <span class="badge b-primary">${e.tag || ''}</span><div class="mono" style="color:var(--text-muted);">${e.pipeline || ''}</div></div>
+          <label class="switch"><input type="checkbox" ${e.enabled?'checked':''} onchange="S_eng(${i},'enabled',this.checked)" /><span class="slider"></span></label>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;">
+          <div><label class="field-lbl">算力点/条</label><input type="number" value="${e.credits}" onchange="S_eng(${i},'credits',Number(this.value))" /></div>
+          <div><label class="field-lbl">绑定视频模型</label><input type="text" value="${e.video_model||''}" onchange="S_eng(${i},'video_model',this.value)" /></div>
+          <div><label class="field-lbl">绑定 LLM 模型</label><input type="text" value="${e.llm_model||''}" onchange="S_eng(${i},'llm_model',this.value)" /></div>
+        </div>
+      </div>`).join('');
+
+    const tags = S.config.feedback_tags || [];
+    document.getElementById('feedbackTagsList').innerHTML = tags.map((t, i) => `
+      <span class="badge b-gray" style="padding:6px 10px;font-size:12px;">
+        <b style="color:var(--primary);">${t.cat.slice(0,2)}</b> ${t.label}
+        <span style="cursor:pointer;color:var(--rose);margin-left:4px;" onclick="removeFeedbackTag(${i})">×</span>
+      </span>`).join('');
+  }
+  window.S_eng = (i, k, v) => { S.config.engines[i][k] = v; };
+  window.saveEnginesConfig = async () => {
+    try {
+      await api('/api/v1/admin/config/engines', { method: 'PUT', body: JSON.stringify({ value: S.config.engines, audit_detail: '更新生成引擎档位与模型绑定' }) });
+      toast('✅ 引擎档位策略已保存！');
+      await reloadAll();
+    } catch (e) { toast('❌ 失败：' + e.message); }
+  };
+  window.addFeedbackTag = async () => {
+    const val = document.getElementById('newTagInput').value.trim();
+    if (!val) return;
+    S.config.feedback_tags = [...(S.config.feedback_tags || []), { cat: document.getElementById('newTagCat').value, label: val }];
+    document.getElementById('newTagInput').value = '';
+    await api('/api/v1/admin/config/feedback_tags', { method: 'PUT', body: JSON.stringify({ value: S.config.feedback_tags, audit_detail: `新增反馈标签：${val}` }) });
+    toast('✓ 标签已保存'); renderEngines();
+  };
+  window.removeFeedbackTag = async (i) => {
+    S.config.feedback_tags.splice(i, 1);
+    await api('/api/v1/admin/config/feedback_tags', { method: 'PUT', body: JSON.stringify({ value: S.config.feedback_tags, audit_detail: '删除快捷问题标签' }) });
+    renderEngines();
+  };
+
+  // ==================== USERS & RBAC ====================
+  function renderUsers() {
+    document.getElementById('usersTableBody').innerHTML = S.users.map(u => `
+      <tr>
+        <td><b>${u.name}</b><div style="font-size:11.5px;color:var(--text-muted);">${u.email}</div></td>
+        <td>${u.department}</td>
+        <td>
+          <select style="width:170px;" onchange="patchUser('${u.id}',{role_id:this.value})">
+            ${S.roles.map(r => `<option value="${r.id}" ${r.id===u.role_id?'selected':''}>${r.name}</option>`).join('')}
+          </select>
+        </td>
+        <td>${u.used} / ${u.quota} 点</td>
+        <td>${u.status==='active'?'<span class="badge b-green">启用</span>':'<span class="badge b-rose">已禁用</span>'}</td>
+        <td>
+          <button class="btn btn-secondary btn-sm" onclick="editQuota('${u.id}',${u.quota})">调配额</button>
+          <button class="btn ${u.status==='active'?'btn-danger':'btn-soft'} btn-sm" onclick="patchUser('${u.id}',{status:'${u.status==='active'?'disabled':'active'}'})">${u.status==='active'?'禁用':'启用'}</button>
+        </td>
+      </tr>`).join('');
+  }
+  window.patchUser = async (uid, body) => {
+    await api(`/api/v1/admin/users/${uid}`, { method: 'PATCH', body: JSON.stringify(body) });
+    toast('✓ 成员信息已更新'); await reloadAll();
+  };
+  window.editQuota = async (uid, cur) => {
+    const v = prompt('输入新的月度算力配额（点）：', cur);
+    if (v !== null) await patchUser(uid, { monthly_quota_credits: Math.max(0, Number(v) || 0) });
+  };
+  window.openAddUserModal = () => {
+    document.getElementById('umRole').innerHTML = S.roles.map(r => `<option value="${r.id}">${r.name}</option>`).join('');
+    document.getElementById('userModal').classList.add('open');
+  };
+  window.closeUserModal = () => document.getElementById('userModal').classList.remove('open');
+  window.submitAddUser = async () => {
+    try {
+      await api('/api/v1/admin/users', { method: 'POST', body: JSON.stringify({
+        name: document.getElementById('umName').value.trim(),
+        email: document.getElementById('umEmail').value.trim(),
+        department: document.getElementById('umDept').value.trim(),
+        role_id: document.getElementById('umRole').value,
+        monthly_quota_credits: Number(document.getElementById('umQuota').value) || 800,
+      })});
+      closeUserModal(); toast('✓ 账号已创建'); await reloadAll();
+    } catch (e) { toast('❌ 创建失败：' + e.message); }
+  };
+
+  function renderRoles() {
+    document.getElementById('roleListContainer').innerHTML = S.roles.map(r => `
+      <div class="role-item ${r.id===S.activeRoleId?'active':''}" onclick="selectRole('${r.id}')">
+        <b>${r.name}</b><div style="font-size:11.5px;color:var(--text-sub);margin-top:3px;">${r.description||''}</div>
+      </div>`).join('');
+    const role = S.roles.find(r => r.id === S.activeRoleId) || S.roles[0];
+    if (!role) return;
+    document.getElementById('activeRoleTitle').textContent = `${role.name} · 权限矩阵`;
+    document.getElementById('activeRoleDesc').textContent = role.description || '';
+    const isSuper = role.id === 'super_admin';
+    document.getElementById('permMatrixContainer').innerHTML = PERM_GROUPS.map(g => `
+      <div class="perm-group">
+        <b>${g.title}</b>
+        <div class="perm-items">
+          ${g.items.map(it => {
+            const on = (role.permissions || []).includes(it.key);
+            return `<label class="perm-check ${on?'checked':''}">
+              <input type="checkbox" ${on?'checked':''} ${isSuper?'disabled':''} onchange="toggleRolePerm('${it.key}')" />
+              <span>${it.label}</span>
+            </label>`;
+          }).join('')}
+        </div>
+      </div>`).join('');
+  }
+  window.selectRole = (id) => { S.activeRoleId = id; renderRoles(); };
+  window.toggleRolePerm = (k) => {
+    const r = S.roles.find(x => x.id === S.activeRoleId);
+    if (!r || r.id === 'super_admin') return;
+    r.permissions = r.permissions.includes(k) ? r.permissions.filter(x => x !== k) : [...r.permissions, k];
+    renderRoles();
+  };
+  window.saveActiveRole = async () => {
+    const r = S.roles.find(x => x.id === S.activeRoleId);
+    if (!r || r.id === 'super_admin') { toast('ℹ️ 超级管理员权限系统锁定'); return; }
+    await api(`/api/v1/admin/roles/${r.id}`, { method: 'PUT', body: JSON.stringify({ name: r.name, description: r.description, permissions: r.permissions }) });
+    toast('💾 角色权限已持久化！'); await reloadAll();
+  };
+  window.openAddRoleModal = () => document.getElementById('roleModal').classList.add('open');
+  window.closeRoleModal = () => document.getElementById('roleModal').classList.remove('open');
+  window.submitAddRole = async () => {
+    const name = document.getElementById('rmName').value.trim();
+    if (!name) return;
+    await api('/api/v1/admin/roles', { method: 'POST', body: JSON.stringify({ name, description: document.getElementById('rmDesc').value.trim(), permissions: ['studio.avatar','video.view_own','asset.view'] }) });
+    closeRoleModal(); toast('✓ 角色已新建'); await reloadAll();
+  };
+
+  function renderAudit() {
+    document.getElementById('auditTableBody').innerHTML = S.audits.map(a => `
+      <tr>
+        <td class="mono" style="color:var(--text-muted);">${a.time}</td>
+        <td style="font-weight:600;">${a.actor}</td>
+        <td><span class="badge b-primary">${a.module}</span></td>
+        <td>${a.detail}</td>
+        <td><span class="badge b-green">✓ 成功</span></td>
+      </tr>`).join('');
+  }
+  window.loadAudit = async () => {
+    const mod = document.getElementById('auditFilter').value;
+    const r = await api(`/api/v1/admin/audit-logs?module=${encodeURIComponent(mod)}&limit=150`);
+    S.audits = r.items || []; renderAudit();
+  };
+  window.openConfigJsonModal = async () => {
+    const live = await api('/api/v1/config/live');
+    document.getElementById('jsonPreviewContent').textContent = JSON.stringify(live, null, 2);
+    document.getElementById('jsonModal').classList.add('open');
+  };
+
+  reloadAll();
+})();
+</script>
+</body>
+</html>

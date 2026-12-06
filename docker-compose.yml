@@ -1,0 +1,215 @@
+services:
+  postgres:
+    image: docker.xuanyuan.run/library/postgres:16-alpine
+    container_name: video-gen-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-video_gen}
+      POSTGRES_USER: ${POSTGRES_USER:-video_gen}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-video_gen_secret}
+      TZ: Asia/Shanghai
+    volumes:
+      - ./data/pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-video_gen} -d ${POSTGRES_DB:-video_gen}"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+    networks:
+      - video_gen_net
+
+  redis:
+    image: docker.xuanyuan.run/library/redis:7-alpine
+    container_name: video-gen-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    volumes:
+      - ./data/redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    networks:
+      - video_gen_net
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: video-gen-app:latest
+    container_name: video-gen-api
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-video_gen}:${POSTGRES_PASSWORD:-video_gen_secret}@postgres:5432/${POSTGRES_DB:-video_gen}
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/1
+      CELERY_RESULT_BACKEND: redis://redis:6379/2
+      DATA_DIR: /data/video_gen
+      MEDIA_DIR: /data/video_gen/media
+      ASSETS_CACHE_DIR: /data/video_gen/assets-cache
+      INTERNAL_API_BASE_URL: http://api:8108
+      REMOTION_RENDERER_URL: http://renderer:4000
+    ports:
+      - "127.0.0.1:8108:8108"
+    volumes:
+      - ./data/storage:/data/video_gen
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8108/health | grep -q '\"postgres_ok\":true'"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    networks:
+      - video_gen_net
+
+  worker-llm:
+    image: video-gen-app:latest
+    container_name: video-gen-worker-llm
+    restart: unless-stopped
+    command: ["celery", "-A", "app.worker.celery_app:celery_app", "worker", "-Q", "llm_queue", "--pool=threads", "--concurrency=4", "--loglevel=info", "-n", "llm@%h"]
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-video_gen}:${POSTGRES_PASSWORD:-video_gen_secret}@postgres:5432/${POSTGRES_DB:-video_gen}
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/1
+      CELERY_RESULT_BACKEND: redis://redis:6379/2
+      DATA_DIR: /data/video_gen
+      MEDIA_DIR: /data/video_gen/media
+      ASSETS_CACHE_DIR: /data/video_gen/assets-cache
+    volumes:
+      - ./data/storage:/data/video_gen
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - video_gen_net
+
+  worker-image:
+    image: video-gen-app:latest
+    container_name: video-gen-worker-image
+    restart: unless-stopped
+    command: ["celery", "-A", "app.worker.celery_app:celery_app", "worker", "-Q", "image_queue", "--pool=prefork", "--concurrency=1", "--loglevel=info", "-n", "image@%h"]
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-video_gen}:${POSTGRES_PASSWORD:-video_gen_secret}@postgres:5432/${POSTGRES_DB:-video_gen}
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/1
+      CELERY_RESULT_BACKEND: redis://redis:6379/2
+      DATA_DIR: /data/video_gen
+      MEDIA_DIR: /data/video_gen/media
+      ASSETS_CACHE_DIR: /data/video_gen/assets-cache
+    volumes:
+      - ./data/storage:/data/video_gen
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - video_gen_net
+
+  worker-video:
+    image: video-gen-app:latest
+    container_name: video-gen-worker-video
+    restart: unless-stopped
+    command: ["celery", "-A", "app.worker.celery_app:celery_app", "worker", "-Q", "video_queue", "--pool=threads", "--concurrency=4", "--loglevel=info", "-n", "video@%h"]
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-video_gen}:${POSTGRES_PASSWORD:-video_gen_secret}@postgres:5432/${POSTGRES_DB:-video_gen}
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/1
+      CELERY_RESULT_BACKEND: redis://redis:6379/2
+      DATA_DIR: /data/video_gen
+      MEDIA_DIR: /data/video_gen/media
+      ASSETS_CACHE_DIR: /data/video_gen/assets-cache
+    volumes:
+      - ./data/storage:/data/video_gen
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - video_gen_net
+
+  renderer:
+    image: ai_export_ai_video-renderer:latest
+    container_name: video-gen-renderer
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      RENDER_OUTPUT_DIR: /data/video_gen/media/renders
+      NO_PROXY: localhost,127.0.0.1,api,renderer,postgres,redis
+    volumes:
+      - ./data/storage:/data/video_gen
+    shm_size: "1gb"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - video_gen_net
+
+  worker-render:
+    image: video-gen-app:latest
+    container_name: video-gen-worker-render
+    restart: unless-stopped
+    command: ["celery", "-A", "app.worker.celery_app:celery_app", "worker", "-Q", "render_queue", "--pool=prefork", "--concurrency=1", "--loglevel=info", "-n", "render@%h"]
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-video_gen}:${POSTGRES_PASSWORD:-video_gen_secret}@postgres:5432/${POSTGRES_DB:-video_gen}
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/1
+      CELERY_RESULT_BACKEND: redis://redis:6379/2
+      DATA_DIR: /data/video_gen
+      MEDIA_DIR: /data/video_gen/media
+      ASSETS_CACHE_DIR: /data/video_gen/assets-cache
+      INTERNAL_API_BASE_URL: http://api:8108
+      REMOTION_RENDERER_URL: http://renderer:4000
+    volumes:
+      - ./data/storage:/data/video_gen
+    depends_on:
+      api:
+        condition: service_healthy
+      renderer:
+        condition: service_healthy
+    networks:
+      - video_gen_net
+
+  beat:
+    image: video-gen-app:latest
+    container_name: video-gen-beat
+    restart: unless-stopped
+    command: ["celery", "-A", "app.worker.celery_app:celery_app", "beat", "--loglevel=info", "--schedule=/data/video_gen/celerybeat-schedule"]
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-video_gen}:${POSTGRES_PASSWORD:-video_gen_secret}@postgres:5432/${POSTGRES_DB:-video_gen}
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/1
+      CELERY_RESULT_BACKEND: redis://redis:6379/2
+      DATA_DIR: /data/video_gen
+      MEDIA_DIR: /data/video_gen/media
+      ASSETS_CACHE_DIR: /data/video_gen/assets-cache
+    volumes:
+      - ./data/storage:/data/video_gen
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - video_gen_net
+
+networks:
+  video_gen_net:
+    driver: bridge
