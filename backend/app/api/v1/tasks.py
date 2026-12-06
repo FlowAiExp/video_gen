@@ -41,7 +41,7 @@ MODE_TO_PIPELINE = {
     "anchor_lean": ("anchor_lean", "口播带货"),
     "drama": ("anchor_lean", "剧情带货"),
     "ugc": ("anchor_lean", "UGC种草"),
-    "img2vid": ("img2vid", "图生视频"),
+    "img2vid": ("img2vid", "场景运镜广告"),
     "clone": ("sofa_replicate", "沙发视频复刻"),
     "sofa_replicate": ("sofa_replicate", "沙发视频复刻"),
 }

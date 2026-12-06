@@ -407,10 +407,10 @@ def _seed_pipeline_bindings(db: Session) -> None:
         ("anchor_lean", "step4", "step4 · 导演可执行剧本", 5, "llm_queue", "gemini-3.1-pro-preview", ["gemini-3.8-flash"], [], {"temperature": 0.35}),
         ("anchor_lean", "step5", "step5 · 导演快修(重做反馈)", 6, "llm_queue", "gemini-3.1-pro-preview", ["gemini-3.8-flash"], [], {"temperature": 0.3}),
         ("anchor_lean", "step_final", "step_final · 影跃视频生成", 7, "video_queue", "yy-v-z02g", ["yy-v-n93c"], ["local-pillow", "local-ffmpeg"], {"use_plaza_router": True}),
-        # ---- 图生视频 (参考 ai_export_ads_video: 场景融图 -> 分镜配音 -> Remotion 4 运镜合成，不用 AI 生视频) ----
+        # ---- 场景运镜广告 (参考 ai_export_ads_video: 场景融图 -> 分镜配音 -> Remotion 4 运镜合成，不用 AI 生视频) ----
         ("img2vid", "i2v_scene_fusion", "阶段1 · 场景融图 (视觉分析+抠图+AI融图)", 1, "image_queue", "gpt-image-2.6", ["gemini-3.1-flash-image"], ["gemini-3.1-pro-preview", "local-rembg", "local-pillow"], {"scene_count": 3}),
         ("img2vid", "i2v_storyboard_tts", "阶段2 · 分镜编导与配音 (LLM+CosyVoice)", 2, "llm_queue", "gemini-3.8-flash", ["gemini-3.1-pro-preview"], ["cosyvoice-v3-flash", "local-ffmpeg"], {"voice": "longanyang"}),
-        ("img2vid", "i2v_video_gen", "阶段3 · 图生视频/运镜合成 (Remotion 4 + FFmpeg)", 3, "render_queue", "local-remotion", ["local-ffmpeg"], ["local-ffmpeg"], {"render_with_remotion": True, "motion_mode": "photo_motion", "fps": 30}),
+        ("img2vid", "i2v_video_gen", "阶段3 · 场景运镜合成 (Remotion 4 + FFmpeg)", 3, "render_queue", "local-remotion", ["local-ffmpeg"], ["local-ffmpeg"], {"render_with_remotion": True, "motion_mode": "photo_motion", "fps": 30}),
         # ---- 视频复刻 (沙发成品+定制 6 步引擎) ----
         ("sofa_replicate", "rep_step0_deconstruct", "步骤0 · 爆款拉片与留人/促单归因", 1, "llm_queue", "gemini-3.1-pro-preview", ["gemini-3.8-flash"], ["local-ffmpeg"], {"max_keyframes": 12}),
         ("sofa_replicate", "rep_step1_sofa_market", "步骤1 · 沙发档案(成品/定制)与人文适配", 2, "llm_queue", "gemini-3.1-pro-preview", ["gemini-3.8-flash"], ["local-pillow"], {}),
@@ -494,7 +494,7 @@ def _seed_platform_configs(db: Session) -> None:
     defaults = {
         "modules": [
             {"id": "avatar", "icon": "🗣️", "name": "口播带货工作台", "desc": "去 DSH 纯 Python 版 Lean 链路（step0→step5→step_final），单图片池自动分色与搭配识别", "status": "live", "badge": "主推"},
-            {"id": "img2vid", "icon": "🖼️", "name": "图生视频直出", "desc": "参考 ai_export_ads_video：场景融图 → 分镜配音 → Remotion 4 运镜合成（无 AI 生视频，零商品变形）", "status": "live", "badge": "Remotion 4"},
+            {"id": "img2vid", "icon": "🖼️", "name": "场景运镜广告", "desc": "参考 ai_export_ads_video：AI 商业场景融图 → 分镜配音 → Remotion 4 运镜与卖点卡/CTA 合成（无 AI 生视频，零商品变形）", "status": "live", "badge": "Remotion 4"},
             {"id": "clone", "icon": "🛋️", "name": "沙发爆款视频复刻（成品/定制）", "desc": "商业编导脑 + 导演剪辑眼 6 步复刻引擎，内置 4 套 TikTok 爆款骨架、5 大区域人文库与客厅锁形融图（后台可一键开启）", "status": "coming", "badge": "待开放"},
             {"id": "drama", "icon": "🎭", "name": "剧情带货（真人剧情）", "desc": "痛点反转、闺蜜安利等剧情模板；复用 Lean 链路注入剧情结构", "status": "coming", "badge": "待开放"},
             {"id": "ugc", "icon": "✨", "name": "UGC 种草模式", "desc": "模拟买家随手拍开箱视角，降低广告感", "status": "coming", "badge": "待开放"},
@@ -554,13 +554,13 @@ def _seed_platform_configs(db: Session) -> None:
             },
             {
                 "id": "i2v_pro",
-                "name": "🖼️ 图生视频 Remotion 4 引擎",
+                "name": "🖼️ 场景运镜广告 Remotion 4 引擎",
                 "pipeline": "img2vid · 融图+配音+Remotion 4 运镜合成 (零AI视频费)",
                 "credits": 4,
                 "maxConc": 10,
                 "avgMin": "1–2m",
                 "enabled": True,
-                "tag": "图生专用",
+                "tag": "运镜专用",
                 "video_model": "local-remotion",
                 "llm_model": "gemini-3.8-flash",
                 "allowed_resolutions": ["720p", "1080p"],

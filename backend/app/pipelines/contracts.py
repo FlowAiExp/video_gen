@@ -24,7 +24,7 @@ PIPELINE_STEPS: dict[str, list[dict[str, Any]]] = {
         {"key": "step5", "label": "导演快修(重做反馈)", "order": 6, "queue": "llm_queue"},
         {"key": "step_final", "label": "视频组装与生成", "order": 7, "queue": "video_queue"},
     ],
-    # Pipeline A: 图生视频 (aligned with ai_export_ads_video: 场景融图 -> 分镜配音 -> Remotion 4 运镜合成, zero AI video)
+    # Pipeline A: 场景运镜广告 (aligned with ai_export_ads_video: 场景融图 -> 分镜配音 -> Remotion 4 运镜合成, zero AI video)
     "img2vid": [
         {"key": "i2v_scene_fusion", "label": "场景融图", "order": 1, "queue": "image_queue"},
         {"key": "i2v_storyboard_tts", "label": "分镜配音", "order": 2, "queue": "llm_queue"},

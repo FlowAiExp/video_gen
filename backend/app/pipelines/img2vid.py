@@ -1,4 +1,4 @@
-"""Pipeline A: 图生视频 (aligned with ai_export_ads_video: 场景融图 -> 分镜配音 -> Remotion 4 运镜合成, ZERO AI video model)."""
+"""Pipeline A: 场景运镜广告 (aligned with ai_export_ads_video: 场景融图 -> 分镜配音 -> Remotion 4 运镜合成, ZERO AI video model)."""
 from __future__ import annotations
 
 import hashlib
@@ -496,7 +496,7 @@ def _save_generated_asset(db: Session, *, kind: str, filename: str, content_type
 
 def execute_img2vid_step(db: Session, task_id: str, step_key: str) -> dict[str, Any]:
     """
-    Execute ONE step of 图生视频 purely from DB contracts (aligned with ai_export_ads_video):
+    Execute ONE step of 场景运镜广告 purely from DB contracts (aligned with ai_export_ads_video):
       1. i2v_scene_fusion   : Vision analysis + rembg cutout + Pillow canvas + AI scene fusion (gpt-image-2.6)
       2. i2v_storyboard_tts : Commercial storyboard (gemini-3.8-flash) + Aliyun cosyvoice-v3-flash TTS voiceover
       3. i2v_video_gen      : Remotion 4 (@remotion/renderer + Headless Chromium + FFmpeg H.264/AAC) 2.5D photo-motion composition (NO AI video model!)
@@ -526,7 +526,7 @@ def execute_img2vid_step(db: Session, task_id: str, step_key: str) -> dict[str, 
     raw_assets = [db.get(Asset, aid) for aid in (snap.get("image_asset_ids") or [])]
     raw_assets = [a for a in raw_assets if a and Path(a.file_path).is_file()]
     if not raw_assets:
-        raise RuntimeError("图生视频缺少商品参考图")
+        raise RuntimeError("场景运镜广告缺少商品参考图")
 
     # ------------------------------------------------------------------
     # Step 1: 场景融图 (i2v_scene_fusion)
@@ -746,7 +746,7 @@ def execute_img2vid_step(db: Session, task_id: str, step_key: str) -> dict[str, 
         return out
 
     # ------------------------------------------------------------------
-    # Step 3: 图生视频/运镜合成 (i2v_video_gen) — Remotion 4 + Chromium + FFmpeg (ZERO AI video model!)
+    # Step 3: 场景运镜合成 (i2v_video_gen) — Remotion 4 + Chromium + FFmpeg (ZERO AI video model!)
     # ------------------------------------------------------------------
     if step_key == "i2v_video_gen":
         s1 = upstream.get("i2v_scene_fusion") or {}
@@ -866,7 +866,7 @@ def execute_img2vid_step(db: Session, task_id: str, step_key: str) -> dict[str, 
                     logger.warning(msg)
                     render_warnings.append(msg)
             else:
-                msg = f"Remotion 渲染容器 ({remotion_url}) 暂不可达，已降级为本地 FFmpeg 图生视频合成（未使用 AI 视频模型）"
+                msg = f"Remotion 渲染容器 ({remotion_url}) 暂不可达，已降级为本地 FFmpeg 运镜合成（未使用 AI 视频模型）"
                 logger.warning(msg)
                 render_warnings.append(msg)
 

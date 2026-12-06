@@ -552,7 +552,7 @@ def test_img2vid_3step_and_sofa_replicate_6step_pipelines(client, monkeypatch):
     assert up.status_code == 200
     asset_id = up.json()["asset_id"]
 
-    # Pipeline A: 图生视频 (Requirement 2.3: 3 steps, zero mid-pause)
+    # Pipeline A: 场景运镜广告 (3 steps, Remotion 4 photo-motion, zero AI video)
     i2v_res = client.post(
         "/api/v1/tasks",
         json={
