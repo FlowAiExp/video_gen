@@ -19,12 +19,121 @@ logger = logging.getLogger(__name__)
 
 
 # ==============================================================================
-# 1. Local rembg + fast border flood-fill cutout (zero network hang guarantee)
+# 1. Local U2Net ONNX + rembg + flood-fill cutout (zero network hang guarantee)
 # ==============================================================================
+_U2NET_SESSION_CACHE: dict[str, Any] = {}
+
+
+def _resolve_u2net_path() -> Path | None:
+    candidates = [
+        Path(os.getenv("U2NET_HOME", str(Path.home() / ".u2net"))) / "u2net.onnx",
+        Path("/data/video_gen/u2net/u2net.onnx"),
+        Path.home() / ".u2net" / "u2net.onnx",
+    ]
+    for p in candidates:
+        try:
+            if p.exists() and p.stat().st_size > 10 * 1024 * 1024:
+                return p
+        except OSError:
+            continue
+    return None
+
+
 def _has_local_u2net() -> bool:
-    u2net_home = Path(os.getenv("U2NET_HOME", str(Path.home() / ".u2net")))
-    model_file = u2net_home / "u2net.onnx"
-    return model_file.exists() and model_file.stat().st_size > 10 * 1024 * 1024
+    return _resolve_u2net_path() is not None
+
+
+def _run_u2net_onnx(img: Image.Image, model_path: Path) -> Image.Image:
+    """Run official U2Net saliency segmentation directly via onnxruntime (fast, low-RAM)."""
+    import onnxruntime as ort
+
+    key = str(model_path.resolve())
+    sess = _U2NET_SESSION_CACHE.get(key)
+    if sess is None:
+        opts = ort.SessionOptions()
+        opts.intra_op_num_threads = min(4, max(1, os.cpu_count() or 2))
+        opts.inter_op_num_threads = 1
+        sess = ort.InferenceSession(key, sess_options=opts, providers=["CPUExecutionProvider"])
+        _U2NET_SESSION_CACHE[key] = sess
+
+    rgb = img.convert("RGB")
+    resized = rgb.resize((320, 320), Image.Resampling.LANCZOS)
+    arr = np.asarray(resized, dtype=np.float32)
+    max_v = float(arr.max())
+    if max_v > 0:
+        arr = arr / max_v
+    mean = np.array([0.485, 0.456, 0.406], dtype=np.float32)
+    std = np.array([0.229, 0.224, 0.225], dtype=np.float32)
+    arr = (arr - mean) / std
+    inp = np.transpose(arr, (2, 0, 1))[None, :, :, :].astype(np.float32)
+
+    input_name = sess.get_inputs()[0].name
+    out = sess.run(None, {input_name: inp})[0]
+    pred = np.squeeze(out).astype(np.float32)
+    pmin, pmax = float(pred.min()), float(pred.max())
+    if pmax - pmin > 1e-6:
+        pred = (pred - pmin) / (pmax - pmin)
+    else:
+        pred = np.zeros_like(pred)
+
+    mask_u8 = (np.clip(pred, 0.0, 1.0) * 255.0).astype(np.uint8)
+    mask_img = Image.fromarray(mask_u8).resize(img.size, Image.Resampling.LANCZOS)
+    mask_arr = np.array(mask_img, dtype=np.uint8)
+    mask_arr[mask_arr < 24] = 0
+    mask_arr[mask_arr > 235] = 255
+
+    rgba = img.convert("RGBA")
+    rgba.putalpha(Image.fromarray(mask_arr))
+    return rgba
+
+
+def _strip_small_disconnected_islands(alpha_img: Image.Image, min_ratio: float = 0.04) -> Image.Image:
+    """Remove tiny disconnected foreground speckles (e.g. Amazon dimension labels/text) so product crops large & crisp."""
+    w, h = alpha_img.size
+    if w < 32 or h < 32:
+        return alpha_img
+    scale = min(1.0, 256.0 / max(w, h))
+    sw, sh = max(16, int(round(w * scale))), max(16, int(round(h * scale)))
+    small = alpha_img.resize((sw, sh), Image.Resampling.BILINEAR)
+    fg = np.array(small, dtype=np.uint8) > 32
+
+    visited = np.zeros((sh, sw), dtype=bool)
+    components: list[list[tuple[int, int]]] = []
+    for y in range(sh):
+        for x in range(sw):
+            if fg[y, x] and not visited[y, x]:
+                q: deque[tuple[int, int]] = deque([(y, x)])
+                visited[y, x] = True
+                comp: list[tuple[int, int]] = []
+                while q:
+                    cy, cx = q.popleft()
+                    comp.append((cy, cx))
+                    for ny, nx in ((cy - 1, cx), (cy + 1, cx), (cy, cx - 1), (cy, cx + 1)):
+                        if 0 <= ny < sh and 0 <= nx < sw and fg[ny, nx] and not visited[ny, nx]:
+                            visited[ny, nx] = True
+                            q.append((ny, nx))
+                components.append(comp)
+
+    if len(components) <= 1:
+        return alpha_img
+
+    max_area = max(len(c) for c in components)
+    min_keep = max(12, int(max_area * min_ratio))
+    keep_small = np.zeros((sh, sw), dtype=np.uint8)
+    kept_any = False
+    for comp in components:
+        if len(comp) >= min_keep:
+            kept_any = True
+            for cy, cx in comp:
+                keep_small[cy, cx] = 255
+    if not kept_any:
+        return alpha_img
+
+    keep_img = Image.fromarray(keep_small).filter(ImageFilter.MaxFilter(3)).resize((w, h), Image.Resampling.BILINEAR)
+    keep_mask = np.array(keep_img, dtype=np.uint8) > 64
+    arr = np.array(alpha_img, dtype=np.uint8)
+    arr[~keep_mask] = 0
+    return Image.fromarray(arr)
 
 
 def _flood_fill_white_cutout(img: Image.Image) -> Image.Image:
@@ -58,7 +167,7 @@ def _flood_fill_white_cutout(img: Image.Image) -> Image.Image:
     alpha = arr[:, :, 3].copy()
     alpha[visited] = 0
     arr[:, :, 3] = alpha
-    return Image.fromarray(arr, mode="RGBA")
+    return Image.fromarray(arr)
 
 
 def remove_background(image_bytes: bytes, prefer_rembg: bool = True) -> tuple[bytes, int, int, str]:
@@ -67,26 +176,32 @@ def remove_background(image_bytes: bytes, prefer_rembg: bool = True) -> tuple[by
     cutout: Image.Image | None = None
     engine_used = "pillow_floodfill"
 
-    if prefer_rembg and _has_local_u2net():
+    model_path = _resolve_u2net_path() if prefer_rembg else None
+    if model_path is not None:
         try:
-            from rembg import remove
-
-            buf = BytesIO()
-            img.save(buf, format="PNG")
-            out_b = remove(buf.getvalue())
-            cutout = Image.open(BytesIO(out_b)).convert("RGBA")
-            engine_used = "rembg_u2net"
+            cutout = _run_u2net_onnx(img, model_path)
+            engine_used = "u2net_onnx"
         except Exception as exc:
-            logger.warning("rembg failed (%s); falling back to flood-fill cutout", exc)
+            logger.warning("u2net_onnx failed (%s); trying rembg or flood-fill fallback", exc)
+            try:
+                from rembg import remove
+
+                buf = BytesIO()
+                img.save(buf, format="PNG")
+                out_b = remove(buf.getvalue())
+                cutout = Image.open(BytesIO(out_b)).convert("RGBA")
+                engine_used = "rembg_u2net"
+            except Exception as exc2:
+                logger.warning("rembg failed (%s); falling back to flood-fill cutout", exc2)
 
     if cutout is None:
         cutout = _flood_fill_white_cutout(img)
 
-    # Mild defringe
-    alpha = cutout.getchannel("A")
+    # Strip tiny disconnected text/annotation islands + mild edge defringe
+    alpha = _strip_small_disconnected_islands(cutout.getchannel("A"))
     eroded = alpha.filter(ImageFilter.MinFilter(3))
     arr_o, arr_e = np.array(alpha, dtype=np.uint8), np.array(eroded, dtype=np.uint8)
-    cutout.putalpha(Image.fromarray(np.where(arr_o < 245, arr_e, arr_o).astype(np.uint8), mode="L"))
+    cutout.putalpha(Image.fromarray(np.where(arr_o < 245, arr_e, arr_o).astype(np.uint8)))
 
     bbox = cutout.getbbox()
     if bbox:

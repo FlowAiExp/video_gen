@@ -220,7 +220,7 @@
 
               <div>
                 <div class="field-lbl">
-                  <span>商品与搭配混合图片池 * <span style="font-weight:500;color:var(--text-muted);">（最多 8 张；按 lean-minimal-v2 混放多色/搭配图，AI 自动分角色与分色取图）</span></span>
+                  <span id="studioUploadHint">商品与搭配混合图片池 * <span style="font-weight:500;color:var(--text-muted);">（最多 8 张；按 lean-minimal-v2 混放多色/搭配图，AI 自动分角色与分色取图）</span></span>
                   <span class="mono" style="color:var(--primary);" id="imgCountLbl">0 / 8</span>
                 </div>
                 <div class="img-grid" id="studioImgGrid"></div>
@@ -281,12 +281,12 @@
                 <div class="vis-grid" id="i2vSceneCountGrid" style="grid-template-columns:repeat(3,1fr);"></div>
               </div>
               <div>
-                <label class="field-lbl"><span>字幕位置（Remotion 4 动态字幕渲染样式）</span></label>
-                <div class="pill-row" id="i2vCaptionPosRow"></div>
-              </div>
-              <div>
                 <label class="field-lbl"><span>目标场景融图风格描述（选填，留空由多模态视觉模型自动设计对应张数的高转化商业场景）</span></label>
                 <input type="text" id="stSceneStyle" placeholder="例如：北美阳光客厅自然窗光、现代极简木质桌面特写..." />
+              </div>
+              <div>
+                <label class="field-lbl"><span>字幕位置（Remotion 4 动态字幕渲染样式）</span></label>
+                <div class="pill-row" id="i2vCaptionPosRow"></div>
               </div>
               <div style="padding:10px 12px;border-radius:9px;background:var(--cyan-soft);border:1px solid #bae6fd;font-size:12px;color:#0369a1;">
                 ✨ 参考 ai_export_ads_video 方案：提交后全自动执行「阶段1 场景融图 (rembg+gpt-image-2.6) → 阶段2 分镜配音 (gemini-3.8-flash+CosyVoice) → 阶段3 运镜合成 (Remotion 4 + Headless Chromium + FFmpeg，不使用 AI 生视频模型，零商品变形)」。
@@ -364,12 +364,12 @@
                 </div>
               </div>
 
-              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+              <div id="extraSpecRow" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
                 <div id="videoModelOverrideWrap">
                   <label class="field-lbl"><span>视频模型（可选覆盖，默认按后台策略路由）</span></label>
                   <select id="stVideoModelOverride"><option value="">自动（按管理后台影跃广场策略路由）</option></select>
                 </div>
-                <div>
+                <div id="batchHooksWrap">
                   <label class="field-lbl"><span>生成模式（单条 / 批量裂变开头）</span></label>
                   <select id="stBatchHooks">
                     <option value="1">单条生成（标准）</option>
@@ -741,8 +741,16 @@
     document.getElementById('secI2V').style.display = S.mode === 'img2vid' ? 'flex' : 'none';
     const vmWrap = document.getElementById('videoModelOverrideWrap');
     if (vmWrap) vmWrap.style.display = S.mode === 'img2vid' ? 'none' : 'block';
+    const extraSpecRow = document.getElementById('extraSpecRow');
+    if (extraSpecRow) extraSpecRow.style.display = S.mode === 'img2vid' ? 'none' : 'grid';
     const crWrap = document.getElementById('creativeReqWrap');
     if (crWrap) crWrap.style.display = S.mode === 'img2vid' ? 'none' : 'block';
+    const uploadHint = document.getElementById('studioUploadHint');
+    if (uploadHint) {
+      uploadHint.innerHTML = S.mode === 'img2vid'
+        ? '商品参考图 * <span style="font-weight:500;color:#0369a1;">（请上传无文字的白底纯商品图，抠图更干净、主体更清晰；尺寸/细节图可放第 2 张起，最多 8 张）</span>'
+        : '商品与搭配混合图片池 * <span style="font-weight:500;color:var(--text-muted);">（最多 8 张；按 lean-minimal-v2 混放多色/搭配图，AI 自动分角色与分色取图）</span>';
+    }
     document.getElementById('secSofaRep').style.display = S.mode === 'clone' ? 'flex' : 'none';
 
     // SKU quick load chips
@@ -822,10 +830,11 @@
     const engTitle = document.getElementById('secEngineTitle');
     if (engTitle) {
       engTitle.textContent = S.mode === 'img2vid'
-        ? '渲染引擎与锁定制作参数（Remotion 4 运镜合成 · 不使用 AI 生视频模型）'
+        ? '锁定制作参数（Remotion 4 运镜合成 · 不使用 AI 生视频模型）'
         : '生成引擎与锁定制作参数（动态读取管理后台配置）';
     }
     const engGrid = document.getElementById('studioEngineGrid');
+    engGrid.style.display = S.mode === 'img2vid' ? 'none' : 'grid';
     engGrid.style.gridTemplateColumns = engines.length <= 1 ? '1fr' : `repeat(${Math.min(3, engines.length)}, 1fr)`;
     engGrid.innerHTML = engines.map(e => `
       <div class="vis-card ${S.selectedEngine===e.id?'active':''}" style="padding:10px;" onclick="pickEngine('${e.id}')">
@@ -994,7 +1003,7 @@
       fabric_swatches: document.getElementById('stFabricSwatches').value.trim(),
       custom_options: document.getElementById('stCustomOptions').value.trim(),
       target_region: document.getElementById('stTargetRegion').value || 'US',
-      batch_hooks: Number(document.getElementById('stBatchHooks').value) || 1,
+      batch_hooks: S.mode === 'img2vid' ? 1 : (Number(document.getElementById('stBatchHooks').value) || 1),
     };
     try {
       const idem = 'web-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);

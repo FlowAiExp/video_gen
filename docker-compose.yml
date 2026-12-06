@@ -50,6 +50,7 @@ services:
       DATA_DIR: /data/video_gen
       MEDIA_DIR: /data/video_gen/media
       ASSETS_CACHE_DIR: /data/video_gen/assets-cache
+      U2NET_HOME: /data/video_gen/u2net
       INTERNAL_API_BASE_URL: http://api:8108
       REMOTION_RENDERER_URL: http://renderer:4000
     ports:
@@ -108,6 +109,7 @@ services:
       DATA_DIR: /data/video_gen
       MEDIA_DIR: /data/video_gen/media
       ASSETS_CACHE_DIR: /data/video_gen/assets-cache
+      U2NET_HOME: /data/video_gen/u2net
     volumes:
       - ./data/storage:/data/video_gen
     depends_on:
@@ -175,6 +177,7 @@ services:
       DATA_DIR: /data/video_gen
       MEDIA_DIR: /data/video_gen/media
       ASSETS_CACHE_DIR: /data/video_gen/assets-cache
+      U2NET_HOME: /data/video_gen/u2net
       INTERNAL_API_BASE_URL: http://api:8108
       REMOTION_RENDERER_URL: http://renderer:4000
     volumes:
