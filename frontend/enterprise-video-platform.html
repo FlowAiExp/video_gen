@@ -71,6 +71,13 @@
     .pill { padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border-strong); background: #fff; font-size: 12.5px; font-weight: 600; cursor: pointer; color: var(--text-sub); }
     .pill.active { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); }
     .pill:disabled { opacity: 0.45; cursor: not-allowed; text-decoration: line-through; }
+    .cap-switch { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; border: none; background: transparent; padding: 2px 0; font-family: inherit; }
+    .cap-switch-track { width: 42px; height: 24px; border-radius: 99px; background: #cbd5e1; position: relative; transition: background 0.16s; display: inline-block; flex-shrink: 0; }
+    .cap-switch.on .cap-switch-track { background: var(--primary); }
+    .cap-switch-thumb { position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(15,23,42,0.28); transition: transform 0.16s; }
+    .cap-switch.on .cap-switch-thumb { transform: translateX(18px); }
+    .cap-switch-txt { font-size: 12.5px; font-weight: 700; color: var(--text-sub); }
+    .cap-switch.on .cap-switch-txt { color: var(--primary); }
     .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 14px; border-radius: 9px; font-size: 12.8px; font-weight: 700; border: 1px solid transparent; cursor: pointer; text-decoration: none; white-space: nowrap; }
     .btn-sm { padding: 5.5px 10px; font-size: 12px; }
     .btn-primary { background: var(--primary); color: #fff; }
@@ -299,7 +306,7 @@
                   <span>商品详情与核心卖点 *</span>
                   <span style="font-size:11.5px;color:var(--text-muted);" id="spLenLbl">0 字</span>
                 </label>
-                <textarea id="stProdDetail" rows="4" oninput="checkCompliance()" placeholder="填写商品规格、材质、安装/使用步骤与核心卖点（口播链路 step0 自动拆分为商品事实、卖点声明与操作流程）..."></textarea>
+                <textarea id="stProdDetail" rows="8" style="min-height:180px;line-height:1.6;resize:vertical;" oninput="checkCompliance()" placeholder="填写商品规格、材质、安装/使用步骤与核心卖点（口播链路 step0 自动拆分为商品事实、卖点声明与操作流程）..."></textarea>
                 <div id="compAlert" style="display:none;margin-top:7px;padding:8px 11px;border-radius:8px;background:#fff1f2;border:1px solid #fecdd3;color:#be123c;font-size:12px;justify-content:space-between;align-items:center;gap:8px;">
                   <span id="compMsg"></span>
                   <button type="button" class="btn btn-secondary btn-sm" onclick="sanitizeDetail()">✨ 一键安全去敏</button>
@@ -335,16 +342,16 @@
               </div>
             </div>
 
-            <!-- SECTION 2B: 场景运镜广告融图风格与字幕位置 -->
+            <!-- SECTION 2B: 场景运镜广告融图风格与字幕开关 -->
             <div class="bs-section" id="secI2V" style="display:none;">
               <div data-sec-head style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14.5px;"><span class="sec-num">2</span> 场景运镜广告配置</div>
               <div>
                 <label class="field-lbl"><span>目标场景融图风格描述（选填，留空由多模态视觉模型自动设计高转化商业场景）</span></label>
                 <input type="text" id="stSceneStyle" placeholder="例如：北美阳光客厅自然窗光、现代极简木质桌面特写..." />
               </div>
-              <div>
-                <label class="field-lbl"><span>字幕位置</span></label>
-                <div class="pill-row" id="i2vCaptionPosRow"></div>
+              <div style="display:flex;align-items:center;gap:14px;">
+                <label class="field-lbl" style="margin-bottom:0;"><span>字幕开关</span></label>
+                <div id="i2vCaptionPosRow"></div>
               </div>
             </div>
 
@@ -463,7 +470,7 @@
               </div>
 
               <div class="vp-foot">
-                所见即所得：修改左侧商品图、画幅、场景张数或字幕位置后此处实时刷新；红色虚线区域代表 Google/Meta/TikTok 原生 UI 遮挡区，导出成片时自动隐藏。
+                所见即所得：修改左侧商品图、画幅或字幕开关后此处实时刷新；红色虚线区域代表 Google/Meta/TikTok 原生 UI 遮挡区，导出成片时自动隐藏。
               </div>
             </div>
 
@@ -985,18 +992,17 @@
     ).join('');
     if (S.mode === 'clone') renderSofaContextPreview();
 
-    // Caption position pills for img2vid (always default 2 fused scenes)
+    // Caption on/off switch for img2vid (always default 2 fused scenes; ON uses bottom_compact)
     S.i2vSceneCount = 2;
+    S.i2vCaptionMode = S.i2vCaptionMode === 'off' ? 'off' : 'bottom_compact';
     const capRow = document.getElementById('i2vCaptionPosRow');
     if (capRow) {
-      const capOpts = [
-        { val: 'bottom_compact', label: '贴底不遮图' },
-        { val: 'top', label: '顶部上方' },
-        { val: 'bottom_safe', label: '安全区上方' },
-        { val: 'off', label: '关闭字幕' },
-      ];
-      capRow.innerHTML = capOpts.map(o => `
-        <button type="button" class="pill ${S.i2vCaptionMode===o.val?'active':''}" onclick="pickI2VCaptionMode('${o.val}')">${o.label}</button>`).join('');
+      const capOn = S.i2vCaptionMode !== 'off';
+      capRow.innerHTML = `
+        <button type="button" class="cap-switch ${capOn ? 'on' : ''}" role="switch" aria-checked="${capOn}" onclick="pickI2VCaptionMode('${capOn ? 'off' : 'bottom_compact'}')">
+          <span class="cap-switch-track"><span class="cap-switch-thumb"></span></span>
+          <span class="cap-switch-txt">${capOn ? '开启' : '关闭'}</span>
+        </button>`;
     }
 
     // Engines filtered strictly by mode (img2vid never shows AI video model engines)
@@ -1292,7 +1298,7 @@
       </div>`;
   };
 
-  window.pickI2VCaptionMode = (m) => { S.i2vCaptionMode = m || 'bottom_compact'; renderStudio(); };
+  window.pickI2VCaptionMode = (m) => { S.i2vCaptionMode = m === 'off' ? 'off' : 'bottom_compact'; renderStudio(); };
 
   window.pickHost = (id) => { S.selectedHost = id; renderStudio(); };
   window.renderSofaContextPreview = () => {
