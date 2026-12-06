@@ -47,7 +47,7 @@
     .mode-card { background: var(--surface); border: 1.5px solid var(--border); border-radius: 14px; padding: 16px; cursor: pointer; transition: all 0.15s; display: flex; flex-direction: column; gap: 8px; }
     .mode-card:hover { border-color: var(--primary); transform: translateY(-1px); }
     .mode-card.coming { opacity: 0.7; background: #f8fafc; }
-    .bs-workspace { display: grid; grid-template-columns: minmax(0, 1.85fr) minmax(300px, 1fr); gap: 18px; align-items: start; }
+    .bs-workspace { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(350px, 1fr); gap: 18px; align-items: start; }
     .bs-section { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; margin-bottom: 14px; display: flex; flex-direction: column; gap: 13px; }
     .sec-num { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--primary); color: #fff; font-size: 12px; font-weight: 800; }
     .img-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 9px; }
@@ -110,6 +110,35 @@
     .toast { position: fixed; bottom: 24px; right: 24px; background: #0f172a; color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 13px; font-weight: 600; box-shadow: 0 10px 30px rgba(15,23,42,0.25); display: none; z-index: 200; }
     .sticky-bar { position: sticky; bottom: 12px; background: rgba(255,255,255,0.96); backdrop-filter: blur(8px); border: 1.5px solid #c7d2fe; border-radius: 14px; padding: 13px 16px; box-shadow: 0 10px 28px rgba(79,70,229,0.12); display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
     .mono { font-family: var(--mono); font-size: 11.5px; }
+    .vp-card { background: #0b1220; color: #e2e8f0; border: 1px solid #1e293b; border-radius: 16px; padding: 14px; box-shadow: 0 14px 36px rgba(15,23,42,0.18); }
+    .vp-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
+    .vp-title { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 700; color: #f8fafc; }
+    .vp-safe-btn { padding: 4px 10px; border-radius: 8px; font-size: 11.5px; font-weight: 700; cursor: pointer; border: 1px solid #334155; background: #1e293b; color: #94a3b8; transition: all 0.14s; }
+    .vp-safe-btn.on { border-color: #f43f5e; background: rgba(244,63,94,0.16); color: #fda4af; }
+    .vp-tabs { display: flex; gap: 6px; margin-bottom: 10px; background: #111827; padding: 4px; border-radius: 10px; border: 1px solid #1f2937; }
+    .vp-tab { flex: 1; padding: 5px 8px; border-radius: 7px; border: none; background: transparent; color: #94a3b8; font-size: 11.5px; font-weight: 700; cursor: pointer; transition: all 0.14s; }
+    .vp-tab.active { background: #1e293b; color: #f8fafc; box-shadow: 0 1px 4px rgba(0,0,0,0.3); }
+    .vp-stage { background: #000; border-radius: 12px; padding: 10px; display: flex; align-items: center; justify-content: center; min-height: 430px; position: relative; overflow: hidden; }
+    .vp-frame { position: relative; background: linear-gradient(145deg, #0f172a, #1e293b); border-radius: 10px; overflow: hidden; box-shadow: 0 12px 32px rgba(0,0,0,0.55); width: 100%; }
+    .vp-frame.r-9-16 { width: 256px; aspect-ratio: 9 / 16; }
+    .vp-frame.r-16-9 { width: 100%; aspect-ratio: 16 / 9; }
+    .vp-frame.r-1-1 { width: 310px; aspect-ratio: 1 / 1; }
+    .vp-bg-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform 0.6s linear; }
+    .vp-scrim-top { position: absolute; top: 0; left: 0; right: 0; height: 34%; background: linear-gradient(180deg, rgba(0,0,0,0.68), transparent); pointer-events: none; z-index: 2; }
+    .vp-scrim-bot { position: absolute; bottom: 0; left: 0; right: 0; height: 36%; background: linear-gradient(0deg, rgba(0,0,0,0.74), transparent); pointer-events: none; z-index: 2; }
+    .vp-safe-overlay { position: absolute; inset: 0; pointer-events: none; z-index: 12; }
+    .vp-safe-top { position: absolute; top: 0; left: 0; right: 0; background: rgba(244,63,94,0.18); border-bottom: 1.5px dashed rgba(251,113,133,0.75); display: flex; align-items: center; justify-content: center; font-size: 9px; font-family: var(--mono); color: rgba(255,228,230,0.92); letter-spacing: 0.5px; }
+    .vp-safe-bot { position: absolute; bottom: 0; left: 0; right: 0; background: rgba(244,63,94,0.18); border-top: 1.5px dashed rgba(251,113,133,0.75); display: flex; align-items: center; justify-content: center; font-size: 9px; font-family: var(--mono); color: rgba(255,228,230,0.92); letter-spacing: 0.5px; }
+    .vp-safe-right { position: absolute; top: 13%; bottom: 27%; right: 0; width: 14%; background: rgba(244,63,94,0.14); border-left: 1.5px dashed rgba(251,113,133,0.65); }
+    .vp-controls { position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 15; background: rgba(2,6,23,0.72); backdrop-filter: blur(6px); border-radius: 8px; padding: 6px 9px; display: flex; flex-direction: column; gap: 5px; }
+    .vp-ctrl-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; color: #f8fafc; }
+    .vp-play-btn { background: none; border: none; color: #fff; font-size: 14px; cursor: pointer; padding: 0 3px; line-height: 1; }
+    .vp-bar { width: 100%; height: 4px; background: rgba(255,255,255,0.22); border-radius: 99px; cursor: pointer; overflow: hidden; }
+    .vp-bar-fill { height: 100%; background: #38bdf8; border-radius: 99px; transition: width 0.15s linear; }
+    .vp-foot { font-size: 11.5px; color: #94a3b8; line-height: 1.55; margin-top: 10px; }
+    .vp-route-details { margin-top: 10px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; }
+    .vp-route-details summary { cursor: pointer; font-size: 12.5px; font-weight: 700; color: var(--text-sub); list-style: none; display: flex; justify-content: space-between; align-items: center; }
+    .vp-route-details summary::-webkit-details-marker { display: none; }
     @media (max-width: 1080px) { .bs-workspace, .mode-grid, .kpi-row { grid-template-columns: 1fr; } }
   </style>
 </head>
@@ -228,7 +257,7 @@
               </div>
 
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
-                <div><label class="field-lbl"><span>商品名称 *</span></label><input type="text" id="stProdName" placeholder="例如：CloudSpine 人体工学护腰坐垫 / 模块化雪尼尔沙发" /></div>
+                <div><label class="field-lbl"><span>商品名称 *</span></label><input type="text" id="stProdName" oninput="renderVideoPreview()" placeholder="例如：CloudSpine 人体工学护腰坐垫 / 模块化雪尼尔沙发" /></div>
                 <div><label class="field-lbl"><span>任务名称（选填）</span></label><input type="text" id="stTaskName" placeholder="留空自动按商品+模式命名" /></div>
               </div>
 
@@ -385,11 +414,36 @@
             </div>
           </div>
 
-          <!-- RIGHT LIVE CONTRACT PREVIEW -->
-          <div class="card" style="position:sticky;top:74px;">
-            <div style="font-weight:800;font-size:14.5px;margin-bottom:8px;">📡 链路模型与队列路由预览</div>
-            <div style="font-size:12px;color:var(--text-sub);margin-bottom:12px;">以下展示当前链路在管理后台（4.2）实时绑定的每一步模型与 Celery 队列，提交后每步输入输出契约自动存入 PostgreSQL JSONB。</div>
-            <div id="studioPipelinePreview" style="display:flex;flex-direction:column;gap:8px;"></div>
+          <!-- RIGHT LIVE VIDEO PREVIEW -->
+          <div style="position:sticky;top:74px;">
+            <div class="vp-card">
+              <div class="vp-head">
+                <div class="vp-title">📱 实时视频预览 · <span class="mono" id="vpDimLbl" style="color:#7dd3fc;">1080×1920</span></div>
+                <button type="button" id="vpSafeZoneBtn" class="vp-safe-btn on" onclick="toggleSafeZone()">🛡️ Safe Zone 开</button>
+              </div>
+
+              <div class="vp-tabs">
+                <button type="button" id="vpTabMock" class="vp-tab active" onclick="setPreviewTab('live')">🎬 实时排版预览</button>
+                <button type="button" id="vpTabReal" class="vp-tab" onclick="setPreviewTab('video')">▶️ 最新成片回放 <span id="vpVideoCnt" style="opacity:0.75;">(0)</span></button>
+              </div>
+
+              <div id="vpRealPickerWrap" style="display:none;margin-bottom:8px;">
+                <select id="vpRealVidSelect" onchange="pickPreviewVideo(this.value)" style="background:#111827;color:#f8fafc;border-color:#334155;font-size:12px;padding:6px 9px;"></select>
+              </div>
+
+              <div class="vp-stage" id="vpStage">
+                <div class="vp-frame r-9-16" id="vpFrame"></div>
+              </div>
+
+              <div class="vp-foot">
+                所见即所得：修改左侧商品图、画幅、场景张数或字幕位置后此处实时刷新；红色虚线区域代表 Google/Meta/TikTok 原生 UI 遮挡区，导出成片时自动隐藏。
+              </div>
+            </div>
+
+            <details class="vp-route-details">
+              <summary><span>📡 查看当前链路模型与队列路由</span><span style="font-size:11px;color:var(--text-muted);">展开 ▾</span></summary>
+              <div id="studioPipelinePreview" style="display:flex;flex-direction:column;gap:8px;margin-top:10px;"></div>
+            </details>
           </div>
         </div>
       </section>
@@ -569,6 +623,11 @@
     selectedEngine: 'high',
     i2vSceneCount: 2,
     i2vCaptionMode: 'bottom_compact',
+    showSafeZone: true,
+    vpTab: 'live',
+    vpSelectedVidId: null,
+    vpPlaying: false,
+    vpTimeSec: 0,
     dur: '15', ratio: '9:16', res: '720p',
     selectedVidIds: new Set(),
     diagTaskId: null, diagId: null, diagTags: new Set(),
@@ -638,6 +697,7 @@
       document.getElementById('badgeLib').textContent = S.videos.length;
       document.getElementById('topQueueBtn').textContent = `⏳ 任务队列 (${activeCnt} 进行中)`;
       renderHomeRecent();
+      if (S.page === 'studio') syncPreviewVideoList();
       if (S.page === 'tasks') { renderQueue(); renderLibrary(); }
     } catch (e) { /* silent poll retry */ }
   };
@@ -879,7 +939,260 @@
       S.mode === 'img2vid'
         ? `${meta.title} · ${S.i2vSceneCount} 张场景融图 · ${S.dur}s · ${S.res} · ${S.ratio} · 已传 ${S.uploadedImages.length} 张图`
         : `${meta.title} · ${S.dur}s · ${S.res} · ${S.ratio} · 已传 ${S.uploadedImages.length} 张图`;
+    syncPreviewVideoList();
+    renderVideoPreview();
   }
+
+  // ==================== RIGHT-HAND LIVE VIDEO PREVIEW ====================
+  let vpTimer = null;
+  function _getPreviewDims() {
+    const is720 = (S.res || '1080p') === '720p';
+    if (S.ratio === '16:9') return is720 ? { w: 1280, h: 720, cls: 'r-16-9', topPct: 9, botPct: 14, right: false } : { w: 1920, h: 1080, cls: 'r-16-9', topPct: 9, botPct: 14, right: false };
+    if (S.ratio === '1:1') return is720 ? { w: 720, h: 720, cls: 'r-1-1', topPct: 10, botPct: 16, right: false } : { w: 1080, h: 1080, cls: 'r-1-1', topPct: 10, botPct: 16, right: false };
+    return is720 ? { w: 720, h: 1280, cls: 'r-9-16', topPct: 13, botPct: 27, right: true } : { w: 1080, h: 1920, cls: 'r-9-16', topPct: 13, botPct: 27, right: true };
+  }
+
+  function _getModeVideos() {
+    const ptype = S.mode === 'img2vid' ? 'img2vid' : (S.mode === 'clone' ? 'sofa_replicate' : 'anchor_lean');
+    const matched = (S.videos || []).filter(v => v.pipeline_type === ptype);
+    return matched.length ? matched : (S.videos || []);
+  }
+
+  function syncPreviewVideoList() {
+    const vids = _getModeVideos();
+    const cntEl = document.getElementById('vpVideoCnt');
+    if (cntEl) cntEl.textContent = `(${vids.length})`;
+    const sel = document.getElementById('vpRealVidSelect');
+    if (!sel) return;
+    if (!vids.length) {
+      sel.innerHTML = '<option value="">暂无已生成成片</option>';
+      S.vpSelectedVidId = null;
+      return;
+    }
+    if (!S.vpSelectedVidId || !vids.some(v => v.id === S.vpSelectedVidId)) S.vpSelectedVidId = vids[0].id;
+    sel.innerHTML = vids.map(v => `<option value="${v.id}" ${v.id===S.vpSelectedVidId?'selected':''}>${v.name} (v${v.version}) · ${v.spec_summary}</option>`).join('');
+  }
+
+  function _buildSafeZoneHtml(dim) {
+    if (!S.showSafeZone) return '';
+    const topPx = Math.round(dim.h * dim.topPct / 100);
+    const botPx = Math.round(dim.h * dim.botPct / 100);
+    return `
+      <div class="vp-safe-overlay">
+        <div class="vp-safe-top" style="height:${dim.topPct}%;">TOP UI ZONE (${topPx}px)</div>
+        ${dim.right ? '<div class="vp-safe-right"></div>' : ''}
+        <div class="vp-safe-bot" style="height:${dim.botPct}%;">${dim.right ? 'META / TIKTOK BOTTOM UI ZONE' : 'BOTTOM UI ZONE'} (${botPx}px)</div>
+      </div>`;
+  }
+
+  function _extractPreviewBullets(detail) {
+    const out = [];
+    String(detail || '').replace(/；/g, '\n').replace(/;/g, '\n').split('\n').forEach(line => {
+      const t = line.trim().replace(/^[-•*0-9.、\s]+/, '');
+      if (!t || t.startsWith('商品名称')) return;
+      const short = t.split(/[:：]/)[0].trim().slice(0, 26);
+      if (short && !out.includes(short) && out.length < 3) out.push(short);
+    });
+    return out.length ? out : ['高转化商业实景质感', '商品结构 100% 零变形', '多平台安全区自动适配'];
+  }
+
+  function _escHtml(s) {
+    return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function _fmtSec(s) {
+    const n = Math.max(0, Math.floor(s));
+    return `0:${String(n).padStart(2, '0')}`;
+  }
+
+  window.toggleSafeZone = () => {
+    S.showSafeZone = !S.showSafeZone;
+    const btn = document.getElementById('vpSafeZoneBtn');
+    if (btn) {
+      btn.classList.toggle('on', S.showSafeZone);
+      btn.textContent = S.showSafeZone ? '🛡️ Safe Zone 开' : '🛡️ Safe Zone 关';
+    }
+    renderVideoPreview();
+  };
+
+  window.setPreviewTab = (tab) => {
+    S.vpTab = tab;
+    if (tab !== 'live' && vpTimer) { clearInterval(vpTimer); vpTimer = null; S.vpPlaying = false; }
+    document.getElementById('vpTabMock')?.classList.toggle('active', tab === 'live');
+    document.getElementById('vpTabReal')?.classList.toggle('active', tab === 'video');
+    const picker = document.getElementById('vpRealPickerWrap');
+    if (picker) picker.style.display = tab === 'video' ? 'block' : 'none';
+    syncPreviewVideoList();
+    renderVideoPreview(true);
+  };
+
+  window.pickPreviewVideo = (vidId) => {
+    S.vpSelectedVidId = vidId;
+    renderVideoPreview(true);
+  };
+
+  window.togglePreviewPlay = () => {
+    S.vpPlaying = !S.vpPlaying;
+    if (S.vpPlaying) {
+      if (vpTimer) clearInterval(vpTimer);
+      const total = Number(S.dur) || 15;
+      if (S.vpTimeSec >= total) S.vpTimeSec = 0;
+      vpTimer = setInterval(() => {
+        S.vpTimeSec += 0.25;
+        if (S.vpTimeSec >= total) { S.vpTimeSec = 0; }
+        renderVideoPreview();
+      }, 250);
+    } else if (vpTimer) {
+      clearInterval(vpTimer);
+      vpTimer = null;
+    }
+    renderVideoPreview();
+  };
+
+  window.seekPreview = (evt) => {
+    const rect = evt.currentTarget.getBoundingClientRect();
+    const pct = Math.max(0, Math.min(1, (evt.clientX - rect.left) / Math.max(1, rect.width)));
+    S.vpTimeSec = pct * (Number(S.dur) || 15);
+    renderVideoPreview();
+  };
+
+  window.renderVideoPreview = (forceRebuildVideo = false) => {
+    const frame = document.getElementById('vpFrame');
+    if (!frame) return;
+    const dim = _getPreviewDims();
+    const dimLbl = document.getElementById('vpDimLbl');
+    if (dimLbl) dimLbl.textContent = `${dim.w}×${dim.h}`;
+    frame.className = `vp-frame ${dim.cls}`;
+
+    // Real completed video playback mode
+    if (S.vpTab === 'video') {
+      const vids = _getModeVideos();
+      const v = vids.find(x => x.id === S.vpSelectedVidId) || vids[0];
+      if (!v) {
+        frame.innerHTML = `<div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;text-align:center;color:#94a3b8;gap:8px;">
+          <div style="font-size:28px;">🎞️</div>
+          <div style="font-size:12.5px;font-weight:700;color:#e2e8f0;">当前暂无已生成的成片</div>
+          <div style="font-size:11px;">提交左侧任务完成后，可在此直接回放成片并叠加检查 Safe Zone。</div>
+        </div>${_buildSafeZoneHtml(dim)}`;
+        return;
+      }
+      const existingVid = frame.querySelector('video[data-vid-id]');
+      if (!forceRebuildVideo && existingVid && existingVid.dataset.vidId === v.id) {
+        const oldSafe = frame.querySelector('.vp-safe-overlay');
+        if (oldSafe) oldSafe.remove();
+        if (S.showSafeZone) frame.insertAdjacentHTML('beforeend', _buildSafeZoneHtml(dim));
+        return;
+      }
+      frame.innerHTML = `
+        <video data-vid-id="${v.id}" src="${v.video_url}" poster="${v.poster_url || ''}" controls playsinline style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;"></video>
+        ${_buildSafeZoneHtml(dim)}`;
+      return;
+    }
+
+    // Live WYSIWYG layout & shot timeline preview
+    const total = Number(S.dur) || 15;
+    const t = Math.min(total, Math.max(0, S.vpTimeSec || 0));
+    const prodName = (document.getElementById('stProdName')?.value || '').trim() || 'YOUR PRODUCT';
+    const prodDetail = (document.getElementById('stProdDetail')?.value || '').trim();
+    const bullets = _extractPreviewBullets(prodDetail);
+    const imgCount = S.uploadedImages.length;
+    const primaryImg = imgCount ? S.uploadedImages[0].url : (S.mode !== 'img2vid' ? (S.hosts.find(h => h.id === S.selectedHost)?.preview_url || '') : '');
+    const secondImg = imgCount > 1 ? S.uploadedImages[1].url : primaryImg;
+    const thirdImg = imgCount > 2 ? S.uploadedImages[2].url : secondImg;
+
+    // Determine active shot along timeline
+    const isI2V = S.mode === 'img2vid';
+    const scN = Math.max(1, Math.min(3, S.i2vSceneCount || 2));
+    const cardStart = total * (10.5 / 15);
+    const ctaStart = total * (13.0 / 15);
+    let shotKind = 'scene';
+    let shotIdx = 0;
+    let shotLabel = '';
+    if (isI2V && t >= ctaStart) {
+      shotKind = 'cta';
+      shotLabel = `CTA 尾帧 · 品牌促单`;
+    } else if (isI2V && t >= cardStart) {
+      shotKind = 'card';
+      shotLabel = `卖点卡片 · 3大卖点`;
+    } else {
+      const visualN = isI2V ? (scN >= 3 ? 3 : 2) : 1;
+      shotIdx = Math.min(visualN - 1, Math.floor((t / Math.max(1, cardStart)) * visualN));
+      shotLabel = isI2V ? `镜头 ${shotIdx + 1}/${visualN} · 2.5D 运镜` : `${S.mode === 'clone' ? '沙发复刻预览' : '口播成片预览'}`;
+    }
+
+    const activeImg = shotIdx === 0 ? primaryImg : (shotIdx === 1 ? secondImg : thirdImg);
+    const zoomScale = S.vpPlaying ? (1.0 + ((t % 4) / 4) * 0.08).toFixed(3) : '1.02';
+
+    let shotBodyHtml = '';
+    if (shotKind === 'card') {
+      shotBodyHtml = `
+        ${primaryImg ? `<img class="vp-bg-img" src="${primaryImg}" style="filter:blur(12px) brightness(0.45);transform:scale(1.08);" />` : ''}
+        <div style="position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:${dim.topPct + 3}% 14px ${dim.botPct + 6}%;gap:8px;text-align:center;">
+          ${primaryImg ? `<img src="${primaryImg}" style="max-height:26%;max-width:56%;object-fit:contain;border-radius:8px;filter:drop-shadow(0 8px 16px rgba(0,0,0,0.55));" />` : ''}
+          <div style="font-size:13px;font-weight:900;color:#fff;letter-spacing:0.3px;">WHY BUYERS SWITCH</div>
+          ${bullets.map(b => `<div style="width:100%;background:rgba(15,23,42,0.82);border:1px solid rgba(56,189,248,0.45);border-radius:8px;padding:5px 9px;font-size:10.5px;color:#fff;display:flex;align-items:center;gap:6px;text-align:left;"><span style="color:#38bdf8;font-weight:900;">✓</span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${_escHtml(b)}</span></div>`).join('')}
+        </div>`;
+    } else if (shotKind === 'cta') {
+      shotBodyHtml = `
+        <div style="position:absolute;inset:0;background:radial-gradient(circle at 50% 38%, rgba(56,189,248,0.28), #0b1220 72%);z-index:3;"></div>
+        <div style="position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px;gap:9px;text-align:center;">
+          ${primaryImg ? `<img src="${primaryImg}" style="max-height:32%;max-width:62%;object-fit:contain;border-radius:8px;filter:drop-shadow(0 10px 20px rgba(0,0,0,0.6));" />` : ''}
+          <span style="background:rgba(56,189,248,0.2);color:#7dd3fc;font-size:9.5px;font-weight:800;padding:3px 9px;border-radius:99px;letter-spacing:0.8px;">DIRECT OFFER</span>
+          <div style="font-size:15px;font-weight:900;color:#fff;">${_escHtml(prodName.slice(0, 18))}</div>
+          <div style="background:#38bdf8;color:#082f49;font-size:12px;font-weight:900;padding:6px 18px;border-radius:99px;box-shadow:0 6px 16px rgba(56,189,248,0.45);">Shop Now →</div>
+        </div>`;
+    } else {
+      shotBodyHtml = `
+        ${activeImg
+          ? `<img class="vp-bg-img" src="${activeImg}" style="transform:scale(${zoomScale});" />`
+          : `<div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#94a3b8;padding:24px;text-align:center;gap:8px;">
+               <div style="font-size:30px;">🖼️</div>
+               <div style="font-size:12px;font-weight:700;color:#e2e8f0;">上传商品图后实时预览</div>
+               <div style="font-size:10.5px;">支持实时切换画幅、字幕位置与安全区遮罩</div>
+             </div>`}
+        <div class="vp-scrim-top"></div>
+        <div class="vp-scrim-bot"></div>
+        <div style="position:absolute;top:${dim.topPct + 3}%;left:12px;right:${dim.right ? '16%' : '12px'};z-index:5;display:flex;flex-direction:column;align-items:${dim.right ? 'center' : 'flex-start'};text-align:${dim.right ? 'center' : 'left'};gap:5px;">
+          <span style="display:inline-block;background:rgba(0,0,0,0.56);border:1px solid #38bdf8;color:#fff;font-size:9px;font-weight:800;padding:2px 9px;border-radius:99px;letter-spacing:0.8px;">${_escHtml(prodName.slice(0, 16).toUpperCase())}</span>
+          <div style="color:#fff;font-size:${dim.cls==='r-16-9' ? 14 : 15}px;font-weight:900;line-height:1.15;text-shadow:0 2px 10px rgba(0,0,0,0.75);">${_escHtml(prodName.slice(0, 22))}</div>
+        </div>`;
+    }
+
+    // Live caption overlay synced with i2vCaptionMode
+    let capHtml = '';
+    if (isI2V && S.i2vCaptionMode !== 'off') {
+      const capPosStyle = S.i2vCaptionMode === 'top'
+        ? `top:${dim.topPct + (dim.cls === 'r-16-9' ? 24 : 19)}%;`
+        : (S.i2vCaptionMode === 'bottom_safe'
+            ? `bottom:${dim.botPct + 3}%;`
+            : `bottom:${dim.cls === 'r-16-9' ? 16 : 13}%;`);
+      const sampleCap = prodName !== 'YOUR PRODUCT'
+        ? `Upgrade your space with ${prodName.slice(0, 18)}.`
+        : '实时字幕位置预览 · 导出自动同步口播';
+      capHtml = `
+        <div style="position:absolute;left:10px;right:${S.i2vCaptionMode==='bottom_safe' && dim.right ? '16%' : '10px'};${capPosStyle}z-index:10;display:flex;justify-content:center;pointer-events:none;">
+          <div style="background:rgba(15,23,42,0.78);color:#fff;border:1px solid rgba(56,189,248,0.7);border-radius:8px;padding:4px 9px;font-size:10px;font-weight:700;text-align:center;max-width:92%;box-shadow:0 4px 12px rgba(0,0,0,0.4);">
+            ${_escHtml(sampleCap)}
+          </div>
+        </div>`;
+    }
+
+    const pct = Math.min(100, Math.round((t / Math.max(1, total)) * 100));
+    frame.innerHTML = `
+      ${shotBodyHtml}
+      ${capHtml}
+      ${_buildSafeZoneHtml(dim)}
+      <div class="vp-controls">
+        <div class="vp-ctrl-row">
+          <div style="display:flex;align-items:center;gap:6px;">
+            <button type="button" class="vp-play-btn" onclick="togglePreviewPlay()" title="播放/暂停预览">${S.vpPlaying ? '⏸' : '▶'}</button>
+            <span class="mono" style="font-size:10.5px;">${_fmtSec(t)} / ${_fmtSec(total)}</span>
+          </div>
+          <span style="font-size:10px;color:#7dd3fc;font-weight:700;">${shotLabel}</span>
+        </div>
+        <div class="vp-bar" onclick="seekPreview(event)"><div class="vp-bar-fill" style="width:${pct}%;"></div></div>
+      </div>`;
+  };
 
   window.pickI2VSceneCount = (n) => { S.i2vSceneCount = Math.max(1, Math.min(3, Number(n) || 2)); renderStudio(); };
   window.pickI2VCaptionMode = (m) => { S.i2vCaptionMode = m || 'bottom_compact'; renderStudio(); };
@@ -952,6 +1265,7 @@
       box.style.display = 'flex';
       document.getElementById('compMsg').textContent = `🛡️ 检测到违禁词：${hits.map(h => h.blocked_term).join('、')}`;
     } else box.style.display = 'none';
+    renderVideoPreview();
   };
   window.sanitizeDetail = () => {
     let txt = document.getElementById('stProdDetail').value || '';
