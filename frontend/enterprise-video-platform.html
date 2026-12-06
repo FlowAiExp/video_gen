@@ -155,7 +155,7 @@
     .vp-scrim-bot { position: absolute; bottom: 0; left: 0; right: 0; height: 36%; background: linear-gradient(0deg, rgba(0,0,0,0.74), transparent); pointer-events: none; z-index: 2; }
     .vp-safe-overlay { position: absolute; inset: 0; pointer-events: none; z-index: 12; }
     .vp-safe-top { position: absolute; top: 0; left: 0; right: 0; background: rgba(244,63,94,0.18); border-bottom: 1.5px dashed rgba(251,113,133,0.75); display: flex; align-items: center; justify-content: center; font-size: 9px; font-family: var(--mono); color: rgba(255,228,230,0.92); letter-spacing: 0.5px; }
-    .vp-safe-bot { position: absolute; bottom: 0; left: 0; right: 0; background: rgba(244,63,94,0.18); border-top: 1.5px dashed rgba(251,113,133,0.75); display: flex; align-items: center; justify-content: center; font-size: 9px; font-family: var(--mono); color: rgba(255,228,230,0.92); letter-spacing: 0.5px; }
+    .vp-safe-bot { position: absolute; bottom: 0; left: 0; right: 0; background: rgba(244,63,94,0.18); border-top: 1.5px dashed rgba(251,113,133,0.75); display: flex; align-items: flex-start; justify-content: center; padding-top: 7px; font-size: 9px; font-family: var(--mono); color: rgba(255,228,230,0.92); letter-spacing: 0.5px; }
     .vp-safe-right { position: absolute; top: 13%; bottom: 27%; right: 0; width: 14%; background: rgba(244,63,94,0.14); border-left: 1.5px dashed rgba(251,113,133,0.65); }
     .vp-controls { position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 15; background: rgba(2,6,23,0.72); backdrop-filter: blur(6px); border-radius: 8px; padding: 6px 9px; display: flex; flex-direction: column; gap: 5px; }
     .vp-ctrl-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; color: #f8fafc; }
@@ -1187,8 +1187,9 @@
         if (S.showSafeZone) frame.insertAdjacentHTML('beforeend', _buildSafeZoneHtml(dim));
         return;
       }
+      const vidSrc = v.url || v.video_url || '';
       frame.innerHTML = `
-        <video data-vid-id="${v.id}" src="${v.video_url}" poster="${v.poster_url || ''}" controls playsinline style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;"></video>
+        <video data-vid-id="${v.id}" src="${vidSrc}" poster="${v.poster_url || ''}" controls playsinline preload="metadata" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;z-index:1;"></video>
         ${_buildSafeZoneHtml(dim)}`;
       return;
     }
