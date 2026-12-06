@@ -578,12 +578,21 @@
 
   async function api(path, opts = {}) {
     const isForm = opts.body instanceof FormData;
+    const mergedHeaders = isForm
+      ? { ...(opts.headers || {}) }
+      : { 'Content-Type': 'application/json', ...(opts.headers || {}) };
     const res = await fetch(path, {
-      headers: isForm ? {} : { 'Content-Type': 'application/json', ...(opts.headers || {}) },
       ...opts,
+      headers: mergedHeaders,
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+    if (!res.ok) {
+      let msg = `HTTP ${res.status}`;
+      if (typeof data.detail === 'string') msg = data.detail;
+      else if (Array.isArray(data.detail)) msg = data.detail.map(d => `${(d.loc || []).join('.')}: ${d.msg || JSON.stringify(d)}`).join('；');
+      else if (data.detail) msg = JSON.stringify(data.detail);
+      throw new Error(msg);
+    }
     return data;
   }
 
