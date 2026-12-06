@@ -142,7 +142,10 @@ services:
       - video_gen_net
 
   renderer:
-    image: ai_export_ai_video-renderer:latest
+    build:
+      context: ./renderer
+      dockerfile: Dockerfile
+    image: video-gen-renderer:latest
     container_name: video-gen-renderer
     restart: unless-stopped
     environment:
