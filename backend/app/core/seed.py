@@ -408,7 +408,7 @@ def _seed_pipeline_bindings(db: Session) -> None:
         ("anchor_lean", "step5", "step5 · 导演快修(重做反馈)", 6, "llm_queue", "gemini-3.1-pro-preview", ["gemini-3.8-flash"], [], {"temperature": 0.3}),
         ("anchor_lean", "step_final", "step_final · 影跃视频生成", 7, "video_queue", "yy-v-z02g", ["yy-v-n93c"], ["local-pillow", "local-ffmpeg"], {"use_plaza_router": True}),
         # ---- 场景运镜广告 (参考 ai_export_ads_video: 场景融图 -> 分镜配音 -> Remotion 4 运镜合成，不用 AI 生视频) ----
-        ("img2vid", "i2v_scene_fusion", "阶段1 · 场景融图 (视觉分析+抠图+AI融图)", 1, "image_queue", "gpt-image-2.6", ["gemini-3.1-flash-image"], ["gemini-3.1-pro-preview", "local-rembg", "local-pillow"], {"scene_count": 3}),
+        ("img2vid", "i2v_scene_fusion", "阶段1 · 场景融图 (视觉分析+抠图+AI融图)", 1, "image_queue", "gpt-image-2.6", ["gemini-3.1-flash-image"], ["gemini-3.1-pro-preview", "local-rembg", "local-pillow"], {"scene_count": 2}),
         ("img2vid", "i2v_storyboard_tts", "阶段2 · 分镜编导与配音 (LLM+CosyVoice)", 2, "llm_queue", "gemini-3.8-flash", ["gemini-3.1-pro-preview"], ["cosyvoice-v3-flash", "local-ffmpeg"], {"voice": "longanyang"}),
         ("img2vid", "i2v_video_gen", "阶段3 · 场景运镜合成 (Remotion 4 + FFmpeg)", 3, "render_queue", "local-remotion", ["local-ffmpeg"], ["local-ffmpeg"], {"render_with_remotion": True, "motion_mode": "photo_motion", "fps": 30}),
         # ---- 视频复刻 (沙发成品+定制 6 步引擎) ----
