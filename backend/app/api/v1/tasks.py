@@ -62,6 +62,7 @@ class TaskCreate(BaseModel):
     product_detail: str = ""
     creative_requirements: str = ""
     scene_style: str = ""
+    scene_count: int | None = Field(default=None, ge=1, le=3)
     plot_hint: str = ""
     image_asset_ids: list[str] = Field(default_factory=list)
     host_id: str = "Z001"
@@ -297,6 +298,7 @@ def create_task(
             "product_detail": prod_detail,
             "creative_requirements": extra_req,
             "scene_style": body.scene_style.strip(),
+            "scene_count": body.scene_count,
             "plot_hint": body.plot_hint.strip(),
             "image_asset_ids": image_ids,
             "host_id": body.host_id or "Z001",
@@ -327,7 +329,10 @@ def create_task(
             batch_id=batch_id,
             version=1,
             input_snapshot=snap,
-            spec_summary=f"{body.params.duration}s · {body.params.resolution} · {body.params.ratio} · {body.params.language}",
+            spec_summary=(
+                f"{body.params.duration}s · {body.params.resolution} · {body.params.ratio} · {body.params.language}"
+                + (f" · {body.scene_count}张融图" if pipeline_type == "img2vid" and body.scene_count else "")
+            ),
             engine_tier=body.engine_tier,
             credits_cost=credits_cost,
             idempotency_key=(idempotency_key.strip() if idempotency_key and k == 0 else None),

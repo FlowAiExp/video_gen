@@ -273,11 +273,15 @@
               </div>
             </div>
 
-            <!-- SECTION 2B: 图生视频融图风格 -->
+            <!-- SECTION 2B: 图生视频融图风格与张数 -->
             <div class="bs-section" id="secI2V" style="display:none;">
               <div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14.5px;"><span class="sec-num">2</span> 图生视频三步直通配置（场景融图 → 分镜配音 → Remotion 4 运镜合成）</div>
               <div>
-                <label class="field-lbl"><span>目标场景融图风格描述（选填，留空由多模态视觉模型自动设计 3 组高转化商业场景）</span></label>
+                <label class="field-lbl"><span>场景融合图数量（1–3 张，参考 ai_export_ads_video 方案）</span></label>
+                <div class="vis-grid" id="i2vSceneCountGrid" style="grid-template-columns:repeat(3,1fr);"></div>
+              </div>
+              <div>
+                <label class="field-lbl"><span>目标场景融图风格描述（选填，留空由多模态视觉模型自动设计对应张数的高转化商业场景）</span></label>
                 <input type="text" id="stSceneStyle" placeholder="例如：北美阳光客厅自然窗光、现代极简木质桌面特写..." />
               </div>
               <div style="padding:10px 12px;border-radius:9px;background:var(--cyan-soft);border:1px solid #bae6fd;font-size:12px;color:#0369a1;">
@@ -334,7 +338,7 @@
 
             <!-- SECTION 3: 引擎与四项锁定参数 -->
             <div class="bs-section">
-              <div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14.5px;"><span class="sec-num">3</span> 生成引擎与锁定制作参数（动态读取管理后台配置）</div>
+              <div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14.5px;"><span class="sec-num">3</span> <span id="secEngineTitle">生成引擎与锁定制作参数（动态读取管理后台配置）</span></div>
               <div class="vis-grid" id="studioEngineGrid" style="grid-template-columns:repeat(3,1fr);"></div>
 
               <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;">
@@ -559,6 +563,7 @@
     refVideoAssetId: null,
     selectedHost: 'Z001',
     selectedEngine: 'high',
+    i2vSceneCount: 2,
     dur: '15', ratio: '9:16', res: '720p',
     selectedVidIds: new Set(),
     diagTaskId: null, diagId: null, diagTags: new Set(),
@@ -755,13 +760,49 @@
     ).join('');
     if (S.mode === 'clone') renderSofaContextPreview();
 
-    // Engines (from Admin Console)
-    const engines = (S.liveCfg.engines || []).filter(e => e.enabled);
+    // Scene count cards for img2vid (1-3 scenes, aligned with ai_export_ads_video)
+    const i2vPlans = [
+      { n: 1, title: '1 张场景图 · 极速测款', badge: '最省最快', desc: '1 张 AI 商业主场景图 + 原图微距 2.5D 运镜 + 卖点卡 + CTA' },
+      { n: 2, title: '2 张场景图 · 主力投流', badge: '推荐', desc: '2 张不同商业场景大片 + 推近/横移 2.5D 运镜 + 卖点卡 + CTA' },
+      { n: 3, title: '3 张场景图 · 多场景大片', badge: '丰富转场', desc: '3 张不同商业场景大片 + 推近/横移/拉远 3 镜运镜 + 卖点卡 + CTA' },
+    ];
+    const i2vGrid = document.getElementById('i2vSceneCountGrid');
+    if (i2vGrid) {
+      i2vGrid.innerHTML = i2vPlans.map(p => `
+        <div class="vis-card ${S.i2vSceneCount===p.n?'active':''}" style="padding:10px;" onclick="pickI2VSceneCount(${p.n})">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+            <b style="font-size:12.5px;">${p.title}</b>
+            <span class="badge ${p.n===2?'b-primary':'b-cyan'}">${p.badge}</span>
+          </div>
+          <div style="font-size:11px;color:var(--text-muted);margin-top:5px;line-height:1.45;">${p.desc}</div>
+        </div>`).join('');
+    }
+
+    // Engines filtered strictly by mode (img2vid never shows AI video model engines)
+    const allEngines = (S.liveCfg.engines || []).filter(e => e.enabled);
+    let engines = allEngines;
+    if (S.mode === 'img2vid') {
+      engines = allEngines.filter(e => e.id === 'i2v_pro' || e.video_model === 'local-remotion');
+    } else if (S.mode === 'clone') {
+      const sofaOnly = allEngines.filter(e => e.id === 'sofa_rep_pro');
+      if (sofaOnly.length) engines = sofaOnly;
+    } else {
+      const anchorOnly = allEngines.filter(e => e.id !== 'i2v_pro' && e.id !== 'sofa_rep_pro');
+      if (anchorOnly.length) engines = anchorOnly;
+    }
     if (engines.length && !engines.find(e => e.id === S.selectedEngine)) S.selectedEngine = engines[0].id;
-    document.getElementById('studioEngineGrid').innerHTML = engines.map(e => `
+    const engTitle = document.getElementById('secEngineTitle');
+    if (engTitle) {
+      engTitle.textContent = S.mode === 'img2vid'
+        ? '渲染引擎与锁定制作参数（Remotion 4 运镜合成 · 不使用 AI 生视频模型）'
+        : '生成引擎与锁定制作参数（动态读取管理后台配置）';
+    }
+    const engGrid = document.getElementById('studioEngineGrid');
+    engGrid.style.gridTemplateColumns = engines.length <= 1 ? '1fr' : `repeat(${Math.min(3, engines.length)}, 1fr)`;
+    engGrid.innerHTML = engines.map(e => `
       <div class="vis-card ${S.selectedEngine===e.id?'active':''}" style="padding:10px;" onclick="pickEngine('${e.id}')">
         <div style="display:flex;justify-content:space-between;align-items:center;"><b>${e.name}</b><span class="badge b-primary">${e.credits}点</span></div>
-        <div class="mono" style="color:var(--text-muted);margin-top:4px;">${e.video_model || ''} · ${(e.allowed_resolutions||['720p']).join('/')}</div>
+        <div class="mono" style="color:var(--text-muted);margin-top:4px;">${e.video_model || ''} · ${(e.allowed_resolutions||['720p']).join('/')}${S.mode==='img2vid'?' · 零 AI 视频费':''}</div>
       </div>`).join('');
 
     // Specs (dynamically filtered by Admin whitelist & selected engine)
@@ -798,9 +839,12 @@
       </div>`).join('');
 
     document.getElementById('submitMetaSummary').textContent =
-      `${meta.title} · ${S.dur}s · ${S.res} · ${S.ratio} · 已传 ${S.uploadedImages.length} 张图`;
+      S.mode === 'img2vid'
+        ? `${meta.title} · ${S.i2vSceneCount} 张场景融图 · ${S.dur}s · ${S.res} · ${S.ratio} · 已传 ${S.uploadedImages.length} 张图`
+        : `${meta.title} · ${S.dur}s · ${S.res} · ${S.ratio} · 已传 ${S.uploadedImages.length} 张图`;
   }
 
+  window.pickI2VSceneCount = (n) => { S.i2vSceneCount = Math.max(1, Math.min(3, Number(n) || 2)); renderStudio(); };
   window.pickHost = (id) => { S.selectedHost = id; renderStudio(); };
   window.renderSofaContextPreview = () => {
     const reg = (document.getElementById('stTargetRegion').value || 'US').toUpperCase();
@@ -894,6 +938,7 @@
       product_detail: prodDetail,
       creative_requirements: document.getElementById('stCreativeReq').value.trim(),
       scene_style: document.getElementById('stSceneStyle').value.trim(),
+      scene_count: S.mode === 'img2vid' ? S.i2vSceneCount : null,
       image_asset_ids: S.uploadedImages.map(i => i.asset_id),
       host_id: S.selectedHost,
       outfit_id: document.getElementById('stOutfitSelect').value,

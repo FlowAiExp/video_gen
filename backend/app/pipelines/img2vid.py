@@ -287,19 +287,28 @@ def _build_i2v_render_props(
     motion_sb = next((sh for sh in sb_shots if sh.get("shot_type") == "motion_card"), None)
     cta_sb = next((sh for sh in sb_shots if sh.get("shot_type") == "cta_endcard"), None)
 
-    scene_count = max(1, len(fused_scenes))
+    # Aligned with ai_export_ads_video:
+    # - 1 fused scene: Shot 1 = AI fused scene + Shot 2 = real product photo macro motion (¥0) + motion_card + cta_endcard (4 shots)
+    # - 2 fused scenes: 2 AI fused scenes + motion_card + cta_endcard (4 shots)
+    # - 3 fused scenes: 3 AI fused scenes + motion_card + cta_endcard (5 shots)
+    visual_entries: list[dict[str, Any]] = list(fused_scenes[:3])
+    if len(visual_entries) == 1:
+        detail_aid = s1.get("detail_fallback_asset_id") or raw_fallback_asset_id
+        visual_entries.append({"scene_index": 2, "asset_id": detail_aid, "role": "Real Product Detail"})
+
+    visual_count = max(1, len(visual_entries))
     total_target_ms = max(8000, int(duration_sec) * 1000)
 
     # Allocate shot durations matching ai_export_ads_video proportions:
-    # For 15s & 3 scenes: 3500, 3500, 3500, 2500 (motion_card), 2000 (cta_endcard) = 15000ms
-    # For 15s & 2 scenes: 5000, 5000, 2500, 2500 = 15000ms
+    # For 15s & 3 visual scenes: 3500, 3500, 3500, 2500 (motion_card), 2000 (cta_endcard) = 15000ms
+    # For 15s & 2 visual scenes (1-scene or 2-scene plan): 5000, 5000, 2500, 2500 = 15000ms
     card_ms = int(round(total_target_ms * (2.5 / 15.0)))
-    cta_ms = int(round(total_target_ms * ((2.0 if scene_count >= 3 else 2.5) / 15.0)))
+    cta_ms = int(round(total_target_ms * ((2.0 if visual_count >= 3 else 2.5) / 15.0)))
     scenes_total_ms = max(3000, total_target_ms - card_ms - cta_ms)
-    per_scene_ms = int(round(scenes_total_ms / scene_count))
+    per_scene_ms = int(round(scenes_total_ms / visual_count))
 
     assembled: list[dict[str, Any]] = []
-    for idx, sc in enumerate(fused_scenes):
+    for idx, sc in enumerate(visual_entries):
         sb_item = scene_sb[idx] if idx < len(scene_sb) else {}
         sc_url = asset_url(sc.get("asset_id")) or cutout_url
         assembled.append(
@@ -523,10 +532,14 @@ def execute_img2vid_step(db: Session, task_id: str, step_key: str) -> dict[str, 
     # Step 1: 场景融图 (i2v_scene_fusion)
     # ------------------------------------------------------------------
     if step_key == "i2v_scene_fusion":
+        binding = resolve_step_binding(db, "img2vid", "i2v_scene_fusion")
+        req_sc = snap.get("scene_count")
+        scene_count = max(1, min(3, int(req_sc if req_sc is not None else binding.params.get("scene_count", 2))))
         inp = {
             "product_name": snap.get("product_name") or "",
             "product_detail": snap.get("product_detail") or "",
             "scene_style": snap.get("scene_style") or snap.get("creative_requirements") or "",
+            "scene_count": scene_count,
             "aspect_ratio": ratio,
             "image_asset_ids": [a.id for a in raw_assets],
             "diagnosis_fix_prompt": snap.get("diagnosis_fix_prompt") or "",
@@ -540,7 +553,6 @@ def execute_img2vid_step(db: Session, task_id: str, step_key: str) -> dict[str, 
         db.commit()
 
         started = time.monotonic()
-        binding = resolve_step_binding(db, "img2vid", "i2v_scene_fusion")
         vision_tool = binding.aux_tools.get("llm_multimodal") or get_default_tool_by_category(db, "llm_multimodal")
         if not vision_tool:
             raise RuntimeError("未配置多模态理解模型")
@@ -558,7 +570,7 @@ def execute_img2vid_step(db: Session, task_id: str, step_key: str) -> dict[str, 
             data=canvas_bytes, meta={"task_id": task_id, "role": "safe_canvas", "w": scw, "h": sch},
         )
 
-        # 1b. Vision analysis & 3 scene prompts
+        # 1b. Vision analysis & target_scenes (1-3 scenes as requested)
         vis_res = invoke_llm(
             vision_tool,
             system_instruction=I2V_VISION_PROMPT,
@@ -569,7 +581,6 @@ def execute_img2vid_step(db: Session, task_id: str, step_key: str) -> dict[str, 
         )
         vis_json = vis_res["json"]
         total_cost = Decimal(str(vis_res["cost_yuan"]))
-        scene_count = max(1, min(3, int(binding.params.get("scene_count", 3))))
         raw_scene_specs = (vis_json.get("target_scenes") or [])[:scene_count]
         if not raw_scene_specs:
             raw_scene_specs = [
@@ -613,10 +624,13 @@ def execute_img2vid_step(db: Session, task_id: str, step_key: str) -> dict[str, 
                 "height": img_res["height"],
             })
 
+        detail_fallback_asset_id = raw_assets[1].id if len(raw_assets) > 1 else raw_assets[0].id
         out = {
             "product_summary": vis_json.get("product_summary") or "",
             "category_id": vis_json.get("category_id") or "",
             "visual_anchors": vis_json.get("visual_anchors") or [],
+            "scene_count": len(fused_scenes),
+            "detail_fallback_asset_id": detail_fallback_asset_id,
             "cutout_asset_id": cutout_asset.id,
             "cutout_engine": cutout_engine,
             "canvas_asset_id": canvas_asset.id,
@@ -651,6 +665,8 @@ def execute_img2vid_step(db: Session, task_id: str, step_key: str) -> dict[str, 
             "category_id": s1.get("category_id") or "",
             "visual_anchors": s1.get("visual_anchors") or [],
             "fused_scenes": [{"scene_index": sc["scene_index"], "role": sc["role"], "prompt_zh": sc.get("prompt_zh", "")} for sc in fused_scenes],
+            "scene_count": len(fused_scenes),
+            "visual_shot_count": 3 if len(fused_scenes) >= 3 else 2,
             "target_duration_sec": duration,
             "language": language,
             "diagnosis_fix_prompt": snap.get("diagnosis_fix_prompt") or "",

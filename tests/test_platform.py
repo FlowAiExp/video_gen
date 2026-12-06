@@ -576,6 +576,25 @@ def test_img2vid_3step_and_sofa_replicate_6step_pipelines(client, monkeypatch):
     assert i2v["steps"][2]["output_contract"]["render_engine"] == "remotion"
     assert i2v["video"] is not None
 
+    # Pipeline A with user-selected scene_count=1 (aligned with ai_export_ads_video 1-scene tier)
+    i2v_1_res = client.post(
+        "/api/v1/tasks",
+        json={
+            "mode": "img2vid",
+            "product_name": "单场景测款沙发",
+            "product_detail": "防水防猫抓，可拆洗",
+            "scene_count": 1,
+            "image_asset_ids": [asset_id],
+            "params": {"duration": 15, "resolution": "1080p", "ratio": "9:16", "language": "英文"},
+        },
+    )
+    assert i2v_1_res.status_code == 200
+    i2v_1 = client.get(f"/api/v1/tasks/{i2v_1_res.json()['id']}").json()
+    assert i2v_1["status"] == "completed"
+    assert len(i2v_1["steps"][0]["output_contract"]["fused_scenes"]) == 1
+    assert i2v_1["steps"][2]["output_contract"]["shots_count"] == 4
+    assert i2v_1["steps"][2]["cost_yuan"] == 0.0
+
     # Decision 3.1: Sofa Video Replication defaults to `coming`, then Admin enables it live in 1 click
     live_cfg = client.get("/api/v1/config/live").json()
     clone_mod = next(m for m in live_cfg["modules"] if m["id"] == "clone")
