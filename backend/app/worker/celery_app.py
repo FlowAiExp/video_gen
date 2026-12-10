@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from celery import Celery
-from celery.schedules import crontab
 from kombu import Exchange, Queue
 
 from app.core.config import get_settings
@@ -17,6 +16,12 @@ celery_app = Celery(
 )
 
 default_exchange = Exchange("flowai", type="direct")
+
+def _sync_seconds() -> float:
+    """Catalog refresh interval; a non-positive setting parks it at once a day."""
+    value = int(s.YY_MODEL_SYNC_SECONDS or 0)
+    return float(value) if value > 0 else 86400.0
+
 
 celery_app.conf.update(
     timezone=s.TZ,
@@ -47,9 +52,11 @@ celery_app.conf.update(
         "flowai.maintenance.recover_stalled": {"queue": "llm_queue", "routing_key": "llm_queue"},
     },
     beat_schedule={
-        "sync-yy-model-plaza-every-6h": {
+        "sync-yy-model-catalog": {
             "task": "flowai.maintenance.sync_yy_plaza",
-            "schedule": crontab(minute=15, hour="*/6"),
+            # Model availability and pricing move; refresh often so the workbench's
+            # candidate pool does not go stale. 0 disables the refresh entirely.
+            "schedule": _sync_seconds(),
         },
         "recover-stalled-tasks-every-10m": {
             "task": "flowai.maintenance.recover_stalled",

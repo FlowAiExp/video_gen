@@ -1,0 +1,92 @@
+{
+  "case": "cushion-2",
+  "purpose": "口播带货（anchor_lean / lean v20261208）端到端联调用例",
+  "submit": {
+    "endpoint": "POST /api/v1/tasks",
+    "content_type": "application/json",
+    "note": "task 对象就是 3008 页面「🚀 立即生成口播视频」按钮发出的请求体。"
+  },
+  "upload": {
+    "endpoint": "POST /api/v1/uploads",
+    "content_type": "multipart/form-data",
+    "fields": {
+      "file": "图片二进制",
+      "category": "product"
+    },
+    "note": "按 image_files 顺序逐张上传，把每张返回的 asset_id 按同样顺序填进 task.image_asset_ids。上传顺序 = 图片编号 1..N，step0/step1 全链路只用这一套序号。"
+  },
+  "image_files": [
+    "images/商品图1.jpg",
+    "images/商品图2.jpg",
+    "images/商品图3.jpg",
+    "images/商品图4.jpg"
+  ],
+  "task": {
+    "mode": "avatar",
+    "name": "椅子坐垫_口播带货",
+    "product_name": "椅子坐垫",
+    "product_detail": "安装方法：主垫背面有一条弹力带，从顶部套过椅背，沿背面下拉到中段，再松手收紧，左右角缝伸出的系绳，将蝴蝶结分别固定在紧邻的左右两侧支撑上",
+    "creative_requirements": "展示坐下后的舒适感、支撑性；展示坐垫的柔软性、材质质感；简单演示一下安装方法",
+    "matching_requirements": "坐垫所需的椅子就用商品图里的椅子就行",
+    "face_mask": false,
+    "production_overrides": {
+      "视频用途": "TikTok商品广告",
+      "口播量": "高密度",
+      "互动强度": "剧烈",
+      "是否加字幕": "否",
+      "字幕形式": "简短卖点"
+    },
+    "host_id": "Z001",
+    "outfit_id": "C003",
+    "location_id": "P001",
+    "engine_tier": "high",
+    "video_model_id": null,
+    "params": {
+      "duration": 15,
+      "resolution": "720p",
+      "ratio": "9:16",
+      "language": "英文"
+    },
+    "batch_hooks": 1,
+    "image_asset_ids": [
+      "{{upload:images/商品图1.jpg}}",
+      "{{upload:images/商品图2.jpg}}",
+      "{{upload:images/商品图3.jpg}}",
+      "{{upload:images/商品图4.jpg}}"
+    ]
+  },
+  "derived_production": {
+    "_note": "不是提交字段。由 task.params + task.production_overrides 经 lean_prompts.normalize_v2_production 推出，等价于 ai_for_ads 的 input.json 制作参数（已逐项核对无差异）。",
+    "视频时长": 15,
+    "清晰度": "720p",
+    "画幅": "9:16",
+    "语音语言": "英文",
+    "是否生成音频": "是",
+    "主播是否出镜": "是",
+    "视频用途": "TikTok商品广告",
+    "出镜范围": "自动",
+    "主播是否穿戴": "自动",
+    "主播是否口播": "是",
+    "画风": "真人感",
+    "全片听感": "现场听感",
+    "声画方式": "自动",
+    "口播量": "高密度",
+    "口播文本": "",
+    "台词逐字锁定": "否",
+    "声音模式": "正常",
+    "整体光影氛围": "阳光明媚、明亮通透",
+    "剪辑方式": "多镜自主",
+    "互动强度": "剧烈",
+    "是否加字幕": "否",
+    "字幕形式": "简短卖点",
+    "字幕语言": "自动",
+    "是否加音乐": "否",
+    "是否加环境底声": "否",
+    "是否加动作音": "否",
+    "是否加独立笑声": "否",
+    "说明语言": "中文",
+    "商品展示版本": [],
+    "行动引导": "自动",
+    "拍摄与声音限制": []
+  }
+}

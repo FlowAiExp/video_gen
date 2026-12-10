@@ -134,24 +134,136 @@ def extract_video_poster_bytes(video_path: Path) -> bytes | None:
     return None
 
 
-def clean_image_for_yy(data: bytes, quality: int = 95, max_edge: int = 4096, min_edge: int = 512) -> tuple[bytes, str]:
-    """Strip EXIF/ICC profiles & normalize dimensions for YY Seedance (prevents INVALID_REFERENCE)."""
+def _is_clean_jpeg_stream(data: bytes) -> bool:
+    """Validate a JFIF JPEG (baseline or progressive) with zero trailing bytes after EOI and no APP1..15/COM."""
+    n = len(data)
+    if n < 4 or data[:2] != b"\xff\xd8" or data[-2:] != b"\xff\xd9":
+        return False
+    i = 2
+    while i + 1 < n:
+        if data[i] != 0xFF:
+            return False
+        while i < n and data[i] == 0xFF:
+            i += 1
+        if i >= n:
+            return False
+        marker = data[i]
+        i += 1
+        if marker == 0xD9:
+            return i == n
+        if marker in {0x00, 0x01} or 0xD0 <= marker <= 0xD7:
+            continue
+        # Reject APP1..APP15 (EXIF/XMP/ICC/Photoshop/Adobe/C2PA) and COM comments
+        if (0xE1 <= marker <= 0xEF) or marker == 0xFE:
+            return False
+        if i + 2 > n:
+            return False
+        seg_len = int.from_bytes(data[i : i + 2], "big")
+        if seg_len < 2 or i + seg_len > n:
+            return False
+        i += seg_len
+        if marker == 0xDA:  # Start of Scan (SOS)
+            # Skip entropy-coded data up to the first real marker. A progressive JPEG has
+            # several scans, so this must fall back to the outer loop instead of assuming
+            # the next marker is EOI (that assumption rejected every progressive file).
+            while True:
+                j = data.find(b"\xff", i)
+                if j < 0 or j + 1 >= n:
+                    return False
+                nxt = data[j + 1]
+                if nxt == 0x00 or 0xD0 <= nxt <= 0xD7:  # byte stuffing / restart marker
+                    i = j + 2
+                    continue
+                if nxt == 0xFF:
+                    i = j + 1
+                    continue
+                i = j  # let the outer loop parse this marker
+                break
+            continue
+    return False
+
+
+def _has_clean_container_bytes(data: bytes, img: Image.Image) -> bool:
+    """Reject trailing bytes (e.g. WeChat 24-byte trailer after JPEG EOI) and hidden metadata chunks."""
+    fmt = img.format
+    if fmt == "JPEG":
+        if img.info.get("comment") or img.info.get("xmp"):
+            return False
+        applist = getattr(img, "applist", None) or []
+        if any(marker != "APP0" for marker, _ in applist):
+            return False
+        return _is_clean_jpeg_stream(data)
+    if fmt == "PNG":
+        if not (data.startswith(b"\x89PNG\r\n\x1a\n") and data.endswith(b"\x00\x00\x00\x00IEND\xaeB\x60\x82")):
+            return False
+        allowed_info = {"srgb", "gamma", "dpi", "chromaticity", "transparency"}
+        return all(k in allowed_info for k in img.info)
+    if fmt == "WEBP":
+        if len(data) < 12 or data[:4] != b"RIFF" or data[8:12] != b"WEBP":
+            return False
+        riff_len = int.from_bytes(data[4:8], "little")
+        if len(data) not in {8 + riff_len, 8 + riff_len + (riff_len % 2)}:
+            return False
+        return not (img.info.get("exif") or img.info.get("icc_profile") or img.info.get("xmp"))
+    return False
+
+
+def _reference_max_edge() -> int:
+    """0 disables downscaling; only set this if the video provider rejects large references."""
+    try:
+        from app.core.config import get_settings
+
+        return int(get_settings().YINGYUE_REFERENCE_MAX_EDGE or 0)
+    except Exception:  # noqa: BLE001 - cleaning must never fail because config is unavailable
+        return 0
+
+
+PASSTHROUGH_IMAGE_MODES = {"RGB", "RGBA", "L"}
+PASSTHROUGH_IMAGE_FORMATS = {"JPEG", "PNG", "WEBP"}
+
+
+def clean_image_for_yy(
+    data: bytes,
+    quality: int = 95,
+    max_edge: int = 0,
+    min_edge: int = 512,
+) -> tuple[bytes, str, str]:
+    """Normalize an image for the video model and report why it had to be touched.
+
+    Returns ``(bytes, mime, reason)`` where ``reason`` is an empty string when the input
+    was already acceptable and the original bytes are returned untouched. Otherwise it is
+    a ``+``-joined token list such as ``"exif+container"``, so callers can record why a
+    given asset was rewritten instead of leaving that to guesswork.
+
+    Resolution is preserved by default: host and location references are 4K on purpose,
+    and shrinking them to 2048 was silently throwing that away. Pass `max_edge` (or set
+    YINGYUE_REFERENCE_MAX_EDGE) only if the provider starts rejecting large references.
+
+    Only real defects trigger a re-encode. Progressive and grayscale JPEG are standard
+    encodings, not defects, so they pass through untouched.
+    """
     img = Image.open(io.BytesIO(data))
     img.load()
-    has_meta = bool(img.getexif()) or bool(img.info.get("icc_profile"))
-    oversized = max(img.size) > max_edge
-    undersized = min(img.size) < min_edge
-    progressive = bool(img.info.get("progressive"))
-    if (
-        not has_meta
-        and not oversized
-        and not undersized
-        and not progressive
-        and img.format in {"JPEG", "PNG", "WEBP"}
-        and img.mode in {"RGB", "RGBA"}
-    ):
+    reasons: list[str] = []
+    if img.getexif():
+        reasons.append("exif")
+    if img.info.get("icc_profile"):
+        reasons.append("icc")
+    if img.info.get("xmp"):
+        reasons.append("xmp")
+    if not _has_clean_container_bytes(data, img):
+        reasons.append("container")
+    if bool(max_edge) and max(img.size) > max_edge:
+        reasons.append("oversized")
+    if min(img.size) < min_edge:
+        reasons.append("undersized")
+    if img.format not in PASSTHROUGH_IMAGE_FORMATS:
+        reasons.append("format")
+    if img.mode not in PASSTHROUGH_IMAGE_MODES:
+        reasons.append("mode")
+    if not reasons:
         mime = {"JPEG": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp"}[img.format]
-        return data, mime
+        return data, mime, ""
 
     img = ImageOps.exif_transpose(img)
     profile = img.info.get("icc_profile")
@@ -170,7 +282,8 @@ def clean_image_for_yy(data: bytes, quality: int = 95, max_edge: int = 4096, min
         img = bg
     else:
         img = img.convert("RGB")
-    if max(img.size) > max_edge:
+    # Recheck against the post-transpose size: exif_transpose can swap width and height.
+    if bool(max_edge) and max(img.size) > max_edge:
         r = max_edge / max(img.size)
         img = img.resize((max(1, round(img.width * r)), max(1, round(img.height * r))), Image.Resampling.LANCZOS)
     elif min(img.size) < min_edge:
@@ -178,7 +291,7 @@ def clean_image_for_yy(data: bytes, quality: int = 95, max_edge: int = 4096, min
         img = img.resize((round(img.width * r), round(img.height * r)), Image.Resampling.LANCZOS)
     buf = io.BytesIO()
     img.save(buf, format="JPEG", quality=quality, optimize=True)
-    return buf.getvalue(), "image/jpeg"
+    return buf.getvalue(), "image/jpeg", "+".join(reasons)
 
 
 # ==============================================================================
@@ -447,9 +560,22 @@ class VolcTosClient:
         with self._signed_request("GET", key, None, None, timeout=180) as resp:
             return resp.read()
 
-    def object_url(self, key: str) -> str:
+    def public_direct_url(self, key: str) -> str:
+        return f"https://{self._host()}{self._canonical_uri(key)}"
+
+    def is_object_publicly_readable(self, key: str) -> bool:
+        """Check whether the clean direct URL responds HTTP 200 to HEAD (required by Yingyue AI)."""
+        try:
+            r = httpx.head(self.public_direct_url(key), timeout=8.0, follow_redirects=True)
+            return r.status_code == 200
+        except Exception:
+            return False
+
+    def object_url(self, key: str, *, prefer_public_direct: bool = False) -> str:
         if self.public_read:
-            return f"https://{self._host()}{self._canonical_uri(key)}"
+            return self.public_direct_url(key)
+        if prefer_public_direct and self.is_object_publicly_readable(key):
+            return self.public_direct_url(key)
         return self.presign_get_url(key, expires=86400)
 
     def test_connection(self) -> dict[str, Any]:
@@ -464,6 +590,7 @@ class VolcTosClient:
         kind: str = "image",
         existing_tos_key: str | None = None,
         clean_metadata: bool = True,
+        prefer_public_direct: bool = False,
     ) -> tuple[str, str]:
         """Upload file to TOS if absent (content-addressed by sha256) and return (https_url, tos_key)."""
         if not self.configured:
@@ -471,13 +598,23 @@ class VolcTosClient:
         if (local_path is None or not Path(local_path).is_file()) and existing_tos_key:
             meta = self.head_meta(existing_tos_key)
             if meta:
-                return self.object_url(existing_tos_key), existing_tos_key
+                if kind == "image" and clean_metadata:
+                    raw = self.get_bytes(existing_tos_key)
+                    cleaned, cleaned_mime, _ = clean_image_for_yy(raw, max_edge=_reference_max_edge())
+                    if cleaned is not raw:
+                        digest = hashlib.sha256(cleaned).hexdigest()
+                        ext = ALLOWED_IMAGE_MIMES.get(cleaned_mime, ".jpg")
+                        safe_stem = re.sub(r"[^A-Za-z0-9._-]+", "_", Path(existing_tos_key).stem) or "ref"
+                        clean_key = f"video-gen/assets/{digest}/{safe_stem}{ext}"
+                        self.put_bytes(clean_key, cleaned, cleaned_mime)
+                        return self.object_url(clean_key, prefer_public_direct=prefer_public_direct), clean_key
+                return self.object_url(existing_tos_key, prefer_public_direct=prefer_public_direct), existing_tos_key
             raise FileNotFoundError(f"Neither local file nor TOS object found for key={existing_tos_key}")
         assert local_path is not None
         data = Path(local_path).read_bytes()
         mime = sniff_mime(data, local_path.name)
         if kind == "image" and clean_metadata:
-            cleaned, cleaned_mime = clean_image_for_yy(data)
+            cleaned, cleaned_mime, _ = clean_image_for_yy(data, max_edge=_reference_max_edge())
             if cleaned is not data:
                 data = cleaned
                 mime = cleaned_mime
@@ -489,14 +626,14 @@ class VolcTosClient:
         if existing_tos_key:
             meta = self.head_meta(existing_tos_key)
             if meta and meta["bytes"] == len(data):
-                return self.object_url(existing_tos_key), existing_tos_key
+                return self.object_url(existing_tos_key, prefer_public_direct=prefer_public_direct), existing_tos_key
 
         ext_map = {**ALLOWED_IMAGE_MIMES, **ALLOWED_VIDEO_MIMES, **ALLOWED_AUDIO_MIMES}
         ext = ext_map.get(mime, local_path.suffix.lower() or ".bin")
         safe_stem = re.sub(r"[^A-Za-z0-9._-]+", "_", local_path.stem) or "ref"
         key = f"video-gen/assets/{digest}/{safe_stem}{ext}"
-        url = self.put_bytes(key, data, mime)
-        return url, key
+        self.put_bytes(key, data, mime)
+        return self.object_url(key, prefer_public_direct=prefer_public_direct), key
 
 
 class AliyunOssClient:

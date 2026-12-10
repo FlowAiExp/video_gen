@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import sys
 from decimal import Decimal
 from pathlib import Path
@@ -14,6 +15,10 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 BACKEND_DIR = PROJECT_ROOT / "backend"
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
+
+# Importing any app module pulls in app.core.database, which builds its engine at import
+# time. Give standalone test runs a sqlite URL so they do not need psycopg installed.
+os.environ.setdefault("DATABASE_URL", "sqlite://")
 
 
 def _make_png_bytes(color: tuple[int, int, int] = (210, 180, 150), size: tuple[int, int] = (240, 240)) -> bytes:
@@ -89,93 +94,158 @@ def _install_fake_providers(monkeypatch: pytest.MonkeyPatch):
                 },
                 "reusable_steps": ["step0", "step1", "step2", "step3", "step4"],
             }
-        # Lean step0
-        elif "卖点与声明" in ctx and "图片清单" in ctx:
+        # Lean v20261208 step0
+        elif "# step0 客户资料整理" in ctx:
             obj = {
-                "客户要求": {"语言": "英文", "片长": 15, "画幅": "9:16", "清晰度": "720p"},
-                "商品事实": {"名称": "北欧三防科技布模块化沙发", "核心材质": "纳米三防科技布", "尺寸": "280cm"},
-                "卖点与声明": ["纳米三防一擦即净", "高回弹云感深坐深", "模块化自由拼接"],
-                "操作流程": ["泼洒咖啡形成水珠", "纸巾轻擦零残留", "自然坐下测试回弹"],
-                "图片清单": [{"序号": 1, "内容": "米白色模块化沙发全景主图", "款色": "米白色"}],
+                "商品名称": "北欧三防科技布模块化沙发",
+                "images": [{"index": 1, "faces": []}, {"index": 2, "faces": []}],
+                "客户要求": [{"内容": "突出防水防猫抓和深坐感", "类型": "重点", "原文": "防水防猫抓", "来源": "创作要求"}],
+                "商品事实": [{"内容": "北欧三防科技布模块化沙发，宽280cm", "原文": "280cm 三座带贵妃位", "来源": "商品详情"}],
+                "卖点与声明": [{"内容": "纳米三防一擦即净", "原文": "防水防猫抓", "类型": "客户卖点", "来源": "商品详情"}],
+                "操作流程": [{"步骤序号": 1, "操作对象": "科技布表面", "动作与路径": "纸巾轻擦咖啡水珠", "操作位置": "坐垫表面", "完成状态": "洁净无痕", "原文": "防水防猫抓", "来源": "商品详情", "资料缺口": []}],
+                "图片清单": [
+                    {"index": 1, "可见内容": "浅灰色模块化沙发侧面结构图", "颜色": "浅灰色", "文字": "", "文字置信度": "高", "暂定角色": "商品主体", "置信度": "高"},
+                    {"index": 2, "可见内容": "米白色模块化沙发全景主图", "颜色": "米白色", "文字": "", "文字置信度": "高", "暂定角色": "商品主体", "置信度": "高"},
+                ],
+                "搭配要求": [],
                 "疑点": [],
             }
-        # Lean step1
-        elif "外观约束" in ctx and "图片角色" in ctx:
+        # Lean v20261208 step1
+        elif "# step1 商品理解" in ctx:
             obj = {
                 "商品": {
                     "名称": "北欧三防科技布模块化沙发",
-                    "款色": ["米白色"],
-                    "详细描述": "280cm 米白色纳米三防科技布模块化组合沙发，圆润厚实扶手配极细黑脚。",
-                    "外观约束": ["保持米白色哑光面料纹理与比例不变形", "保持宽厚扶手与贵妃位轮廓"],
-                    "操作步骤": ["泼水擦拭实测", "按压坐垫演示回弹"],
-                    "卖点": ["纳米三防一擦即净", "云感深坐深", "宠物抓挠无忧"],
+                    "品牌": "",
+                    "款色": {
+                        "款": "三座带贵妃位模块化组合款",
+                        "颜色": [
+                            {"名称": "浅灰色", "图片序号": [1], "区分特征": "浅灰哑光布面"},
+                            {"名称": "米白色", "图片序号": [2], "区分特征": "暖米白哑光布面"},
+                        ],
+                    },
+                    "详细描述": "280cm 三座带贵妃位纳米三防科技布模块化组合沙发，圆润厚实扶手配极细黑脚。",
+                    "外观约束": [{"特征": "保持哑光科技布纹理与宽厚扶手轮廓不变形"}],
+                    "操作步骤": ["泼洒咖啡形成水珠后用纸巾轻擦", "自然坐下测试高回弹坐垫"],
+                    "注意事项": [],
+                    "卖点": [
+                        {"内容": "纳米三防一擦即净", "依据": "客户文字", "客户需求": "是", "边界": "客户声明"},
+                        {"内容": "高回弹云感深坐深", "依据": "客户文字", "客户需求": "是", "边界": "资料称"},
+                    ],
                     "禁写": ["100%永不损坏", "医疗认证"],
                 },
-                "图片角色": {"商品参考图": [1], "搭配参考图": [], "丢弃图": []},
+                "图片角色": {
+                    "商品参考图": [1, 2],
+                    "商品图说明": [
+                        {"图片序号": 1, "用途": "侧面结构", "限制": "不带入背景陈设"},
+                        {"图片序号": 2, "用途": "米白色正面上屏外观", "限制": "横带只在背面，正面不出现"},
+                    ],
+                    "搭配参考": [],
+                    "其他": [],
+                },
+                "疑点": [],
             }
-        # Lean step5 (check before step4 since both output 详细分镜剧本)
-        elif "重做反馈落实情况" in ctx:
-            obj = {
-                "重做反馈落实情况": ["已强化前2.5秒微距咖啡水珠反差钩子", "镜头节奏提速并突出结尾手势CTA"],
-                "详细分镜剧本": (
-                    "### 全片设定\n15秒 9:16 英文口播带货，美式阳光客厅（P001），鹿鹿（Z001/C002）。\n\n"
-                    "### 分镜表\n"
-                    "【0.0-2.5秒】微距特写咖啡水珠在米白沙发表面滚落，鹿鹿极速纸巾擦净，视觉爆点拉满。\n"
-                    "【2.5-9.5秒】中景快切展示高回弹深坐深与模块化贵妃位。\n"
-                    "【9.5-15.0秒】全景推拉展现客厅质感，鹿鹿坚定眼神引导点击下方链接下单。"
-                ),
-            }
-        # Lean step4
-        elif "详细分镜剧本" in ctx:
+        # Lean v20261208 step5 (check before step4)
+        elif "# step5 导演快修" in ctx:
             obj = {
                 "详细分镜剧本": (
-                    "### 全片设定\n15秒 9:16 英文口播带货，美式阳光客厅（P001），鹿鹿（Z001/C002）。\n\n"
-                    "### 分镜表\n"
-                    "【0.0-3.5秒】中近景推镜，咖啡滴落米白沙发成水珠，鹿鹿一纸擦净。\n"
-                    "【3.5-10.0秒】45度中景平摇，鹿鹿坐下按压高回弹坐垫展示深坐深。\n"
-                    "【10.0-15.0秒】缓拉全景，鹿鹿指向下方链接促单。"
+                    "### 全片设定\n\nTikTok商品广告，15秒，9:16，720p，米白色三座带贵妃位模块化沙发，"
+                    "鹿鹿日常穿搭，美式木庭院客厅明亮自然光，现场听感英文口播。\n\n"
+                    "### 镜头01｜0.00–2.50 秒｜前3秒泼水反差钩子\n\n"
+                    "- 画面：0.00秒空镜展示完整米白沙发全景，随后微距特写咖啡水珠滚落，鹿鹿微笑一纸擦净。\n"
+                    "- 台词：0.20–2.30秒：Wait—coffee on a white sofa? Watch it wipe clean!\n"
+                    "- 拍摄：中全景快切微距特写，自然窗光。\n\n"
+                    "### 镜头02｜2.50–15.00 秒｜深坐感与促单收尾\n\n"
+                    "- 画面：鹿鹿自然坐入沙发按压高回弹坐垫并面向镜头开口促单，保持完整米白沙发至片尾。\n"
+                    "- 台词：2.80–14.50秒：Pet-proof fabric and cloud-deep comfort built for real life. Tap below now!\n"
+                    "- 拍摄：45度中景缓拉至全景，保持结果窗口至结束。"
+                ),
+                "重做反馈落实情况": [
+                    {"反馈": "前3秒加强泼水特写反差", "处理": "缩短镜头01至2.5秒并增加微距咖啡水珠擦净动作", "镜号": [1], "未修正原因": ""}
+                ],
+            }
+        # Lean v20261208 step4
+        elif "# step4 导演" in ctx:
+            obj = {
+                "创作资产补充建议": [],
+                "详细分镜剧本": (
+                    "### 全片设定\n\nTikTok商品广告，15秒，9:16，720p，米白色三座带贵妃位模块化沙发，"
+                    "鹿鹿日常穿搭，美式木庭院客厅明亮自然光，现场听感英文口播。\n\n"
+                    "### 镜头01｜0.00–3.50 秒｜首帧全景与防污展示\n\n"
+                    "- 画面：0.00秒完整展示米白沙发全貌无遮挡，随后鹿鹿走近用纸巾擦拭咖啡水珠并开口说话。\n"
+                    "- 台词：0.30–3.20秒：Wait—coffee on a white sofa? Watch it wipe clean in one second!\n"
+                    "- 拍摄：中全景固定机位，明亮自然窗光。\n\n"
+                    "### 镜头02｜3.50–10.00 秒｜深坐深回弹体验\n\n"
+                    "- 画面：鹿鹿坐入米白沙发按压坐垫并开口讲解。\n"
+                    "- 台词：3.80–9.60秒：Zero stain, pet-proof fabric, and cloud-deep modular comfort.\n"
+                    "- 拍摄：45度中景，画面稳定。\n\n"
+                    "### 镜头03｜10.00–15.00 秒｜完整结果与行动引导\n\n"
+                    "- 画面：鹿鹿微笑面向镜头完成促单，保持完整沙发状态至片尾。\n"
+                    "- 台词：10.20–14.60秒：Tap below now before our flash deal ends!\n"
+                    "- 拍摄：缓拉全景，保持最终结果至结束。"
                 ),
             }
-        # Lean step2 / step3
-        elif ("本片设定" in ctx and "镜头" in ctx) or "step3「导演快修" in ctx:
+        # Lean v20261208 step2 / step3
+        elif "# step2 编剧" in ctx or "# step3 编剧快修" in ctx:
             obj = {
+                "制作参数调整": {},
                 "本片设定": {
-                    "主推款色": "米白色",
-                    "选用商品图序号": [1],
-                    "展示方法": "痛点泼水反差 + 坐感实测促单",
-                    "核心转化钩子": "前2秒咖啡洒在浅米白沙发上制造心疼反差，1秒擦净打消顾虑",
+                    "商品与版本": "三座带贵妃位模块化组合款 · 米白色 · 完整安装就位态开场",
+                    "人物与造型": "鹿鹿，亲和自然，默认日常穿搭",
+                    "场地与光线": "木质庭院客厅，明亮通透自然窗光",
+                    "全片保持": ["米白色哑光科技布外观不变形", "同一主播现场听感口播"],
+                    "客户要求的具体落实情况": [{"要求": "防水防猫抓", "镜号": [1, 2], "未落实原因": ""}],
+                    "配时预算": {
+                        "准备步骤镜号": [],
+                        "完整流程依据": "",
+                        "客户结果窗口": [{"要求": "防水防猫抓与深坐感结果", "镜号": 3, "开始秒": 10.0, "结束秒": 15.0}],
+                    },
+                    "主参考图片序号": [2],
+                    "参考图说明": [],
                 },
                 "本片展示搭配": [],
                 "镜头": [
                     {
-                        "序号": 1,
+                        "镜号": 1,
                         "开始秒": 0.0,
                         "结束秒": 3.5,
-                        "画面": "中近景：咖啡泼洒在米白科技布沙发表面形成水珠，鹿鹿面带微笑一纸擦净。",
-                        "口播": "Wait—coffee on a white sofa? Watch it wipe clean in one second!",
+                        "作用": "首帧展示完整米白沙发全貌并展示防污一擦即净",
+                        "画面": "0.00秒空镜展示米白沙发全貌，0.3秒鹿鹿入画站立于沙发右侧擦净水珠并开口说话。",
+                        "口播": [{"文本": "Wait—coffee on a white sofa? Watch it wipe clean in one second!", "开始秒": 0.3, "结束秒": 3.2, "声画方式": "出镜同步"}],
+                        "其他声画": "",
+                        "拍摄": "中全景，明亮自然窗光",
+                        "接续": "鹿鹿收起纸巾面向坐垫，下一镜自然入座",
                     },
                     {
-                        "序号": 2,
+                        "镜号": 2,
                         "开始秒": 3.5,
                         "结束秒": 10.0,
-                        "画面": "45度中景平摇：鹿鹿自然坐入沙发并按压高回弹深坐垫，展示科技布防猫抓纹理。",
-                        "口播": "Zero stain, pet-proof fabric, and cloud-deep modular comfort built for real life.",
+                        "作用": "展示高回弹深坐深与防猫抓科技布",
+                        "画面": "鹿鹿坐入米白沙发右侧，左手按压坐垫展示回弹，开口逐词发音。",
+                        "口播": [{"文本": "Zero stain, pet-proof fabric, and cloud-deep modular comfort.", "开始秒": 3.8, "结束秒": 9.6, "声画方式": "出镜同步"}],
+                        "其他声画": "",
+                        "拍摄": "45度中景，自然窗光",
+                        "接续": "鹿鹿微抬身面向镜头，接入尾镜",
                     },
                     {
-                        "序号": 3,
+                        "镜号": 3,
                         "开始秒": 10.0,
                         "结束秒": 15.0,
-                        "画面": "缓拉全景呈现阳光通透的美式大客厅氛围，鹿鹿微笑指向下方购物车CTA。",
-                        "口播": "Tap below now before our limited flash deal ends!",
+                        "作用": "呈现整体客厅质感与行动引导",
+                        "画面": "鹿鹿自然坐姿面向镜头微笑开口促单，保持米白沙发完整展示至片尾。",
+                        "口播": [{"文本": "Tap below now before our flash deal ends!", "开始秒": 10.2, "结束秒": 14.6, "声画方式": "出镜同步"}],
+                        "其他声画": "",
+                        "拍摄": "全景，明亮通透自然光",
+                        "接续": "保持片尾完成态至结束",
                     },
                 ],
-                "审核通过": True,
-                "修订说明": "已核对总时长 15.0s 与商品事实 100% 一致",
+                "创作资产补充建议": [],
             }
         # Img2Vid step1
         elif "target_scenes" in ctx:
             obj = {
                 "product_summary": "北欧三防科技布模块化沙发",
+                "recommended_scene_count": 3,
+                "scene_decision_reason": "多卖点大型家具产品，采用全景+防污细节+客厅生活3场景组合转化最高",
                 "visual_anchors": ["米白色哑光科技布", "宽厚圆润扶手", "黑色极细高脚"],
                 "target_scenes": [
                     {"shot_index": 1, "role": "Hook / Hero Reveal", "scene_prompt_en": "Place exact cream modular sofa in sunlit modern living room, 4k photorealistic", "scene_prompt_zh": "阳光美式客厅全景"},
@@ -346,6 +416,19 @@ def _install_fake_providers(monkeypatch: pytest.MonkeyPatch):
         output_path.write_bytes(fake_mp4)
         return output_path
 
+    def fake_ffmpeg_tiktok(*, shot_items, output_path, **kwargs):
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_path.write_bytes(fake_mp4)
+        return {
+            "output_path": str(output_path),
+            "total_duration_sec": sum(float(s.get("target_sec") or 3.5) for s in shot_items),
+            "overlays_burned": True,
+            "timeline_shots": [
+                {"shot_no": s.get("shot_no", i + 1), "duration_sec": float(s.get("target_sec") or 3.5)}
+                for i, s in enumerate(shot_items)
+            ],
+        }
+
     def fake_probe(path):
         return {"duration_ms": 15000, "width": 720, "height": 1280, "size_bytes": Path(path).stat().st_size}
 
@@ -381,6 +464,8 @@ def _install_fake_providers(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr("app.pipelines.img2vid.try_remotion_render", fake_remotion_render)
     monkeypatch.setattr("app.pipelines.img2vid.ffmpeg_compose_video", fake_ffmpeg_compose)
     monkeypatch.setattr("app.pipelines.sofa_replicate.ffmpeg_compose_video", fake_ffmpeg_compose)
+    monkeypatch.setattr("app.pipelines.sofa_replicate.ffmpeg_compose_tiktok_ad", fake_ffmpeg_tiktok)
+    monkeypatch.setattr("app.pipelines.sofa_replicate.probe_media_duration_ms", lambda *a, **kw: 2600)
 
     monkeypatch.setattr("app.pipelines.anchor_lean.probe_video_meta", fake_probe)
     monkeypatch.setattr("app.pipelines.img2vid.probe_video_meta", fake_probe)
@@ -425,12 +510,13 @@ def test_health_pages_and_seeded_admin_catalog(client):
     bindings = client.get("/api/v1/admin/pipeline-bindings").json()["items"]
     assert len(bindings) >= 16
 
-    # Decision 3.1: Clone / Sofa Replication defaults to `coming`
+    # Sofa Replication V2 (`clone`) is live by default; `drama` remains `coming`
     live_cfg = client.get("/api/v1/config/live").json()
     mod_map = {m["id"]: m["status"] for m in live_cfg["modules"]}
     assert mod_map["avatar"] == "live"
     assert mod_map["img2vid"] == "live"
-    assert mod_map["clone"] == "coming"
+    assert mod_map["clone"] == "live"
+    assert mod_map["drama"] == "coming"
 
 
 def test_admin_4_1_and_4_2_crud_and_module_switch(client):
@@ -466,7 +552,7 @@ def test_admin_4_1_and_4_2_crud_and_module_switch(client):
 
     blocked = client.post(
         "/api/v1/tasks",
-        json={"mode": "clone", "product_name": "北美定制云朵沙发", "image_asset_ids": [asset_id]},
+        json={"mode": "drama", "product_name": "待开放剧情模块校验", "image_asset_ids": [asset_id]},
     )
     assert blocked.status_code == 403
 
@@ -474,20 +560,25 @@ def test_admin_4_1_and_4_2_crud_and_module_switch(client):
 def test_anchor_lean_contracts_ai_diagnosis_and_versioned_redo(client, monkeypatch):
     _install_fake_providers(monkeypatch)
 
-    up = client.post(
+    up1 = client.post(
         "/api/v1/uploads",
-        files={"file": ("cream_sofa.png", _make_png_bytes(), "image/png")},
+        files={"file": ("grey_sofa.png", _make_png_bytes((140, 145, 150)), "image/png")},
     )
-    assert up.status_code == 200
-    asset_id = up.json()["asset_id"]
+    up2 = client.post(
+        "/api/v1/uploads",
+        files={"file": ("cream_sofa.png", _make_png_bytes((235, 225, 210)), "image/png")},
+    )
+    assert up1.status_code == 200 and up2.status_code == 200
+    asset_id_1 = up1.json()["asset_id"]
+    asset_id_2 = up2.json()["asset_id"]
 
     res = client.post(
         "/api/v1/tasks",
         json={
             "mode": "avatar",
             "product_name": "北欧三防科技布模块化沙发",
-            "product_detail": "280cm 米白色三座带贵妃位，防水防猫抓",
-            "image_asset_ids": [asset_id],
+            "product_detail": "280cm 米白色/浅灰色三座带贵妃位，防水防猫抓",
+            "image_asset_ids": [asset_id_1, asset_id_2],
             "host_id": "Z001",
             "outfit_id": "C002",
             "location_id": "P001",
@@ -505,6 +596,39 @@ def test_anchor_lean_contracts_ai_diagnosis_and_versioned_redo(client, monkeypat
     for k in ("step0", "step1", "step2", "step3", "step4", "step_final"):
         assert step_map[k]["status"] == "succeeded", f"{k} failed: {step_map[k]}"
         assert step_map[k]["validation_report"].get("ok") is True, f"{k} warnings: {step_map[k]['validation_report']}"
+        assert step_map[k]["validation_report"].get("prompt_set") == "anchor/lean/v20261208"
+    # v20261208 checks: full normalized production params + primary color (#2 米白色) + supplemental structure ref (#1 浅灰色)
+    assert step_map["step2"]["input_contract"]["制作参数"]["视频时长"] == 15
+    assert step_map["step2"]["input_contract"]["制作参数"]["是否生成音频"] == "是"
+    # 主参考由 step2 `本片设定.主参考图片序号` 决定（米白色 = 图2），其余商品图作结构补充
+    assert step_map["step_final"]["input_contract"]["商品主参考序号"] == [2]
+    assert step_map["step_final"]["input_contract"]["商品补充参考序号"] == [1]
+    assert step_map["step_final"]["input_contract"]["其他参考序号"] == []
+    assert "商品主参考" in step_map["step_final"]["output_contract"]["最终提示词"]
+    assert "商品补充参考" in step_map["step_final"]["output_contract"]["最终提示词"]
+    assert step_map["step0"]["input_contract"]["商品名称"] == "北欧三防科技布模块化沙发"
+    assert "matching_images" not in step_map["step0"]["output_contract"]
+    assert step_map["step_final"]["output_contract"]["最终提示词全文"].endswith(".txt")
+
+    # 池图先上传：池序号 N 必须就是 @图片N（主播/场地排在池图之后）
+    refs = step_map["step_final"]["input_contract"]["参考素材"]
+    pool_refs = [r for r in refs if r["role"] == "pool"]
+    assert [r["number"] for r in pool_refs] == [r["pool_index"] for r in pool_refs], pool_refs
+    host_ref = next(r for r in refs if r["role"] == "host")
+    assert host_ref["number"] == len(pool_refs) + 1
+    final_prompt = step_map["step_final"]["output_contract"]["最终提示词"]
+    assert f"@图片{len(pool_refs) + 1} ：主播身份" in final_prompt
+    # 主参考是池图 2（米白色），它必须带的是 @图片2 而不是被主播顶掉
+    primary_ref = next(r for r in pool_refs if "primary" in r["roles"])
+    assert primary_ref["number"] == primary_ref["pool_index"] == 2
+    assert "@图片2 ：商品主参考" in final_prompt
+    # step1 的逐图说明要进最终提示词（step2 不再重复正背面/部件位置）
+    assert "米白色正面上屏外观" in final_prompt
+    assert "图示内容：" not in final_prompt
+    # 步骤标签与 PE 文件名一致
+    assert [step_map[k]["step_label"] for k in ("step0", "step1", "step2", "step3", "step4", "step_final")] == [
+        "客户资料整理", "商品理解", "编剧", "编剧快修", "导演", "视频生成",
+    ]
     assert step_map["step5"]["status"] == "skipped"
     assert step_map["step_final"]["output_contract"]["实际模型"] == "yy-v-z02g"
 
@@ -552,16 +676,20 @@ def test_img2vid_3step_and_sofa_replicate_6step_pipelines(client, monkeypatch):
     assert up.status_code == 200
     asset_id = up.json()["asset_id"]
 
-    # Pipeline A: 场景运镜广告 (3 steps, Remotion 4 photo-motion, zero AI video)
+    # Pipeline A: 图生视频 (3 steps, AI auto-decides scene count & scenes, caption ON -> bottom_compact)
+    live_mods = {m["id"]: m for m in client.get("/api/v1/config/live").json()["modules"]}
+    assert live_mods["img2vid"]["name"] == "图生视频"
     i2v_res = client.post(
         "/api/v1/tasks",
         json={
             "mode": "img2vid",
             "product_name": "云朵模块化科技布沙发",
-            "product_detail": "防水防猫抓，可拆洗",
-            "scene_style": "北美极简阳光客厅",
+            "product_detail": "防水防猫抓，可拆洗；规格信息：参考价：$899 · 目标市场：US TikTok",
+            "scene_style": "",
+            "scene_count": None,
+            "caption_style": {"enabled": True, "position": "bottom_compact"},
             "image_asset_ids": [asset_id],
-            "params": {"duration": 15, "resolution": "720p", "ratio": "9:16", "language": "英文"},
+            "params": {"duration": 15, "resolution": "1080p", "ratio": "9:16", "language": "英文"},
         },
     )
     assert i2v_res.status_code == 200
@@ -569,14 +697,18 @@ def test_img2vid_3step_and_sofa_replicate_6step_pipelines(client, monkeypatch):
     assert i2v["status"] == "completed"
     assert [s["step_key"] for s in i2v["steps"]] == ["i2v_scene_fusion", "i2v_storyboard_tts", "i2v_video_gen"]
     assert all(s["status"] == "succeeded" for s in i2v["steps"])
-    assert len(i2v["steps"][0]["output_contract"]["fused_scenes"]) >= 2
+    assert i2v["steps"][0]["input_contract"]["scene_count"] == "auto"
+    assert i2v["steps"][0]["output_contract"]["scene_count_mode"] == "ai_auto"
+    assert i2v["steps"][0]["output_contract"]["scene_decision_reason"]
+    assert len(i2v["steps"][0]["output_contract"]["fused_scenes"]) == 3
+    assert i2v["steps"][2]["input_contract"]["caption_style"] == {"enabled": True, "position": "bottom_compact"}
     assert i2v["steps"][2]["queue_name"] == "render_queue"
     assert i2v["steps"][2]["tool_code"] == "local-remotion"
     assert i2v["steps"][2]["cost_yuan"] == 0.0
     assert i2v["steps"][2]["output_contract"]["render_engine"] == "remotion"
     assert i2v["video"] is not None
 
-    # Pipeline A with user-selected scene_count=1 & caption_style (aligned with ai_export_ads_video)
+    # Pipeline A with manual scene_count=1 & caption OFF (bottom_compact disabled)
     i2v_1_res = client.post(
         "/api/v1/tasks",
         json={
@@ -584,7 +716,7 @@ def test_img2vid_3step_and_sofa_replicate_6step_pipelines(client, monkeypatch):
             "product_name": "单场景测款沙发",
             "product_detail": "防水防猫抓，可拆洗",
             "scene_count": 1,
-            "caption_style": {"enabled": False, "position": "top"},
+            "caption_style": {"enabled": False, "position": "bottom_compact"},
             "image_asset_ids": [asset_id],
             "params": {"duration": 15, "resolution": "1080p", "ratio": "9:16", "language": "英文"},
         },
@@ -592,23 +724,20 @@ def test_img2vid_3step_and_sofa_replicate_6step_pipelines(client, monkeypatch):
     assert i2v_1_res.status_code == 200
     i2v_1 = client.get(f"/api/v1/tasks/{i2v_1_res.json()['id']}").json()
     assert i2v_1["status"] == "completed"
+    assert i2v_1["steps"][0]["output_contract"]["scene_count_mode"] == "manual"
     assert len(i2v_1["steps"][0]["output_contract"]["fused_scenes"]) == 1
-    assert i2v_1["steps"][2]["input_contract"]["caption_style"] == {"enabled": False, "position": "top"}
+    assert i2v_1["steps"][2]["input_contract"]["caption_style"] == {"enabled": False, "position": "bottom_compact"}
     assert i2v_1["steps"][2]["output_contract"]["shots_count"] == 4
     assert i2v_1["steps"][2]["cost_yuan"] == 0.0
 
-    # Decision 3.1: Sofa Video Replication defaults to `coming`, then Admin enables it live in 1 click
+    # Sofa Video Replication V2 is live by default & exposes 5 markets + 4 viral blueprints
     live_cfg = client.get("/api/v1/config/live").json()
     clone_mod = next(m for m in live_cfg["modules"] if m["id"] == "clone")
-    assert clone_mod["status"] == "coming"
+    assert clone_mod["status"] == "live"
     assert len(live_cfg["sofa_markets"]) >= 5
-    mods = client.get("/api/v1/admin/config").json()["modules"]
-    for m in mods:
-        if m["id"] == "clone":
-            m["status"] = "live"
-    assert client.put("/api/v1/admin/config/modules", json={"value": mods, "audit_detail": "测试开启沙发复刻"}).status_code == 200
+    assert len(live_cfg["sofa_blueprints"]) >= 4
 
-    # Pipeline C: Sofa Video Replication (6 steps, Made-to-Order + Blueprint + US Market)
+    # Pipeline C: Sofa Video Replication V2 (Pause at Keyframes -> Redraw Shot -> Approve -> Per-Shot Video -> Single-Shot Regen -> Hook Remix)
     sofa_res = client.post(
         "/api/v1/tasks",
         json={
@@ -622,12 +751,33 @@ def test_img2vid_3step_and_sofa_replicate_6step_pipelines(client, monkeypatch):
             "fabric_swatches": "米白纳米防猫抓科技布 / 12色色卡",
             "custom_options": "支持 240/280/320cm 定制，12种防猫抓面料色卡",
             "target_region": "US",
+            "human_presence": "hands_only",
+            "generation_mode": "per_shot",
+            "pause_before_render": True,
             "reference_video_notes": "原爆款前2秒往白色沙发倒咖啡，纸巾一抹干净",
             "params": {"duration": 15, "resolution": "720p", "ratio": "9:16", "language": "英文"},
         },
     )
     assert sofa_res.status_code == 200
     sofa_tid = sofa_res.json()["id"]
+    sofa_paused = client.get(f"/api/v1/tasks/{sofa_tid}").json()
+    assert sofa_paused["status"] == "paused"
+    p_map = {s["step_key"]: s for s in sofa_paused["steps"]}
+    assert p_map["rep_step3_keyframe_fusion"]["status"] == "succeeded"
+    assert p_map["rep_step3_keyframe_fusion"]["output_contract"].get("master_anchor_asset_id")
+    assert p_map["rep_step4_shot_video_tts"]["status"] == "pending"
+
+    # Surgical ¥0.15 single-shot keyframe redraw
+    rd = client.post(f"/api/v1/tasks/{sofa_tid}/shots/1/redraw-keyframe", json={"prompt_note": "阳光更通透"})
+    assert rd.status_code == 200
+    assert rd.json()["keyframe"]["version"] == 2
+
+    # Approve keyframes with inline script edit -> resumes Step 4 (per-shot) -> Step 5 (TikTok packaging)
+    app_res = client.post(
+        f"/api/v1/tasks/{sofa_tid}/approve-keyframes",
+        json={"shots": [{"shot_no": 1, "on_screen_hook_text": "ZERO STAIN MAGIC"}]},
+    )
+    assert app_res.status_code == 200
     sofa = client.get(f"/api/v1/tasks/{sofa_tid}").json()
     assert sofa["status"] == "completed"
     assert [s["step_key"] for s in sofa["steps"]] == [
@@ -641,7 +791,24 @@ def test_img2vid_3step_and_sofa_replicate_6step_pipelines(client, monkeypatch):
     assert all(s["status"] == "succeeded" for s in sofa["steps"])
     assert sofa["steps"][0]["output_contract"]["viral_dna"]["hook_type"] == "spill_proof"
     assert len(sofa["steps"][3]["output_contract"]["fused_keyframes"]) >= 2
+    assert len(sofa["steps"][4]["output_contract"]["shot_clips"]) >= 2
     assert sofa["video"] is not None
+
+    # Surgical single-shot video regen (reuses other shots at ¥0!)
+    sregen = client.post(
+        f"/api/v1/tasks/{sofa_tid}/shots/2/regenerate-video",
+        json={"fix_instruction": "加大坐垫慢回弹按压幅度"},
+    )
+    assert sregen.status_code == 200
+    sregen_done = client.get(f"/api/v1/tasks/{sregen.json()['id']}").json()
+    assert sregen_done["status"] == "completed"
+    assert sregen_done["version"] == 2
+
+    # Low-cost Hook Remix (reuses shots 2..N at ¥0, regenerates only Shot #1!)
+    remix_res = client.post(f"/api/v1/tasks/{sofa_tid}/remix-hooks", json={"count": 3})
+    assert remix_res.status_code == 200
+    assert len(remix_res.json()["items"]) == 3
+    assert remix_res.json()["reused_tail_shots"] >= 1
 
     # Versioned redo from rep_step2_script reuses rep_step0 & rep_step1 contracts at 0 cost
     redo_sofa = client.post(
@@ -688,7 +855,7 @@ def test_step_failure_and_retry_resumes_from_failed_step(client, monkeypatch):
     orig_invoke = __import__("app.pipelines.anchor_lean", fromlist=["invoke_llm"]).invoke_llm
 
     def flaky_invoke(primary, fallbacks=None, *, system_instruction="", user_text="", **kwargs):
-        if "step2_编剧稿" in user_text and call_counter["step3_fails"] == 0:
+        if "# step3 编剧快修" in system_instruction and call_counter["step3_fails"] == 0:
             call_counter["step3_fails"] += 1
             raise RuntimeError("Simulated transient gateway 502 on step3")
         return orig_invoke(primary, fallbacks, system_instruction=system_instruction, user_text=user_text, **kwargs)
@@ -878,3 +1045,1557 @@ def test_enterprise_asset_library_upload_url_cloud_sync_and_crud(client, monkeyp
     assert st_put.status_code == 200
     assert st_put.json()["config"]["provider"] == "cos"
     assert "****" in st_put.json()["config"]["access_key_masked"]
+
+
+def test_clean_image_for_yy_strips_wechat_trailing_bytes_and_extra_markers():
+    from app.core.storage import clean_image_for_yy
+
+    # 1. Clean baseline JPEG stays untouched byte-for-byte (preserves studio 4K TOS keys)
+    buf = io.BytesIO()
+    Image.new("RGB", (640, 640), (200, 180, 160)).save(buf, format="JPEG", quality=92)
+    clean_jpg = buf.getvalue()
+    assert clean_jpg.endswith(b"\xff\xd9")
+    out_clean, mime_clean, _ = clean_image_for_yy(clean_jpg)
+    assert out_clean is clean_jpg
+    assert mime_clean == "image/jpeg"
+
+    # 2. WeChat-saved JPEG carrying 24-byte proprietary trailer after EOI MUST be re-encoded cleanly
+    wechat_trailer = b"\x9c\xea\xf7\r\x00\x00\x00\x00" + bytes(range(16))
+    wechat_jpg = clean_jpg + wechat_trailer
+    assert not wechat_jpg.endswith(b"\xff\xd9")
+    out_fixed, mime_fixed, reason_fixed = clean_image_for_yy(wechat_jpg)
+    assert out_fixed is not wechat_jpg
+    assert mime_fixed == "image/jpeg"
+    assert "container" in reason_fixed, reason_fixed
+    assert out_fixed.startswith(b"\xff\xd8") and out_fixed.endswith(b"\xff\xd9")
+    # Re-running on fixed output hits clean fast-path
+    out_fixed2, _, _ = clean_image_for_yy(out_fixed)
+    assert out_fixed2 is out_fixed
+
+    # 3. PNG carrying trailing garbage after IEND MUST be sanitized to clean JPEG
+    png_buf = io.BytesIO()
+    Image.new("RGB", (600, 600), (120, 150, 180)).save(png_buf, format="PNG")
+    dirty_png = png_buf.getvalue() + b"TRAILING_GARBAGE"
+    out_png_fixed, mime_png_fixed, _ = clean_image_for_yy(dirty_png)
+    assert out_png_fixed is not dirty_png
+    assert mime_png_fixed == "image/jpeg"
+    assert out_png_fixed.endswith(b"\xff\xd9")
+
+    # 4. A clean 4K reference photo keeps its resolution (host/location refs are 4K on purpose)
+    big_buf = io.BytesIO()
+    Image.new("RGB", (3840, 3840), (190, 170, 150)).save(big_buf, format="JPEG", quality=92)
+    out_4k, mime_4k, _ = clean_image_for_yy(big_buf.getvalue())
+    assert mime_4k == "image/jpeg"
+    with Image.open(io.BytesIO(out_4k)) as kept_im:
+        assert max(kept_im.size) == 3840
+
+
+def test_yy_client_504_idempotent_retry_and_html_error_cleanup(client, monkeypatch, tmp_path):
+    import httpx
+    from app.core.database import SessionLocal
+    from app.providers.registry import ResolvedTool
+    from app.providers.yy_client import YingyueVideoClient, format_yy_error
+
+    # 1. Nginx HTML 504 page is stripped into clean plain text (no raw HTML tags)
+    nginx_504 = "<html>\r\n<head><title>504 Gateway Time-out</title></head>\r\n<body><center><h1>504 Gateway Time-out</h1></center><hr><center>nginx</center></body></html>"
+    cleaned_err = format_yy_error(504, nginx_504)
+    assert "<" not in cleaned_err and ">" not in cleaned_err
+    assert "504" in cleaned_err
+
+    # 2. Transient 504 automatically retries with the EXACT SAME Idempotency-Key and succeeds
+    fake_mp4 = b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom" + b"\x00" * 256
+    seen_idem_keys: list[str] = []
+    post_calls = {"n": 0}
+
+    class FakeResp:
+        def __init__(self, status_code: int, *, text: str = "", json_data=None, content: bytes = b""):
+            self.status_code = status_code
+            self.text = text
+            self._json = json_data
+            self.content = content
+
+        def json(self):
+            return self._json
+
+        def raise_for_status(self):
+            if self.status_code >= 400:
+                raise RuntimeError(f"HTTP {self.status_code}")
+
+    class FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def post(self, url, headers=None, json=None):
+            post_calls["n"] += 1
+            seen_idem_keys.append((headers or {}).get("Idempotency-Key", ""))
+            if post_calls["n"] == 1:
+                return FakeResp(504, text=nginx_504)
+            return FakeResp(200, json_data={"id": "yy_task_after_504_ok"})
+
+        def get(self, url, headers=None, timeout=None):
+            if url.endswith("/content"):
+                return FakeResp(200, content=fake_mp4)
+            return FakeResp(200, json_data={"id": "yy_task_after_504_ok", "status": "completed"})
+
+    monkeypatch.setattr("app.providers.yy_client._get", FakeClient().get)
+    monkeypatch.setattr("app.providers.yy_client._post_video",
+                        lambda url, *, headers, body: FakeClient().post(url, headers=headers, json=body))
+    monkeypatch.setattr("app.providers.yy_client.time.sleep", lambda *_a, **_kw: None)
+    monkeypatch.setattr(
+        "app.providers.yy_client.VolcTosClient.configured",
+        property(lambda self: True),
+    )
+    monkeypatch.setattr(
+        "app.providers.yy_client.VolcTosClient.ensure_uploaded_url",
+        lambda self, p, **kw: ("https://tos.example/clean.jpg", "k/clean.jpg"),
+    )
+
+    tool = ResolvedTool(
+        code="yy-v-z02g",
+        name="Seedance 2.5",
+        category="video_gen",
+        provider="yingyue",
+        is_local=False,
+        model_name="yy-v-z02g",
+        base_url="https://yingyue.video",
+        api_key="yy-test-key",
+        billing_mode="per_call",
+        unit_price_yuan=Decimal("3.5"),
+        input_token_price_per_1k=Decimal("0"),
+        output_token_price_per_1k=Decimal("0"),
+        capabilities={},
+        extra_config={},
+        enabled=True,
+    )
+    yy = YingyueVideoClient(tool)
+    img_p = tmp_path / "p.jpg"
+    img_p.write_bytes(_make_png_bytes())
+    out_p = tmp_path / "out.mp4"
+    with SessionLocal() as db:
+        res = yy.generate_video(
+            db,
+            prompt="Test prompt",
+            duration=15,
+            ratio="9:16",
+            resolution="720p",
+            image_paths=[(img_p, None)],
+            output_path=out_p,
+            idempotency_seed="task_test_504:step_final:abc123",
+            submit_retry_delays=(0, 0),
+        )
+    assert post_calls["n"] == 2
+    assert len(seen_idem_keys) == 2 and seen_idem_keys[0] and seen_idem_keys[0] == seen_idem_keys[1]
+    assert res["yy_task_id"] == "yy_task_after_504_ok"
+    assert out_p.is_file()
+
+
+@pytest.mark.parametrize("transient_inline", [False, True])
+def test_yy_reference_dns_fallback_uses_uploaded_bytes_and_distinct_idempotency(client, monkeypatch, tmp_path, transient_inline):
+    import base64
+    from app.core.database import SessionLocal
+    from app.providers.registry import get_tool
+    from app.providers import yy_client
+
+    uploaded_image = _make_png_bytes((10, 120, 30))
+    uploaded_audio = b"RIFF" + b"\x00" * 4 + b"WAVE" + b"\x00" * 24
+    mp4 = b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom" + b"\x00" * 256
+    posts = []
+    submitted = []
+
+    class Response:
+        def __init__(self, status, data=None, content=b""):
+            self.status_code = status
+            self.data = data
+            self.text = json.dumps(data or {})
+            self.content = content
+
+        def json(self):
+            return self.data
+
+        def raise_for_status(self):
+            assert self.status_code < 400
+
+    class Http:
+        def __init__(self, *a, **kw): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+
+        def post(self, url, headers=None, json=None):
+            from copy import deepcopy
+            posts.append((dict(headers), deepcopy(json)))
+            if len(posts) == 1:
+                return Response(400, {"error": {"code": "INVALID_REFERENCE", "message": "参考图域名无法解析：tos.example"}})
+            if transient_inline and len(posts) == 2:
+                return Response(504, {"error": "timeout"})
+            return Response(200, {"id": "yy-inline-accepted"})
+
+        def get(self, url, headers=None, timeout=None):
+            if url.startswith("https://tos.example/"):
+                return Response(200, content=uploaded_audio if url.endswith(".wav") else uploaded_image)
+            if url.endswith("/content"):
+                return Response(200, content=mp4)
+            return Response(200, {"status": "completed"})
+
+    monkeypatch.setattr(yy_client, "_get", Http().get)
+    monkeypatch.setattr(yy_client, "_post_video",
+                        lambda url, *, headers, body: Http().post(url, headers=headers, json=body))
+    monkeypatch.setattr(yy_client.time, "sleep", lambda *a: None)
+    monkeypatch.setattr(yy_client.VolcTosClient, "configured", property(lambda self: True))
+    monkeypatch.setattr(yy_client.VolcTosClient, "ensure_uploaded_url",
+                        lambda self, p, **kw: ("https://tos.example/" + Path(p).name, "k"))
+    image = tmp_path / "ref.png"
+    image.write_bytes(_make_png_bytes((200, 0, 0)))  # local source deliberately differs
+    audio = tmp_path / "voice.wav"
+    audio.write_bytes(uploaded_audio)
+    with SessionLocal() as db:
+        yy = yy_client.YingyueVideoClient(get_tool(db, "yy-v-z02g"))
+        result = yy.generate_video(db, prompt="Test", duration=15, ratio="9:16", resolution="720p",
+                                   image_paths=[(image, None)], audio_paths=[(audio, None)],
+                                   output_path=tmp_path / "out.mp4", idempotency_seed="inline-test",
+                                   submit_retry_delays=(0, 0) if transient_inline else (),
+                                   on_submitted=lambda *args: submitted.append(args))
+    assert len(posts) == (3 if transient_inline else 2)
+    assert posts[0][1]["images"] == ["https://tos.example/ref.png"]
+    assert base64.b64decode(posts[1][1]["images"][0].split(",", 1)[1]) == uploaded_image
+    assert base64.b64decode(posts[1][1]["audios"][0].split(",", 1)[1]) == uploaded_audio
+    assert posts[0][0]["Idempotency-Key"] != posts[1][0]["Idempotency-Key"]
+    if transient_inline:
+        assert posts[1] == posts[2]
+    assert len(submitted) == 1
+    assert result["reference_transport"] == "inline"
+    assert result["model"] == posts[0][1]["model"] == posts[1][1]["model"]
+
+
+@pytest.mark.parametrize("status,payload,allowed", [
+    (400, {"error": "INVALID_REFERENCE 域名无法解析"}, True),
+    (400, {"error": "INVALID_REFERENCE 图片格式错误"}, False),
+    (400, {"id": "accepted", "error": "INVALID_REFERENCE DNS"}, False),
+    (504, {"error": "INVALID_REFERENCE DNS"}, False),
+    (403, {"error": "INVALID_REFERENCE DNS"}, False),
+])
+def test_yy_inline_fallback_requires_definite_dns_rejection(status, payload, allowed):
+    import httpx
+    from app.providers.yy_client import _reference_dns_rejected
+    assert _reference_dns_rejected(httpx.Response(status, json=payload)) is allowed
+
+
+@pytest.mark.parametrize("status", [200, 400, 504])
+def test_yy_urllib_submission_preserves_payload_and_provider_errors(monkeypatch, status):
+    from urllib.error import HTTPError
+    from app.providers import yy_client
+
+    payload = {"prompt": "背垫在前，弹力带在后", "images": ["https://tos.example/ref.png"],
+               "audios": ["https://tos.example/voice.wav"], "model": "yy-v-z02g"}
+    response_body = b'{"id":"accepted"}' if status == 200 else b'{"error":"rejected"}'
+
+    def urlopen(request, timeout):
+        assert request.method == "POST" and timeout == 180.0
+        assert request.get_header("Authorization") == "Bearer test-key"
+        assert request.get_header("Idempotency-key") == "same-key"
+        assert request.get_header("User-agent") == "Python-urllib/3.9"
+        assert request.data == json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        response = HTTPError(request.full_url, status, "test", {}, io.BytesIO(response_body))
+        if status >= 400:
+            raise response
+        return response
+
+    monkeypatch.setattr(yy_client.urllib.request, "urlopen", urlopen)
+    response = yy_client._post_video("https://yingyue.video/v1/videos",
+                                    headers={"Authorization": "Bearer test-key", "Idempotency-Key": "same-key"},
+                                    body=payload)
+    assert response.status_code == status and response.content == response_body
+    assert response.json() == json.loads(response_body)
+
+
+@pytest.mark.parametrize("during_read", [False, True])
+def test_yy_urllib_timeout_enters_existing_transport_retry(monkeypatch, during_read):
+    import httpx
+    from urllib.error import HTTPError
+    from app.providers import yy_client
+
+    def fail(*args):
+        raise TimeoutError("timed out")
+
+    def urlopen(*args, **kwargs):
+        if not during_read:
+            fail()
+        response = HTTPError("https://yingyue.video/v1/videos", 200, "test", {}, io.BytesIO())
+        response.read = fail
+        return response
+
+    monkeypatch.setattr(yy_client.urllib.request, "urlopen", urlopen)
+    with pytest.raises(httpx.ConnectError, match="timed out"):
+        yy_client._post_video("https://yingyue.video/v1/videos", headers={}, body={})
+
+
+@pytest.mark.parametrize("path,content", [
+    ("/v1/models", b'{"data":[]}'),
+    ("/v1/videos/existing-task", b'{"status":"completed"}'),
+    ("/v1/videos/existing-task/content", b'\x00\x00\x00\x18ftypmp42\x00\x00'),
+])
+def test_yy_queries_and_download_use_urllib_without_resubmitting(monkeypatch, path, content):
+    from urllib.error import HTTPError
+    from app.providers import yy_client
+
+    seen = []
+    def urlopen(request, timeout):
+        seen.append(request)
+        assert request.method == "GET" and request.data is None
+        assert request.full_url == "https://yingyue.video" + path
+        assert request.get_header("Authorization") == "Bearer test-key"
+        assert timeout == 300.0
+        return HTTPError(request.full_url, 200, "test", {}, io.BytesIO(content))
+
+    monkeypatch.setattr(yy_client.urllib.request, "urlopen", urlopen)
+    response = yy_client._get("https://yingyue.video" + path,
+                              headers={"Authorization": "Bearer test-key"}, timeout=300.0)
+    assert len(seen) == 1 and response.content == content
+    response.raise_for_status()
+
+
+def test_reference_summary_preserves_view_boundaries_without_duplicate_instructions():
+    from app.pipelines.lean_prompts import build_step_final_prompt
+    text = build_step_final_prompt(director_script='### 全片设定\n测试', references=[
+        {'number': 1, 'role': 'pool', 'roles': ['primary', 'matching'],
+         'product_note': '正面完成态；椅子非售卖商品',
+         'note': '参考对象：木椅（客户指定的搭配物，非售卖商品）。本片用法：完整安装操作。'},
+        {'number': 2, 'role': 'pool', 'roles': ['supplement'],
+         'product_note': '背面固定件；不能当作正面外观', 'usage': '重复的本片安装流程'},
+        {'number': 3, 'role': 'pool', 'roles': ['supplement'], 'usage': '旧稿缺逐图说明时的底面边界'},
+    ])
+    assert text.count('- @图片1 ：') == 1
+    assert '图里的木椅是本片搭配物' in text
+    assert '背面固定件；不能当作正面外观' in text
+    assert '旧稿缺逐图说明时的底面边界' in text
+    assert '本片用法' not in text and '完整安装操作' not in text and '重复的本片安装流程' not in text
+
+
+def test_production_overrides_report_rejected_values():
+    """A typo in a workbench override must leave a trace, not fall back silently."""
+    from app.pipelines.lean_prompts import normalize_v2_production
+
+    warnings: list[str] = []
+    effective = normalize_v2_production(
+        {"duration": 15, "resolution": "720p", "ratio": "9:16", "language": "英文"},
+        {"是否加字幕": "是", "口播量": "超高", "不存在的字段": "x", "拍摄与声音限制": []},
+        warnings=warnings,
+    )
+    assert effective["是否加字幕"] == "是"
+    assert effective["口播量"] == "高密度"  # rejected -> default
+    joined = "；".join(warnings)
+    assert joined, "expected at least one warning"
+    assert "超高" in joined
+    assert "不存在的字段" in joined
+    # 空的 拍摄与声音限制 是合法值，不应产生告警
+    assert "拍摄与声音限制" not in joined
+
+    clean: list[str] = []
+    normalize_v2_production(
+        {"duration": 15, "resolution": "720p", "ratio": "9:16", "language": "英文"},
+        {"是否加字幕": "是", "口播量": "适中"},
+        warnings=clean,
+    )
+    assert clean == []
+
+
+def test_lean_skill_context_follows_v20261208_policy():
+    """step2 gets selected descriptions + three method excerpts; step4 gets nothing."""
+    from app.pipelines.skill_loader import load_lean_skill_context
+
+    class _Db:
+        def get(self, _model, _key):
+            return None
+
+    writer = load_lean_skill_context(_Db(), "step2", "Z001", "C003", "P001")
+    assert "主播档案（Z001）" in writer
+    assert "### 1. 人物身份与气质" in writer
+    assert "- 语音语言、" in writer
+    assert "## 一、完整基础穿搭描述" in writer
+    assert "## 一、用户提供的场地资料" in writer
+    assert "## 二、视频使用规则与解释边界" in writer
+    for name in ("goal-to-choice", "process-to-result", "information-sharing"):
+        assert f"### 可选编剧方法摘录｜{name}" in writer
+    # 1208 deliberately ships no full SKILL.md, no 14k demonstration handbook, no story case.
+    assert "编剧 Skill：" not in writer
+    assert "general-product-demonstration" not in writer
+    assert "table-color-choice" not in writer
+    assert "导演 Skill" not in writer
+
+    assert load_lean_skill_context(_Db(), "step4", "Z001", "C003", "P001") == ""
+
+
+def test_lean_skill_context_rejects_unmapped_custom_profiles():
+    """1208 needs a known profile file; a custom ID must fail loudly, not silently drift."""
+    from app.pipelines.skill_loader import load_lean_skill_context
+
+    class _Db:
+        def get(self, _model, _key):
+            return None
+
+    with pytest.raises(ValueError, match="只认内置主播档案"):
+        load_lean_skill_context(_Db(), "step2", "Z900", "C003", "P001")
+    with pytest.raises(ValueError, match="只认内置穿搭档案"):
+        load_lean_skill_context(_Db(), "step2", "Z001", "C999", "P001")
+    with pytest.raises(ValueError, match="只认内置场地档案"):
+        load_lean_skill_context(_Db(), "step2", "Z001", "C003", "P900")
+
+
+def test_max_output_tokens_resolution():
+    """Per-model Admin override beats the global default; thinking shares this budget."""
+    from types import SimpleNamespace
+
+    from app.providers.llm_client import resolve_max_output_tokens
+
+    def tool(extra: dict | None):
+        return SimpleNamespace(extra_config=extra or {})
+
+    assert resolve_max_output_tokens(tool(None)) == 131072
+    assert resolve_max_output_tokens(tool(None), 8192) == 8192
+    assert resolve_max_output_tokens(tool({"max_output_tokens": 262144}), 8192) == 262144
+    assert resolve_max_output_tokens(tool({"max_output_tokens": 65536})) == 65536
+
+
+def test_image_upload_rejects_oversized_reference(client, monkeypatch):
+    """Reference images ship to the video model as-is, so the ceiling belongs to upload."""
+    from app.core.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "MAX_IMAGE_UPLOAD_MB", 1)
+
+    small = client.post(
+        "/api/v1/uploads",
+        files={"file": ("ok.png", _make_png_bytes((10, 20, 30)), "image/png")},
+    )
+    assert small.status_code == 200, small.text
+
+    # 1.2 MB of incompressible noise passes as PNG data and exceeds the 1 MB ceiling
+    import os
+    big = _make_png_bytes((10, 20, 30), size=(900, 900))
+    big = big + os.urandom(1200 * 1024)
+    rejected = client.post("/api/v1/uploads", files={"file": ("big.png", big, "image/png")})
+    assert rejected.status_code == 400
+    assert "参考图片不能超过" in rejected.json()["detail"]
+
+
+def test_reference_image_cleaning_preserves_resolution():
+    """Host / location references are 4K on purpose; cleaning must not shrink them."""
+    import io as _io
+
+    from app.core.storage import clean_image_for_yy
+
+    buf = _io.BytesIO()
+    Image.new("RGB", (4096, 4096), (180, 170, 160)).save(buf, format="JPEG", quality=90)
+    raw = buf.getvalue()
+
+    out, mime, reason = clean_image_for_yy(raw)
+    assert Image.open(_io.BytesIO(out)).size == (4096, 4096), "long edge must not be capped"
+    assert reason == ""
+    assert mime == "image/jpeg"
+    assert out is raw, "a clean 4K JPEG should pass through untouched"
+
+    # Explicit opt-in still downsizes, for providers that start rejecting large files.
+    capped, _, _ = clean_image_for_yy(raw, max_edge=2048)
+    assert Image.open(_io.BytesIO(capped)).size == (2048, 2048)
+
+    # Metadata is still stripped when present.
+    with_exif = _io.BytesIO()
+    exif = Image.Exif()
+    exif[0x010F] = "TestCam"
+    Image.new("RGB", (2000, 1500), (10, 20, 30)).save(with_exif, format="JPEG", exif=exif)
+    cleaned, _, reason_exif = clean_image_for_yy(with_exif.getvalue())
+    assert "exif" in reason_exif
+    assert not Image.open(_io.BytesIO(cleaned)).getexif()
+    assert Image.open(_io.BytesIO(cleaned)).size == (2000, 1500)
+
+
+def test_upload_normalizes_image_bytes_once(client):
+    """Ingest is the only place images get rewritten; what lands in storage is final."""
+    import hashlib
+    import io as _io
+
+    from PIL import Image
+
+    # PNG with trailing garbage + EXIF-bearing JPEG both get normalized to a clean JPEG.
+    png_buf = _io.BytesIO()
+    Image.new("RGB", (900, 700), (90, 120, 150)).save(png_buf, format="PNG")
+    dirty = png_buf.getvalue() + b"TRAILING_GARBAGE"
+
+    res = client.post("/api/v1/uploads", files={"file": ("shot.png", dirty, "image/png")}, data={"category": "product"})
+    assert res.status_code == 200, res.text
+    asset = res.json()
+    assert asset["content_type"] == "image/jpeg"
+    assert asset["filename"].endswith(".jpg"), asset["filename"]
+    assert asset["meta"].get("image_normalized") is True
+    assert "container" in (asset["meta"].get("normalized_reason") or ""), asset["meta"]
+    assert (asset["width"], asset["height"]) == (900, 700)
+
+    stored = client.get(asset["url"]).content
+    assert stored.startswith(b"\xff\xd8") and stored.endswith(b"\xff\xd9")
+    assert asset["size_bytes"] == len(stored)
+    assert asset["sha256"] == hashlib.sha256(stored).hexdigest()
+
+    # A clean 4K JPEG is not re-encoded and keeps its resolution.
+    big_buf = _io.BytesIO()
+    Image.new("RGB", (4096, 3072), (200, 190, 180)).save(big_buf, format="JPEG", quality=90)
+    big = big_buf.getvalue()
+    res2 = client.post("/api/v1/uploads", files={"file": ("room.jpg", big, "image/jpeg")})
+    assert res2.status_code == 200, res2.text
+    asset2 = res2.json()
+    assert (asset2["width"], asset2["height"]) == (4096, 3072)
+    assert asset2["size_bytes"] == len(big)
+    assert asset2["meta"].get("image_normalized") is None
+
+    # Re-uploading the same dirty file dedups onto the normalized asset.
+    again = client.post("/api/v1/uploads", files={"file": ("shot.png", dirty, "image/png")}, data={"category": "product"})
+    assert again.status_code == 200
+    assert again.json()["asset_id"] == asset["asset_id"]
+    assert again.json()["deduplicated"] is True
+
+
+def test_upload_rejects_unreadable_image(client):
+    res = client.post("/api/v1/uploads", files={"file": ("broken.png", b"\x89PNG\r\n\x1a\n" + b"\x00" * 32, "image/png")})
+    assert res.status_code == 400
+    assert "图片无法解析" in res.json()["detail"]
+
+
+def test_progressive_jpeg_is_not_recompressed():
+    """Progressive is a standard encoding, not a defect: it must pass through byte-for-byte."""
+    import io as _io
+
+    from app.core.storage import clean_image_for_yy
+
+    buf = _io.BytesIO()
+    Image.new("RGB", (1600, 1200), (120, 130, 140)).save(buf, format="JPEG", quality=95, progressive=True)
+    progressive = buf.getvalue()
+
+    opened = Image.open(_io.BytesIO(progressive))
+    assert bool(opened.info.get("progressive")), "fixture must actually be progressive"
+
+    out, mime, reason = clean_image_for_yy(progressive)
+    assert out is progressive, "progressive JPEG must not be re-encoded"
+    assert reason == ""
+    assert mime == "image/jpeg"
+    assert Image.open(_io.BytesIO(out)).size == (1600, 1200)
+
+
+def test_grayscale_passes_through_and_cmyk_is_converted():
+    """Grayscale is a valid encoding; CMYK is a different colour space and must be converted."""
+    import io as _io
+
+    from app.core.storage import clean_image_for_yy
+
+    for fmt, save_kw in (("JPEG", {}), ("PNG", {})):
+        buf = _io.BytesIO()
+        Image.new("L", (1200, 900), 128).save(buf, format=fmt, **save_kw)
+        raw = buf.getvalue()
+        out, mime, reason = clean_image_for_yy(raw)
+        assert out is raw, f"grayscale {fmt} must not be re-encoded"
+        assert reason == ""
+        assert mime == ("image/jpeg" if fmt == "JPEG" else "image/png")
+        assert Image.open(_io.BytesIO(out)).mode == "L"
+
+    cmyk_buf = _io.BytesIO()
+    Image.new("CMYK", (1200, 900), (0, 120, 200, 10)).save(cmyk_buf, format="JPEG")
+    out, mime, reason = clean_image_for_yy(cmyk_buf.getvalue())
+    assert "mode" in reason, reason
+    assert mime == "image/jpeg"
+    assert Image.open(_io.BytesIO(out)).mode == "RGB"
+
+
+def test_video_model_pool_is_scoped_by_engine(client):
+    """fast = Seedance 2.0 only; high = 2.5 then MAGI; 1080p = MAGI only."""
+    from app.core.database import SessionLocal
+    from app.models.entities import YYModelCatalog
+    from app.providers.yy_client import select_yy_candidates
+
+    db = SessionLocal()
+    try:
+        s72d = db.get(YYModelCatalog, "yy-v-s72d")
+        assert s72d is not None
+        s72d.status = "available"  # the shipped snapshot marks it unavailable
+        db.commit()
+
+        req = dict(prompt_len=3000, image_count=6, audio_count=1, ratio="9:16", duration=15)
+
+        fast = select_yy_candidates(db, requested_model_id=None, allowed_families=["seedance-2.0"],
+                                    resolution="720p", tier_scoped=True, **req)
+        assert fast, "fast tier must have candidates"
+        assert {c.family for c in fast} == {"seedance-2.0"}, [c.variant_id for c in fast]
+
+        # 720p is an exact match: a 1080p-only model must never be bought for it.
+        high = select_yy_candidates(db, requested_model_id="yy-v-z02g", allowed_families=["seedance-2.5", "magi-2"],
+                                    resolution="720p", tier_scoped=True, **req)
+        assert high and {c.family for c in high} == {"seedance-2.5"}, [c.variant_id for c in high]
+        assert all(c.resolution == "720p" for c in high)
+        assert high[0].variant_id == "yy-v-z02g"
+
+        hd = select_yy_candidates(db, requested_model_id="yy-v-z02g", allowed_families=["seedance-2.5", "magi-2"],
+                                  resolution="1080p", tier_scoped=True, **req)
+        assert hd, "1080p must still find a model"
+        assert {c.family for c in hd} == {"magi-2"}, [c.variant_id for c in hd]
+        assert all(c.resolution == "1080p" for c in hd)
+
+        # No explicit model: the tier pool still cannot leak into another family.
+        leaked = select_yy_candidates(db, requested_model_id=None, allowed_families=["seedance-2.0"],
+                                      resolution="720p", tier_scoped=True, **req)
+        assert leaked and {c.family for c in leaked} == {"seedance-2.0"}
+    finally:
+        db.close()
+
+
+def test_engine_rejects_unsupported_resolution(client):
+    """1080p is MAGI-only, so a Seedance-2.0-only tier must fail before any LLM call."""
+    up = client.post("/api/v1/uploads", files={"file": ("p.png", _make_png_bytes(), "image/png")})
+    asset_id = up.json()["asset_id"]
+    bad = client.post(
+        "/api/v1/tasks",
+        json={
+            "mode": "avatar",
+            "product_name": "测试商品",
+            "product_detail": "测试详情",
+            "image_asset_ids": [asset_id],
+            "engine_tier": "fast",
+            "params": {"duration": 15, "resolution": "1080p", "ratio": "9:16", "language": "英文"},
+        },
+    )
+    assert bad.status_code == 400
+    assert "该档位只支持" in bad.json()["detail"]
+
+
+def test_catalog_sync_guards_against_partial_payload(client, monkeypatch):
+    """A truncated plaza response must not disable the rest of the catalog."""
+    from sqlalchemy import select
+
+    from app.core.database import SessionLocal
+    from app.models.entities import YYModelCatalog
+    from app.providers import yy_client
+
+    class _Resp:
+        status_code = 200
+        text = ""
+
+        def json(self):
+            return {
+                "data": [
+                    {
+                        "id": "yy-v-z02g",
+                        "media_type": "video",
+                        "series": "Seedance 2.5",
+                        "label": "Seedance 2.5",
+                        "resolutions": ["720p"],
+                        "pricing": [{"resolution": "720p", "duration": 15, "yuan": 3.9}],
+                        "durations": [5, 10, 15],
+                        "ratios": ["9:16"],
+                        "max_images": 30,
+                        "max_videos": 3,
+                        "max_audios": 10,
+                        "max_prompt_chars": 45000,
+                    }
+                ]
+            }
+
+    monkeypatch.setattr(yy_client, "_get", lambda *a, **k: _Resp())
+    monkeypatch.setattr(yy_client, "_plaza_models", lambda **kw: {"yy-v-z02g": {}})
+
+    db = SessionLocal()
+    try:
+        others = [r.variant_id for r in db.scalars(select(YYModelCatalog)).all() if r.variant_id != "yy-v-z02g"]
+        available_before = [r.variant_id for r in db.scalars(select(YYModelCatalog)).all() if r.status == "available"]
+        assert available_before, "catalog should be seeded from config/yy/models.json"
+
+        result = yy_client._sync_from_v1_models_api(db)
+        assert result and result["synced"] == 1
+        assert result["skipped_disable"] is True
+
+        db.expire_all()
+        still_available = {r.variant_id for r in db.scalars(select(YYModelCatalog)).all() if r.status == "available"}
+        assert set(available_before) <= still_available, "partial payload must not disable other variants"
+        assert "yy-v-z02g" in still_available
+        assert float(db.get(YYModelCatalog, "yy-v-z02g").price_yuan) == 3.9
+        assert any("3.8" in c or "3.9" in c for c in result["changes"]["repriced"]), result["changes"]
+    finally:
+        db.close()
+
+
+def test_catalog_sync_periodic_path_never_scrapes(client, monkeypatch):
+    from app.core.database import SessionLocal
+    from app.providers import yy_client
+
+    def boom(*_a, **_k):
+        raise RuntimeError("network down")
+
+    monkeypatch.setattr(yy_client, "_sync_from_v1_models_api", boom)
+    monkeypatch.setattr(yy_client.urllib.request, "urlopen", boom)
+
+    db = SessionLocal()
+    try:
+        result = yy_client.sync_yy_plaza_to_db(db, allow_scrape=False)
+        assert result["ok"] is False
+        assert result["synced"] == 0
+    finally:
+        db.close()
+
+
+def test_internal_codes_strip_without_leaving_empty_brackets():
+    """`鹿鹿（Z001）` must not become `鹿鹿（）` once the internal code is removed."""
+    from app.pipelines.lean_prompts import strip_internal_codes
+
+    assert strip_internal_codes("主播鹿鹿（Z001），穿蓝灰色连衣裙") == "主播鹿鹿，穿蓝灰色连衣裙"
+    assert strip_internal_codes("主播鹿鹿(Z001)穿C002") == "主播鹿鹿穿"
+    assert strip_internal_codes("主体（P001/C002）与C003") == "主体与"
+    assert strip_internal_codes("鹿鹿 ( Z001 | C002 ) 出镜") == "鹿鹿出镜"
+    # A bracket that never held a code is left alone.
+    assert strip_internal_codes("正常（无编号）文本") == "正常（无编号）文本"
+
+
+def test_engine_tier_provider_defaults_for_haomao(client):
+    """极速档=seedance-2.0@480p，高质档=seedance-2.5-flash@720p；影跃档位保持原样。"""
+    from app.core.database import SessionLocal
+    from app.core.video_tiers import get_engine_row, pick_resolution, resolve_video_provider, tier_plan
+    from app.models.entities import ModelTool
+
+    db = SessionLocal()
+    try:
+        high = get_engine_row(db, "high")
+        fast = get_engine_row(db, "fast")
+        assert high and fast
+
+        high_plan = tier_plan(high, "haomao")
+        assert high_plan["model"] == "seedance-2.5-flash"
+        assert high_plan["resolutions"] == ["720p"]
+        assert high_plan["families"] == ["seedance-2.5"]
+
+        fast_plan = tier_plan(fast, "haomao")
+        assert fast_plan["model"] == "seedance-2.0"
+        assert fast_plan["resolutions"] == ["480p"]
+        assert fast_plan["families"] == ["seedance-2.0"]
+
+        # Yingyue keeps its previous models and resolutions.
+        assert tier_plan(high, "yingyue")["model"] == "yy-v-z02g"
+        assert tier_plan(fast, "yingyue")["resolutions"] == ["720p"]
+
+        # The workbench always submits 720p; the fast Haomao tier owns 480p instead.
+        assert pick_resolution("720p", fast_plan, fast) == ("480p", "720p")
+        # 720p is native on the high Haomao tier, so nothing changes.
+        assert pick_resolution("720p", high_plan, high) == ("720p", None)
+        # 1080p is outside the fast tier: keep it so task creation rejects it.
+        assert pick_resolution("1080p", fast_plan, fast) == ("1080p", None)
+
+        # Provider inference from the chosen model row.
+        assert resolve_video_provider(db, pipeline_type="anchor_lean", engine_row=high,
+                                      video_model_id="seedance-2.5-flash") == "haomao"
+        assert resolve_video_provider(db, pipeline_type="anchor_lean", engine_row=high,
+                                      video_model_id="yy-v-z02g") == "yingyue"
+
+        # Tier default models must exist as selectable tools (otherwise the snapshot
+        # would point at a code the registry cannot resolve).
+        for code in ("seedance-2.0", "seedance-2.5-flash"):
+            row = db.query(ModelTool).filter(ModelTool.code == code).first()
+            assert row is not None and row.provider == "haomao" and row.enabled
+    finally:
+        db.close()
+
+
+def test_task_snapshot_freezes_haomao_tier_model_and_resolution(client, monkeypatch):
+    """创建任务时按 provider 落到档位模型，并把清晰度与模型族冻结进快照。"""
+    import app.api.v1.tasks as tasks_mod
+    from app.core.database import SessionLocal
+    from app.models.entities import Task
+
+    monkeypatch.setattr(tasks_mod, "dispatch_next_pending_step", lambda task_id: None)
+
+    up = client.post("/api/v1/uploads", files={"file": ("p.png", _make_png_bytes(), "image/png")})
+    asset_id = up.json()["asset_id"]
+
+    def create(tier: str, resolution: str):
+        resp = client.post(
+            "/api/v1/tasks",
+            json={
+                "mode": "avatar",
+                "product_name": "测试商品",
+                "product_detail": "测试详情",
+                "image_asset_ids": [asset_id],
+                "engine_tier": tier,
+                "video_provider": "haomao",
+                "params": {"duration": 15, "resolution": resolution, "ratio": "9:16", "language": "英文"},
+            },
+        )
+        assert resp.status_code == 200, resp.text
+        return resp.json()["task_id"]
+
+    fast_id = create("fast", "720p")
+    high_id = create("high", "720p")
+
+    db = SessionLocal()
+    try:
+        fast = db.get(Task, fast_id)
+        assert fast.input_snapshot["video_provider"] == "haomao"
+        assert fast.input_snapshot["video_model_id"] == "seedance-2.0"
+        assert fast.input_snapshot["params"]["resolution"] == "480p"
+        assert fast.input_snapshot["resolution_adjusted_from"] == "720p"
+        assert fast.input_snapshot["video_families"] == ["seedance-2.0"]
+        assert "480p" in fast.spec_summary
+
+        high = db.get(Task, high_id)
+        assert high.input_snapshot["video_model_id"] == "seedance-2.5-flash"
+        assert high.input_snapshot["params"]["resolution"] == "720p"
+        assert high.input_snapshot["video_families"] == ["seedance-2.5"]
+        assert "resolution_adjusted_from" not in high.input_snapshot
+    finally:
+        db.close()
+
+
+def test_default_provider_stays_yingyue(client, monkeypatch):
+    """不指定 provider 时仍走影跃默认档位（绑定与档位都没被好猫影响）。"""
+    import app.api.v1.tasks as tasks_mod
+    from app.core.database import SessionLocal
+    from app.models.entities import Task
+
+    monkeypatch.setattr(tasks_mod, "dispatch_next_pending_step", lambda task_id: None)
+    up = client.post("/api/v1/uploads", files={"file": ("p.png", _make_png_bytes(), "image/png")})
+    asset_id = up.json()["asset_id"]
+    resp = client.post(
+        "/api/v1/tasks",
+        json={
+            "mode": "avatar",
+            "product_name": "测试商品",
+            "product_detail": "测试详情",
+            "image_asset_ids": [asset_id],
+            "engine_tier": "high",
+            "params": {"duration": 15, "resolution": "720p", "ratio": "9:16", "language": "英文"},
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    db = SessionLocal()
+    try:
+        task = db.get(Task, resp.json()["task_id"])
+        assert task.input_snapshot["video_provider"] == "yingyue"
+        assert task.input_snapshot["video_model_id"] == "yy-v-z02g"
+        assert task.input_snapshot["params"]["resolution"] == "720p"
+        assert task.input_snapshot["video_families"] == ["seedance-2.5", "magi-2"]
+    finally:
+        db.close()
+
+
+def test_reasoning_effort_is_sent_only_to_openai_compatible_tools(monkeypatch):
+    """binding.params.reasoning_effort must become `thinking` on Ark, and stay off Gemini."""
+    from decimal import Decimal
+
+    from app.providers import llm_client
+    from app.providers.registry import ResolvedTool
+
+    sent: list[dict] = []
+
+    class _Resp:
+        status_code = 200
+
+        def __init__(self, payload):
+            self._payload = payload
+
+        def json(self):
+            return self._payload
+
+    class _Client:
+        def __init__(self, payload):
+            self._payload = payload
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def post(self, url, headers=None, json=None):
+            sent.append({"url": url, "body": json})
+            return _Resp(self._payload)
+
+    def _tool(provider: str, base_url: str, model: str) -> ResolvedTool:
+        return ResolvedTool(
+            code=model, name=model, category="llm_multimodal", provider=provider,
+            model_name=model, is_local=False, base_url=base_url, api_key="k",
+            billing_mode="per_call", unit_price_yuan=Decimal("0.06"),
+            input_token_price_per_1k=None, output_token_price_per_1k=None,
+            capabilities={}, extra_config={}, enabled=True,
+        )
+
+    ark = _tool("openai_relay", "https://ark.cn-beijing.volces.com/api/v3", "deepseek-v4-1-flash-261017")
+    gem = _tool("gemini_relay", "https://relay.example/v1beta", "gemini-3.1-pro-preview")
+
+    # Ark: effort high -> thinking enabled + reasoning_effort echoed
+    monkeypatch.setattr(llm_client, "_create_http", lambda timeout=240.0: _Client(
+        {"choices": [{"message": {"content": '{"ok": true}'}, "finish_reason": "stop"}],
+         "usage": {"prompt_tokens": 10, "completion_tokens": 5,
+                   "completion_tokens_details": {"reasoning_tokens": 321}}}))
+    res = llm_client._call_single_tool(ark, system_instruction="s", user_text="u",
+                                       response_json=True, reasoning_effort="high")
+    assert sent[-1]["body"]["thinking"] == {"type": "enabled"}
+    assert sent[-1]["body"]["reasoning_effort"] == "high"
+    # thinking tokens live under completion_tokens_details on Ark
+    assert res["thought_tokens"] == 321
+    assert res["reasoning_effort"] == "high"
+
+    # Ark: off -> thinking disabled
+    llm_client._call_single_tool(ark, system_instruction="s", user_text="u",
+                                 response_json=True, reasoning_effort="off")
+    assert sent[-1]["body"]["thinking"] == {"type": "disabled"}
+
+    # Gemini keeps its own body: no thinking field at all
+    monkeypatch.setattr(llm_client, "_create_http", lambda timeout=240.0: _Client(
+        {"candidates": [{"content": {"parts": [{"text": '{"ok": true}'}]}, "finishReason": "STOP"}],
+         "usageMetadata": {"promptTokenCount": 5, "candidatesTokenCount": 3, "thoughtsTokenCount": 77}}))
+    res2 = llm_client._call_single_tool(gem, system_instruction="s", user_text="u",
+                                        response_json=True, reasoning_effort="high")
+    assert "thinking" not in sent[-1]["body"]
+    assert "reasoning_effort" not in sent[-1]["body"]["generationConfig"]
+    assert res2["thought_tokens"] == 77
+
+
+def test_llm_presets_switch_every_step_at_once(client):
+    """A preset is one click: every binding is rewritten, and switching back restores Gemini."""
+    presets = client.get("/api/v1/admin/llm-presets").json()
+    names = {i["name"] for i in presets["items"]}
+    assert names == {"google", "ark", "mixed"}, names
+    # A fresh database adopts Ark when its key is configured, Gemini otherwise. Pin the
+    # expected starting point to that rule so this switch test is host-independent.
+    from app.core.config import get_settings
+
+    assert presets["active"] == ("ark" if get_settings().ARK_API_KEY else "google")
+
+    def binding(step: str) -> dict:
+        rows = client.get("/api/v1/admin/pipeline-bindings").json()["items"]
+        return next(b for b in rows if b["pipeline_type"] == "anchor_lean" and b["step_key"] == step)
+
+    applied = client.post("/api/v1/admin/llm-presets/ark/apply", json={})
+    assert applied.status_code == 200
+    assert set(applied.json()["applied"]) == {"step0", "step1", "step2", "step3", "step4", "step5"}
+
+    step2 = binding("step2")
+    assert step2["primary_tool_code"] == "ark-deepseek-v4-flash"
+    assert step2["params"]["reasoning_effort"] == "high"
+    assert client.get("/api/v1/admin/llm-presets").json()["active"] == "ark"
+
+    # `ark` mirrors ai_for_ads' lean plan across all steps
+    assert binding("step0")["primary_tool_code"] == "ark-deepseek-v4-flash"
+    assert binding("step0")["params"]["reasoning_effort"] == "high"
+    assert binding("step1")["primary_tool_code"] == "ark-doubao-seed-2-1-pro"
+    assert binding("step1")["params"]["reasoning_effort"] == "medium"
+    assert binding("step3")["params"]["reasoning_effort"] == "off"
+
+    # `mixed`: 编剧链路走方舟，导演留 Gemini
+    client.post("/api/v1/admin/llm-presets/mixed/apply", json={})
+    assert binding("step2")["primary_tool_code"] == "ark-deepseek-v4-flash"
+    assert binding("step3")["primary_tool_code"] == "ark-deepseek-v4-flash"
+    assert binding("step3")["params"]["reasoning_effort"] == "off"
+    assert binding("step4")["primary_tool_code"] == "gemini-3.1-pro-preview"
+    assert "reasoning_effort" not in (binding("step4")["params"] or {})
+
+    client.post("/api/v1/admin/llm-presets/google/apply", json={})
+    assert binding("step2")["primary_tool_code"] == "gemini-3.1-pro-preview"
+    assert "reasoning_effort" not in (binding("step2")["params"] or {})
+
+    assert client.post("/api/v1/admin/llm-presets/nope/apply", json={}).status_code == 404
+
+
+def test_preset_can_be_saved_from_current_bindings(client):
+    client.post("/api/v1/admin/llm-presets/ark/apply", json={})
+    saved = client.post("/api/v1/admin/llm-presets/save", json={"name": "my-plan", "label": "临时方案"})
+    assert saved.status_code == 200
+    items = {i["name"]: i for i in client.get("/api/v1/admin/llm-presets").json()["items"]}
+    assert items["my-plan"]["label"] == "临时方案"
+    assert items["my-plan"]["steps"]["step2"]["primary"] == "ark-deepseek-v4-flash"
+    client.post("/api/v1/admin/llm-presets/google/apply", json={})
+
+
+def test_ark_preset_matches_ai_for_ads_direct_temperatures(client):
+    """ai_for_ads' direct runner: 0.3 for step0/step1, 0.5 otherwise, 0.2 for the review step."""
+    items = {i["name"]: i for i in client.get("/api/v1/admin/llm-presets").json()["items"]}
+    steps = items["ark"]["steps"]
+    expected = {"step0": 0.3, "step1": 0.3, "step2": 0.5, "step3": 0.2, "step4": 0.5, "step5": 0.5}
+    assert {k: steps[k]["params"]["temperature"] for k in expected} == expected
+    assert steps["step2"]["params"]["reasoning_effort"] == "high"
+    assert steps["step3"]["params"]["reasoning_effort"] == "off"
+
+
+def test_sofa_and_img2vid_routing_keep_legacy_behaviour(client):
+    """复刻/图生视频 must not inherit the workbench's tier-scoped routing.
+
+    Their video step passes a resolution but no allowlist and no `tier_scoped`, so the
+    candidate list must still be "primary family all + cheapest of each fallback family",
+    and a 720p request may still fall back to a 1080p model.
+    """
+    from app.core.database import SessionLocal
+    from app.providers.yy_client import select_yy_candidates
+
+    db = SessionLocal()
+    try:
+        req = dict(prompt_len=3000, image_count=6, audio_count=1, ratio="9:16", duration=15)
+
+        legacy = select_yy_candidates(db, requested_model_id=None, resolution="720p", **req)
+        families = {c.family for c in legacy}
+        # 720p must NOT filter on resolution for these pipelines: MAGI is 1080p and stays eligible.
+        assert "magi-2" in families, [c.variant_id for c in legacy]
+        # …and each fallback family contributes at most one candidate.
+        assert sum(1 for c in legacy if c.family == "magi-2") <= 1
+        assert sum(1 for c in legacy if c.family == "seedance-2.0") <= 1
+
+        # The same call under the workbench flag drops the 1080p fallback entirely.
+        tiered = select_yy_candidates(db, requested_model_id=None, resolution="720p",
+                                      allowed_families=["seedance-2.5", "magi-2"], tier_scoped=True, **req)
+        assert {c.family for c in tiered} == {"seedance-2.5"}, [c.variant_id for c in tiered]
+    finally:
+        db.close()
+
+
+def test_cancellation_helpers_and_video_abort(client):
+    """The server-side cancel feature: a cancelled task raises, and video submit aborts before HTTP."""
+    from sqlalchemy import select
+
+    from app.core.database import SessionLocal
+    from app.models.entities import Task
+    from app.pipelines.contracts import TaskCancelledError, ensure_not_cancelled, is_task_cancelled
+    from app.providers import yy_client
+    from app.providers.registry import ResolvedTool
+    from decimal import Decimal
+
+    db = SessionLocal()
+    try:
+        row = Task(id="task_cancel_check", name="取消测试", pipeline_type="anchor_lean",
+                   mode_label="口播带货", status="running", progress=10, user_id="u_admin",
+                   input_snapshot={}, credits_cost=0, engine_tier="high")
+        db.add(row)
+        db.commit()
+        assert is_task_cancelled(row.id) is False
+        row.cancel_requested = True
+        db.commit()
+        assert is_task_cancelled(row.id) is True
+        try:
+            ensure_not_cancelled(row.id)
+        except TaskCancelledError:
+            pass
+        else:
+            raise AssertionError("cancelled task must raise")
+    finally:
+        db.close()
+
+    # A cancelled shot must not even reach the submit HTTP call.
+    tool = ResolvedTool(
+        code="yy-v-z02g", name="yy", category="video_gen", provider="yingyue",
+        model_name="yy-v-z02g", is_local=False, base_url="https://yingyue.video",
+        api_key="k", billing_mode="per_call", unit_price_yuan=Decimal("3.5"),
+        input_token_price_per_1k=None, output_token_price_per_1k=None,
+        capabilities={}, extra_config={}, enabled=True,
+    )
+
+    def _boom(*_a, **_k):
+        raise AssertionError("should not open HTTP for a cancelled task")
+
+    import httpx
+    original = yy_client._urllib_request
+    yy_client._urllib_request = _boom
+    try:
+        client_obj = yy_client.YingyueVideoClient(tool)
+        try:
+            client_obj.generate_video(
+                None, prompt="p", duration=15, ratio="9:16", resolution="720p",
+                image_paths=[], audio_paths=[], output_path=__import__("pathlib").Path("/tmp/x.mp4"),
+                should_cancel=lambda: True,
+            )
+        except yy_client.TaskCancelledError:
+            pass
+        else:
+            raise AssertionError("cancelled video submit must abort")
+    finally:
+        yy_client._urllib_request = original
+
+
+def test_hd_tier_creates_1080p_magi_task(client, monkeypatch):
+    """1080p is its own tier: default MAGI model, MAGI family only, and 720p is rejected."""
+    import app.api.v1.tasks as tasks_mod
+    from app.core.database import SessionLocal
+    from app.models.entities import PlatformConfig, Task
+
+    monkeypatch.setattr(tasks_mod, "dispatch_next_pending_step", lambda task_id: None)
+
+    up = client.post("/api/v1/uploads", files={"file": ("p.png", _make_png_bytes(), "image/png")})
+    asset_id = up.json()["asset_id"]
+
+    base = {
+        "mode": "avatar",
+        "product_name": "测试商品",
+        "product_detail": "测试详情",
+        "image_asset_ids": [asset_id],
+        "engine_tier": "hd",
+        "params": {"duration": 15, "resolution": "1080p", "ratio": "9:16", "language": "英文"},
+    }
+    ok = client.post("/api/v1/tasks", json=base)
+    assert ok.status_code == 200, ok.text
+    tid = ok.json()["id"]
+
+    db = SessionLocal()
+    try:
+        engines = {e["id"]: e for e in db.get(PlatformConfig, "engines").value}
+        assert "hd" in engines, "hd 档位必须写进配置"
+        hd = engines["hd"]
+        assert hd["video_model"] == "yy-v-m18k"
+        assert hd["allowed_resolutions"] == ["1080p"]
+        assert hd["allowed_families"] == ["magi-2"]
+        assert not (hd.get("llm_model") or "").strip(), "空 llm_model 表示沿用每步绑定"
+
+        snap = db.get(Task, tid).input_snapshot
+        assert snap["video_model_id"] == "yy-v-m18k"
+        assert snap["video_families"] == ["magi-2"]
+        assert snap["params"]["resolution"] == "1080p"
+        # Empty llm_model must not force one model onto every step.
+        assert snap.get("override_llm_tool") in (None, "")
+    finally:
+        db.close()
+
+    # The same tier must refuse 720p instead of silently rendering it.
+    bad = client.post("/api/v1/tasks", json={**base, "params": {**base["params"], "resolution": "720p"}})
+    assert bad.status_code == 400
+    assert "1080p" in bad.json()["detail"]
+
+
+def test_hd_tier_falls_back_within_magi_family(client):
+    """If yy-v-m18k is unavailable, other MAGI models must be picked instead of failing."""
+    from sqlalchemy import select
+
+    from app.core.database import SessionLocal
+    from app.models.entities import YYModelCatalog
+    from app.providers.yy_client import select_yy_candidates
+
+    db = SessionLocal()
+    try:
+        req = dict(prompt_len=2400, image_count=6, audio_count=1, ratio="9:16", duration=15)
+
+        # Guarantee a second available MAGI model so "fall back inside the family" is testable
+        # even when the shipped snapshot is thin.
+        from decimal import Decimal
+        spare = db.get(YYModelCatalog, "yy-v-test-magi-spare")
+        if spare is None:
+            db.add(YYModelCatalog(
+                variant_id="yy-v-test-magi-spare", family="magi-2", label="测试用 MAGI 备用",
+                status="available", resolution="1080p", max_prompt_chars=20000,
+                price_yuan=Decimal("3.95"), durations=[4, 5, 10, 15, 30],
+                ratios=["9:16", "16:9", "1:1"], max_images=10, max_videos=3, max_audios=5,
+                aliases=["yy-v-test-magi-spare"], meta={},
+            ))
+            db.commit()
+
+        # The local catalog snapshot may lag the live plaza, so assert the contract rather than
+        # a specific id: whichever MAGI model is available must serve the 1080p request.
+        first = select_yy_candidates(db, requested_model_id="yy-v-m18k", allowed_families=["magi-2"],
+                                     resolution="1080p", tier_scoped=True, **req)
+        assert first, "1080p 必须有候选"
+        assert {c.family for c in first} == {"magi-2"}
+        assert all(c.resolution == "1080p" for c in first)
+        if db.get(YYModelCatalog, "yy-v-m18k") is not None:
+            assert first[0].variant_id == "yy-v-m18k", "默认型号可用时必须排第一"
+
+        chosen = first[0].variant_id
+        db.get(YYModelCatalog, chosen).status = "unavailable"
+        db.commit()
+        fallback = select_yy_candidates(db, requested_model_id="yy-v-m18k", allowed_families=["magi-2"],
+                                        resolution="1080p", tier_scoped=True, **req)
+        assert fallback, "必须能在家族内顺延"
+        assert all(c.variant_id != chosen for c in fallback)
+        assert {c.family for c in fallback} == {"magi-2"}
+        assert all(c.resolution == "1080p" for c in fallback)
+    finally:
+        db.close()
+
+
+def test_hd_tier_is_hidden_from_picker_but_usable_via_api(client):
+    """页面不展示 1080p 档，但接口可用；队列徽标只给显式标记的档位。"""
+    from app.core.database import SessionLocal
+    from app.models.entities import PlatformConfig
+
+    db = SessionLocal()
+    try:
+        engines = {e["id"]: e for e in db.get(PlatformConfig, "engines").value}
+        hd = engines["hd"]
+        assert hd.get("hidden") is True, "工作台档位选择器要过滤掉它"
+        assert hd.get("badge_in_queue") is True, "任务队列要能显示档位名"
+        # 其它档位不带这两个标记，页面与队列行为保持不变
+        for other in ("high", "fast", "sofa_rep_pro"):
+            assert not engines[other].get("hidden")
+            assert not engines[other].get("badge_in_queue")
+    finally:
+        db.close()
+
+
+def test_seed_backfills_and_enables_env_keyed_tool(tmp_path, monkeypatch):
+    """Adding a key to .env after the DB exists must also switch that tool on."""
+    db_file = tmp_path / "seed_backfill.sqlite3"
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{db_file}")
+    monkeypatch.setenv("ARK_API_KEY", "ark-test-key-12345678")
+    monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("MEDIA_DIR", str(tmp_path / "data/media"))
+    monkeypatch.setenv("ASSETS_CACHE_DIR", str(tmp_path / "data/cache"))
+
+    from sqlalchemy import select
+
+    from app.core import database as db_mod
+    from app.core.config import reload_settings
+    from app.core.seed import _seed_model_tools
+    from app.models.entities import ModelTool
+
+    reload_settings()
+    db_mod.reset_engine(f"sqlite:///{db_file}")
+    db_mod.init_db()
+    with db_mod.SessionLocal() as db:
+        # Simulate a database first booted without ARK_API_KEY: row exists, key empty, disabled.
+        db.add(ModelTool(
+            code="ark-deepseek-v4-flash", name="DeepSeek V4 Flash", category="llm_multimodal",
+            provider="openai_relay", model_name="deepseek-v4-1-flash-261017",
+            base_url="", api_key_encrypted="", enabled=False,
+        ))
+        db.commit()
+        _seed_model_tools(db)
+        db.commit()
+        row = db.scalars(select(ModelTool).where(ModelTool.code == "ark-deepseek-v4-flash")).first()
+        assert row is not None
+        assert row.api_key_encrypted, "the key from .env should be backfilled"
+        assert row.enabled is True, "a row enabled only by a missing key must switch on"
+
+
+@pytest.mark.parametrize("plaza_result", ["paused", "active", "failed"])
+def test_api_listing_does_not_revive_a_paused_model(client, monkeypatch, plaza_result):
+    from app.core.database import SessionLocal
+    from app.models.entities import YYModelCatalog
+    from app.providers import yy_client
+
+    class Response:
+        status_code = 200
+        def json(self):
+            return {"data": [{"id": "yy-v-z02g", "media_type": "video", "series": "Seedance 2.5"}]}
+    monkeypatch.setattr(yy_client, "_get", lambda *a, **kw: Response())
+    def plaza(**kw):
+        if plaza_result == "failed":
+            raise RuntimeError("plaza unavailable")
+        return {"yy-v-z02g": {"disabled": plaza_result == "paused", "disabledReason": "$undefined"}}
+    monkeypatch.setattr(yy_client, "_plaza_models", plaza)
+    with SessionLocal() as db:
+        row = db.get(YYModelCatalog, "yy-v-z02g")
+        row.status = "unavailable"
+        db.commit()
+        result = yy_client._sync_from_v1_models_api(db)
+        assert db.get(YYModelCatalog, "yy-v-z02g").status == ("available" if plaza_result == "active" else "unavailable")
+        assert result["availability_verified"] == (plaza_result != "failed")
+
+
+def test_standard_1080p_uses_same_magi_plan_as_hd(client, monkeypatch):
+    import app.api.v1.tasks as tasks_mod
+    from app.core.database import SessionLocal
+    from app.models.entities import Task
+    from app.providers.registry import get_tool
+
+    monkeypatch.setattr(tasks_mod, "dispatch_next_pending_step", lambda task_id: None)
+    upload = client.post("/api/v1/uploads", files={"file": ("p.png", _make_png_bytes(), "image/png")})
+    for tier, resolution, expected in [("high", "1080p", "yy-v-m18k"), ("hd", "1080p", "yy-v-m18k"),
+                                       ("high", "720p", "yy-v-z02g")]:
+        response = client.post("/api/v1/tasks", json={"mode": "avatar", "product_name": "test",
+            "image_asset_ids": [upload.json()["asset_id"]], "engine_tier": tier,
+            "params": {"duration": 15, "ratio": "9:16", "resolution": resolution, "language": "英文"}})
+        assert response.status_code == 200, response.text
+        with SessionLocal() as db:
+            snap = db.get(Task, response.json()["id"]).input_snapshot
+            assert snap["video_model_id"] == expected
+            assert snap["params"]["resolution"] == resolution
+            if resolution == "1080p":
+                assert snap["video_families"] == ["magi-2"]
+                assert get_tool(db, expected).provider == "yingyue"
+
+
+def test_plaza_pause_flags_are_preserved(monkeypatch):
+    import httpx
+    from app.providers import yy_client
+    row = {"id": "yy-v-testpaused", "disabled": True, "disabledReason": "暂停服务"}
+    html = "self.__next_f.push([1," + json.dumps(json.dumps(row)) + "])"
+    monkeypatch.setattr(yy_client, "_get", lambda *a, **kw: httpx.Response(200, text=html,
+        request=httpx.Request("GET", yy_client.PLAZA_URL)))
+    parsed = yy_client._plaza_models()
+    assert yy_client._plaza_disabled(parsed[row["id"]])
+    assert not yy_client._plaza_disabled({"disabled": "$undefined", "disabledReason": "$undefined"})
+
+
+def test_v32_face_visible_narration_multi_hand_guard_scene_dedup_and_ass_margin(tmp_path):
+    """Verify V3.2 universal anti-glitch & generalization fixes:
+    1. Off-camera narration on visible-person shots NEVER emits '脸在画外不入画', explicitly preserves face visibility.
+    2. Ambiguous 'Hands enter from left and right' (4-hand deformity) is caught as critical and sanitized to single-person 2 hands.
+    3. _resolve_effective_scene_setting strips legacy conflicting furniture & deduplicates overlapping ref/r1 descriptions.
+    4. _format_rigid_and_soft_rules strips underside/hidden-face features (non-slip bottom dots) from front rigid locks.
+    5. _build_direct_product_refs prioritizes clean_studio_product over dimension_reference charts when truncating.
+    6. _build_tiktok_ass_file places vertical HookTop at 7.5% (clearing seated foreheads) and preserves strict CTA zero-overlap.
+    """
+    from types import SimpleNamespace
+    from app.pipelines.sofa_replicate import (
+        SOFA_MARKET_PLAYBOOK,
+        _audit_rep_script,
+        _build_direct_product_refs,
+        _compile_native_multishot_prompt,
+        _compile_single_shot_prompt,
+        _format_rigid_and_soft_rules,
+        _resolve_effective_scene_setting,
+        _sanitize_rep_shots_deterministic,
+    )
+    from app.providers.local_tools import _build_tiktok_ass_file
+
+    # 1. Ambiguous multi-hand detection + deterministic sanitization + face framing lock
+    script = {
+        "shots": [
+            {
+                "shot_no": 1,
+                "start_sec": 0.0,
+                "end_sec": 3.5,
+                "duration_sec": 3.5,
+                "shot_routing_class": "macro_proof",
+                "keyframe_mode": "clean_product_scene",
+                "video_motion_prompt": "Fixed camera. Spatial anchor: Hands enter from left and right frame and press down on the cushion.",
+                "voiceover_line": "Instant cloud comfort on any chair.",
+                "sound_design": {"on_camera_speaking": False, "foley_cue": "Soft fabric press"},
+            },
+            {
+                "shot_no": 2,
+                "start_sec": 3.5,
+                "end_sec": 8.5,
+                "duration_sec": 5.0,
+                "shot_routing_class": "human_interaction",
+                "keyframe_mode": "aligned_start_pose",
+                "video_motion_prompt": "Fixed camera. Woman is seated squarely on the front of the cushion and closes her eyes smiling.",
+                "voiceover_line": "Plush lumbar support that makes every afternoon effortless.",
+                "sound_design": {"on_camera_speaking": False, "foley_cue": "Gentle rocking creak"},
+            },
+            {
+                "shot_no": 3,
+                "start_sec": 8.5,
+                "end_sec": 15.0,
+                "duration_sec": 6.5,
+                "shot_routing_class": "space_dolly",
+                "keyframe_mode": "clean_product_scene",
+                "video_motion_prompt": "Slow pan across complete setup.",
+                "voiceover_line": "Plus the non slip bottom and straps keep it perfectly in place every single day upgrade your favorite rocking chair right now today!",
+                "sound_design": {"on_camera_speaking": False, "foley_cue": "Calm room tone"},
+            },
+        ]
+    }
+    issues = _audit_rep_script(script, duration=15, human_presence="local_talent", language="英文")
+    assert any(i["severity"] == "critical" and i["shot_no"] == 1 for i in issues)
+    assert any(i.get("needs_auto_fix") and i["shot_no"] == 3 for i in issues)
+
+    _sanitize_rep_shots_deterministic(script["shots"], human_presence="local_talent")
+    assert "two hands total of the same person" in script["shots"][0]["video_motion_prompt"]
+    assert "full face and upper body clearly visible" in script["shots"][1]["video_motion_prompt"]
+
+    # 2. Scene dedup + legacy chair conflict stripping + underside lock filtering
+    r0 = {
+        "style_blueprint": {
+            "ref_scene_vibe": "Bright indoor living space with floor-to-ceiling windows overlooking a city skyline, warm sunlight, white wooden rocking chair",
+            "talent_mode_detected": "local_talent",
+        }
+    }
+    r1 = {
+        "product_identity": "Warm beige tufted rocking chair cushion set",
+        "primary_color_version": "warm beige",
+        "support_object_needed": "Classic walnut wooden rocking chair",
+        "rigid_lock_parts": [
+            "Tufting pattern (4x2 back, 2x2 seat)",
+            "Non-slip dotted texture on the bottom",
+            "Warm beige matte fabric",
+        ],
+        "deformable_physics_parts": ["Realistic foam compression and rebound"],
+        "market_cultural_fit": {
+            "living_room_setting": "Bright indoor living space with floor-to-ceiling windows overlooking a city skyline, warm sunlight, light oak floor",
+        },
+        "primary_image_index": 1,
+        "image_roles": [
+            {"index": 1, "role": "primary_product_in_use", "keep": "main chair", "exclude": "text"},
+            {"index": 2, "role": "dimension_reference", "keep": "dims", "exclude": "text, dimensions, arrows, lines"},
+            {"index": 3, "role": "detail_features", "keep": "straps", "exclude": "text, circular inset borders"},
+            {"index": 4, "role": "clean_studio_product", "keep": "clean cushion", "exclude": "white background"},
+        ],
+    }
+    eff_scene = _resolve_effective_scene_setting("follow_ref_vibe", r0, r1, SOFA_MARKET_PLAYBOOK["US"])
+    assert "white wooden rocking chair" not in eff_scene.lower()
+    assert eff_scene.lower().count("city skyline") == 1  # No duplicate concatenation!
+
+    rigid_txt, _ = _format_rigid_and_soft_rules(r1)
+    assert "dotted" not in rigid_txt.lower()
+    assert "Tufting pattern" in rigid_txt
+
+    # 3. Clean-image priority ordering (clean_studio_product index 4 must NOT be truncated when max_images=3!)
+    fake_assets = []
+    for idx in range(1, 5):
+        fp = tmp_path / f"prod_{idx}.jpg"
+        fp.write_bytes(b"img")
+        fake_assets.append(SimpleNamespace(id=f"asset_{idx}", file_path=str(fp), tos_key=None))
+    _, _, preview = _build_direct_product_refs(fake_assets, r1, max_images=3, start_index=1)
+    picked_ids = [p["asset_id"] for p in preview]
+    assert picked_ids[0] == "asset_1"
+    assert "asset_4" in picked_ids  # Clean zero-text studio image promoted ahead of dimension_reference!
+    assert "asset_2" not in picked_ids
+
+    # 4. Compiled prompts NEVER emit '脸在画外不入画', and preserve full face visibility on human shots
+    r2 = {"talent_profile": "American woman in sage green knit cardigan", "shots": script["shots"]}
+    profile_25 = {"family": "seedance_25", "native_audio": True, "native_multishot": True, "max_shots": 4, "prompt_style": "full_director_zh_en"}
+    multi_prompt = _compile_native_multishot_prompt(
+        model_profile=profile_25,
+        duration=15,
+        ratio="9:16",
+        language="英文",
+        market_info=SOFA_MARKET_PLAYBOOK["US"],
+        sofa_type_label="成品款",
+        human_presence="local_talent",
+        audio_strategy="native_vo_and_foley",
+        voiceover_enabled=True,
+        r0=r0,
+        r1=r1,
+        r2=r2,
+        shots=script["shots"],
+        ref_manifest=["- @图片1 ：主锚点"],
+        scene_strategy="follow_ref_vibe",
+    )
+    assert "脸在画外不入画" not in multi_prompt
+    assert "保持完整清晰露脸" in multi_prompt
+
+    single_prompt = _compile_single_shot_prompt(
+        model_profile=profile_25,
+        shot=script["shots"][1],
+        ratio="9:16",
+        language="英文",
+        market_info=SOFA_MARKET_PLAYBOOK["US"],
+        human_presence="local_talent",
+        use_native_vo=True,
+        r1=r1,
+        r2=r2,
+        ref_manifest=["- @图片1 ：首帧"],
+    )
+    assert "脸在画外不入画" not in single_prompt
+    assert "保持完整清晰露脸" in single_prompt
+
+    # 5. Vertical ASS HookTop MarginV clears foreheads (7.5% of 1280 = 96px, well above 13% = 166px)
+    ass_path = _build_tiktok_ass_file(
+        tmp_path / "v32.ass",
+        width=720,
+        height=1280,
+        timeline_shots=[
+            {"shot_no": 1, "timeline_start": 0.0, "timeline_end": 7.5, "hook_text": "Relax in Style", "voiceover_text": "Cloud comfort."},
+            {"shot_no": 2, "timeline_start": 7.5, "timeline_end": 15.0, "hook_text": "Shop Today", "voiceover_text": "Upgrade your chair."},
+        ],
+        total_sec=15.0,
+        cta_card={"headline": "Upgrade Now", "offer": "Ready to Ship", "button": "Shop ↓"},
+    )
+    ass_txt = ass_path.read_text(encoding="utf-8")
+    hook_style_line = next(ln for ln in ass_txt.splitlines() if ln.startswith("Style: HookTop,"))
+    hook_margin_v = int(hook_style_line.split(",")[-2])
+    assert 80 <= hook_margin_v <= 110
+
+
+def test_v32_single_pass_primary_cutout_and_master_anchor_redraw_sync(client, monkeypatch):
+    """Verify V3.2 single_pass end-to-end fixes:
+    1. Step 3 removes background from Step 1's primary_image_index (not blind index 0).
+    2. Redrawing in single_pass (master_anchor_only) updates master_anchor_asset_id AND Step 4 actually uses the new image!
+    3. Task DTO exposes generation_mode/human_presence/scene_strategy and approve-keyframes accepts script_direct.
+    """
+    _install_fake_providers(monkeypatch)
+    # Authenticate cleanly against the isolated test SQLite DB using seeded admin account
+    from app.core.config import get_settings
+    s = get_settings()
+    login_res = client.post("/api/v1/auth/login", json={"email": s.ADMIN_EMAIL, "password": s.ADMIN_PASSWORD})
+    assert login_res.status_code == 200, login_res.text
+
+    # Upload 2 distinct product images; fake Step 1 marks image #2 as primary_image_index!
+    up1 = client.post("/api/v1/uploads", files={"file": ("dim_chart.png", _make_png_bytes((220, 220, 220)), "image/png")})
+    up2 = client.post("/api/v1/uploads", files={"file": ("hero_front.png", _make_png_bytes((40, 120, 200)), "image/png")})
+    assert up1.status_code == 200 and up2.status_code == 200
+    a1_id, a2_id = up1.json()["asset_id"], up2.json()["asset_id"]
+
+    cutout_seen_bytes: list[bytes] = []
+    import app.pipelines.sofa_replicate as sr
+    orig_rmbg = sr.remove_background
+
+    def spy_rmbg(raw_bytes: bytes, prefer_rembg: bool = True):
+        cutout_seen_bytes.append(raw_bytes)
+        return orig_rmbg(raw_bytes, prefer_rembg=False)
+
+    monkeypatch.setattr("app.pipelines.sofa_replicate.remove_background", spy_rmbg)
+
+    orig_llm = sr.invoke_llm
+
+    def llm_prim2(primary, fallbacks, *, system_instruction, user_text, **kw):
+        res = orig_llm(primary, fallbacks, system_instruction=system_instruction, user_text=user_text, **kw)
+        if "视觉总监" in system_instruction and isinstance(res.get("json"), dict):
+            res["json"]["primary_image_index"] = 2
+            res["json"]["image_roles"] = [
+                {"index": 1, "role": "dimension_reference", "keep": "dims", "exclude": "text, dimensions, arrows"},
+                {"index": 2, "role": "clean_studio_product", "keep": "hero sofa", "exclude": "white bg"},
+            ]
+        return res
+
+    monkeypatch.setattr("app.pipelines.sofa_replicate.invoke_llm", llm_prim2)
+
+    vid_ref_paths: list[list[str]] = []
+    from app.providers.yy_client import YingyueVideoClient
+    orig_yy = YingyueVideoClient.generate_video
+
+    def spy_yy(self, db, **kwargs):
+        vid_ref_paths.append([str(p) for p, _ in (kwargs.get("image_paths") or [])])
+        return orig_yy(self, db, **kwargs)
+
+    monkeypatch.setattr(YingyueVideoClient, "generate_video", spy_yy)
+
+    create = client.post(
+        "/api/v1/tasks",
+        json={
+            "mode": "clone",
+            "product_name": "测试沙发",
+            "image_asset_ids": [a1_id, a2_id],
+            "blueprint_id": "bp_spill_wipe",
+            "target_region": "US",
+            "human_presence": "auto_match_ref",
+            "scene_strategy": "follow_ref_vibe",
+            "generation_mode": "single_pass",
+            "pause_before_render": True,
+        },
+    )
+    assert create.status_code == 200, create.text
+    tid = create.json()["id"]
+    paused = client.get(f"/api/v1/tasks/{tid}").json()
+    assert paused["status"] == "paused"
+    assert paused["generation_mode"] == "single_pass"
+    assert paused["scene_strategy"] == "follow_ref_vibe"
+    assert paused["human_presence"] == "auto_match_ref"
+
+    # Step 3 must have cut out image #2 (primary_image_index=2), NOT image #1!
+    assert len(cutout_seen_bytes) == 1
+    from PIL import Image as _PilImg
+    import io as _io
+    px = _PilImg.open(_io.BytesIO(cutout_seen_bytes[0])).convert("RGB").getpixel((10, 10))
+    assert px[2] > px[0] + 80  # Blue-dominant hero_front (40, 120, 200), NOT gray dim_chart (220, 220, 220)!
+
+    s3_before = next(s for s in paused["steps"] if s["step_key"] == "rep_step3_keyframe_fusion")["output_contract"]
+    old_master_id = s3_before["master_anchor_asset_id"]
+
+    # Redraw master anchor -> must update master_anchor_asset_id AND all shared keyframes!
+    red = client.post(f"/api/v1/tasks/{tid}/shots/1/redraw-keyframe", json={"prompt_note": "warmer golden sunlight"})
+    assert red.status_code == 200, red.text
+    new_master_id = red.json()["keyframe"]["asset_id"]
+    assert new_master_id != old_master_id
+
+    after_red = client.get(f"/api/v1/tasks/{tid}").json()
+    s3_after = next(s for s in after_red["steps"] if s["step_key"] == "rep_step3_keyframe_fusion")["output_contract"]
+    assert s3_after["master_anchor_asset_id"] == new_master_id
+    assert all(kf["asset_id"] == new_master_id for kf in s3_after["fused_keyframes"])
+
+    # Approve -> Step 4 must feed the NEW redrawn master anchor path as @图片1!
+    appr = client.post(f"/api/v1/tasks/{tid}/approve-keyframes", json={"shots": []})
+    assert appr.status_code == 200, appr.text
+    done = client.get(f"/api/v1/tasks/{tid}").json()
+    assert done["status"] == "completed"
+    assert len(vid_ref_paths) == 1
+    assert new_master_id in vid_ref_paths[0][0]

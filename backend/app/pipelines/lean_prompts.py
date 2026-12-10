@@ -1,179 +1,286 @@
-"""Commercial-Brain + Director-Eye Prompt Engineering strictly aligned with lean-minimal-v2.md (step0 - step5 + step_final)."""
+"""Official Lean v20261208 Prompt Engineering loader, production parameter normalizer, and step_final prompt builder.
+
+Loads verbatim PE Markdown files from `prompts/anchor/lean/v20261208/` (kept byte-identical to
+`ai_for_ads/prompts/anchor/lean/v20261208/` at its current HEAD), normalizes full `anchor-four-v1`
+production settings (4 locked fields + 2 fixed fields + 25 defaults), and builds the
+`step_final` Seedance prompt from the four image-pool roles step2 defines.
+"""
 from __future__ import annotations
 
+import json
 import re
+from copy import deepcopy
+from pathlib import Path
 from typing import Any
 
+from app.core.config import get_settings
+
+LEAN_PROMPT_SET = "anchor/lean/v20261208"
+
+PE_FILES: dict[str, str] = {
+    "step0": "step0_客户资料整理.md",
+    "step1": "step1_商品理解.md",
+    "step2": "step2_编剧.md",
+    "step3": "step3_编剧快修.md",
+    "step4": "step4_导演.md",
+    "step5": "step5_导演快修.md",
+}
+
+DEFAULT_CLOSING = "请严格遵循系统指令，直接输出本阶段要求的 JSON 对象。"
+STEP3_CLOSING = "请按审修指令审核并直接输出修订后的完整合法 JSON 稿件，不要附改动说明、替换列表或 Markdown 代码围栏。"
+STEP4_CLOSING = (
+    "请严格遵循系统指令第五节「输出要求」，**只输出**包含以下两个键的合法 JSON 对象"
+    "（不要附加分析、Markdown 围栏或多余字段）：\n"
+    '1. `"详细分镜剧本"`：完整 Markdown 字符串（含 `### 全片设定` 及所有 `### 镜头01｜...` 段落，每镜恰好 `- 画面：`、`- 台词：`、`- 拍摄：` 三项）。\n'
+    '2. `"创作资产补充建议"`：数组（沿用编剧稿，无补充建议时输出 `[]`）。'
+)
+STEP5_CLOSING = (
+    "请严格遵循系统指令第五节「输出」，**只输出**包含 `详细分镜剧本` 和 `重做反馈落实情况` 两个键的合法 JSON 对象；"
+    "前者是完整自足的 Markdown 字符串，后者按反馈逐条写处理结果，不要附加 Markdown 代码围栏或额外说明。"
+)
+
 # ==============================================================================
-# Commercial Conversion & Director Rhythm Persona (User Requirement 3.2)
+# Full Normalized Production Settings (`anchor-four-v1`, aligned with ai_for_ads/scripts/production.py)
 # ==============================================================================
-COMMERCIAL_DIRECTOR_DNA = """
-【核心专家素养】
-你兼具三大顶级能力：
-1. 懂营销转化的「商业编导脑」：深刻理解北美/欧洲/中东/日韩/东南亚各国消费者人文与跨境电商 TikTok 信息流转化规律，对「为什么这一秒能留住人不划走（视觉锚点/痛点共鸣/反差悬念）」以及「为什么这个镜头能直接促单（真实使用证明/消解顾虑/即时利益感）」具备极强判断力。
-2. 懂画面节奏的「导演/剪辑眼」：精准掌控景别变化、全身物理调度、画外身体状态、手部接触与承托、口播语速与切点接续，绝不出现物理穿帮、动作断裂或空洞广告词。
-3. AI 视频生成专家意识：只写视频生成模型（Seedance 2.5 / 2.0）能稳定执行的物理动作、宏观光线与镜头边界，坚决杜绝模型无法还原的微观噪点与虚构商品能力。
-"""
+LOCKED_PRODUCTION_FIELDS = ("视频时长", "清晰度", "画幅", "语音语言")
+FIXED_PRODUCTION_FIELDS = {"是否生成音频": "是", "主播是否出镜": "是"}
 
-STEP0_SYSTEM_PROMPT = f"""你是跨境电商视频平台的 step0「客户资料整理」专家。严格遵循 lean-minimal-v2.md 规范。
-{COMMERCIAL_DIRECTOR_DNA}
+PRODUCTION_DEFAULTS: dict[str, Any] = {
+    "视频用途": "TikTok商品广告",
+    "出镜范围": "自动",
+    "主播是否穿戴": "自动",
+    "主播是否口播": "是",
+    "画风": "真人感",
+    "全片听感": "现场听感",
+    "声画方式": "自动",
+    "口播量": "高密度",
+    "口播文本": "",
+    "台词逐字锁定": "否",
+    "声音模式": "正常",
+    "整体光影氛围": "阳光明媚、明亮通透",
+    "剪辑方式": "多镜自主",
+    "互动强度": "剧烈",
+    "是否加字幕": "否",
+    "字幕形式": "简短卖点",
+    "字幕语言": "自动",
+    "是否加音乐": "否",
+    "是否加环境底声": "否",
+    "是否加动作音": "否",
+    "是否加独立笑声": "否",
+    "说明语言": "中文",
+    "商品展示版本": [],
+    "行动引导": "自动",
+    "拍摄与声音限制": [],
+}
 
-【职责】
-把客户输入的混杂文字拆成「客户要求、商品事实、卖点与声明、操作流程」；逐张观察混合图片池，给每张图给出暂定角色和颜色。
-
-【硬性边界】
-- 不能做：不判断卖点真假；不把商品页宣传语当成客户创作要求；不凭常识补造未提及的操作步骤；不因为颜色不同就把同款拆成不同商品；不重排图片顺序；不造 matching-NN 编号。
-- 一定要做：每条保留原文；每张图固定按输入顺序给 index（从 1 开始）、可见内容、颜色、暂定角色（商品主体|商品细节|使用状态|搭配物|其他|不确定）、置信度（高|中|低）；商品与搭配同图时按「商品主体」处理并在可见内容中记下搭配物；图文冲突或不确定写入「疑点」。
-
-【严格输出 JSON 结构】（只输出单个 JSON 对象，不含 Markdown 解释）：
-{{
-  "客户要求": [{{"内容": "", "类型": "要求|重点|固定", "原文": "", "来源": "创作要求"}}],
-  "商品事实": [{{"内容": "", "原文": "", "来源": "商品详情"}}],
-  "卖点与声明": [{{"内容": "", "原文": "", "类型": "客户卖点|资料声明|效果主张", "来源": "商品详情"}}],
-  "操作流程": [{{"操作对象": "", "动作与路径": "", "操作位置": "", "完成状态": "", "原文": ""}}],
-  "图片清单": [{{"index": 1, "可见内容": "", "颜色": "", "暂定角色": "商品主体|商品细节|使用状态|搭配物|其他|不确定", "置信度": "高|中|低"}}],
-  "疑点": [{{"内容": "", "来源": ""}}]
-}}
-"""
-
-STEP1_SYSTEM_PROMPT = f"""你是跨境电商视频平台的 step1「商品理解」专家。严格遵循 lean-minimal-v2.md 规范。
-{COMMERCIAL_DIRECTOR_DNA}
-
-【职责】
-核对商品图片与 step0 整理稿，确认商品事实与款色，整理高转化卖点（≤6 项），最终决定单图片池中每张图的角色（商品参考图 / 搭配参考 / 其他），全部使用原始图片序号（1,2,3...）。
-
-【硬性边界】
-- 不能做：不因为商品和搭配同图就标不确定或放弃商品图；不把搭配物算进商品组成；不因为颜色不同就当不同商品；不因为图片或规格无支撑就删除或降级客户声明或放进「禁写」；不把模型自行推导的能力写成卖点；不造 matching-NN；不替 step2 选主播/场地/镜头。
-- 一定要做：写清「商品.款色.颜色」每个颜色对应的实际图片序号与可见区分特征；写清「商品.详细描述」让 step2 不回看原图就能精准写画面；「商品.外观约束」仅收可见事实支持的稳定特征；商品和搭配同图时可同时入「商品参考图」与「搭配参考」；图文冲突只记入「疑点」，正文按客户口径保留。
-
-【严格输出 JSON 结构】：
-{{
-  "商品": {{
-    "名称": "",
-    "款色": {{"款": "", "颜色": [{{"名称": "", "图片序号": [1, 2], "区分特征": ""}}]}},
-    "详细描述": "",
-    "外观约束": [{{"特征": ""}}],
-    "操作步骤": [""],
-    "卖点": [{{"内容": "", "依据": "", "客户需求": "是|否", "边界": ""}}],
-    "禁写": [""]
-  }},
-  "图片角色": {{
-    "商品参考图": [1, 2],
-    "搭配参考": [{{"对象": "", "用途": "", "图片序号": [3]}}],
-    "其他": []
-  }},
-  "疑点": [{{"内容": "", "来源": ""}}]
-}}
-"""
-
-STEP2_SYSTEM_PROMPT = f"""你是跨境电商视频平台的 step2「商业编剧」专家。严格遵循 lean-minimal-v2.md 规范。
-{COMMERCIAL_DIRECTOR_DNA}
-
-【职责】
-将客户要求、step1 商品事实与款色、已选主播与基础穿搭、拍摄场地及四项锁定制作参数（清晰度、时长、画幅、语言），转化为极具留存力与促单力的可执行时间轴分镜与目标语言自然口播台词。
-
-【商业编导与时间轴规则】
-1. 黄金前 3 秒必须有强留存钩子（视觉结果/痛点直击/真实使用完成态），不得把枯燥准备步骤放在开场，准备步骤累计不超过总片长 1/4（除非客户明确要求完整流程并在「完整流程依据」留原句）。
-2. 必须精准落实目标语言所在国家/地区真实口语风格（美式 TikTok 口播自然有呼吸感、去翻译腔；英文单句语速不超过 3.3 词/秒）。
-3. 镜头必须从 0.0 秒连续覆盖到锁定片长结束，无空隙无重叠，镜号从 1 连续递增；每条口播起止秒严格落在所属镜头内。
-4. 明确本片选中颜色与「选用商品图序号」（来自 step1 选中颜色对应的商品参考图），「本片展示搭配.参考素材」只能填 step1 图片角色.搭配参考里的整数序号。
-5. 不能做：不重选主播/换场地/改四项锁定制作参数；不造图片编号；不编造禁写里的商品能力。
-
-【严格输出 JSON 结构】：
-{{
-  "本片设定": {{
-    "商品与版本": "款 + 选定颜色 + 开场状态 + 多色呈现方式",
-    "选中颜色": ["主色名称"],
-    "选用商品图序号": [1, 2],
-    "人物与造型": "主播身份 + 基础穿搭 + 与商品适配后的完整造型",
-    "场地与光线": "场地空间 + 活动区 + 全片宏观自然光线",
-    "客户要求的具体落实情况": [{{"要求": "", "镜号": [1], "未落实原因": ""}}],
-    "配时预算": {{
-      "准备步骤镜号": [],
-      "完整流程依据": "",
-      "客户结果窗口": [{{"要求": "", "镜号": 4, "开始秒": 11.0, "结束秒": 15.0}}]
-    }}
-  }},
-  "本片展示搭配": [{{"对象": "", "参考素材": [3], "使用关系": "", "保持要求": [""]}}],
-  "镜头": [
-    {{
-      "镜号": 1,
-      "开始秒": 0.0,
-      "结束秒": 3.0,
-      "商业意图": "说明这一秒为何能留人或为何促单",
-      "画面": "全身姿态、画外身体、双手动作路径、商品接触、切出状态",
-      "口播": [{{"文本": "目标语言自然台词", "开始秒": 0.3, "结束秒": 2.7, "声画方式": "出镜同步"}}],
-      "其他声画": "字幕/环境声/动作音",
-      "拍摄": "景别、机位、画框边界、光线",
-      "接续": "切出状态与下一镜接入承接"
-    }}
-  ]
-}}
-"""
-
-STEP3_SYSTEM_PROMPT = f"""你是跨境电商视频平台的 step3「导演快修（修 step2 编剧稿）」专家。严格遵循 lean-minimal-v2.md 规范。
-{COMMERCIAL_DIRECTOR_DNA}
-
-【职责】
-只审修 step2 编剧稿中会影响观众理解、削弱促单转化或容易在 AI 视频中穿帮的问题：
-1. 物理防穿帮：左右手位、双脚支撑、画外身体朝向、商品遮挡/贴身支撑前后关系、切镜前后状态连续性；
-2. 声画防穿帮：露脸口播必须开口同步、画外声脸不入画、英文语速不超 3.3 词/秒、时间轴无空隙重叠且严格覆盖总片长；
-3. 商业防漏项：核对客户要求与高转化结果窗口是否真实落地。
-
-【硬性边界】
-- 不改客户要求、商品事实、主播、场地、四项锁定制作参数；不推翻重编故事；
-- 不输出 diff、替换列表或改动说明，必须输出与 step2 同结构的**完整替换 JSON 修订稿**。
-"""
-
-STEP4_SYSTEM_PROMPT = f"""你是跨境电商视频平台的 step4「执行导演」专家。严格遵循 lean-minimal-v2.md 规范。
-{COMMERCIAL_DIRECTOR_DNA}
-
-【职责】
-将 step3 快修后的编剧稿扩写为视频生成模型（Seedance 2.5 / 2.0）可直接稳定执行的自足导演稿（Markdown 正文），保留已定的镜号、起止秒、台词原文与客户要求。
-
-【硬性边界】
-- 不能做：不改镜号/顺序/起止秒/台词原文；不改客户要求、商品事实、制作参数；不重选卖点/主播/场地；不写无用的肤质、发丝、细小褶皱、局部阴影或摄影机焦段参数；不能只写「画外/不入画」而不交代画外身体位置、朝向和支撑；不在正文中夹杂 Z001/C002/P001 等内部编码。
-- 一定要做：
-  - 正文以 `### 全片设定` 开头，写清用途、时长、画幅、清晰度、商品版本、主播与造型、场地与光线、商品外观约束、声音；
-  - 每镜标题严格格式：`### 镜头01｜0.00–3.00 秒｜镜头作用`；
-  - 每镜**恰好三项**：`- 画面：`（先全身调度+画外身体，再动作路径、接触结果、切出状态）、`- 台词：`（保留起止秒+原词+声画方式+字幕与声音）、`- 拍摄：`（景别、机位、画框边界、宏观光线及切镜省略说明）。
-  - 导演稿完全自足，直接送入 step5 或 step_final 执行。
-
-【严格输出 JSON 结构】：
-{{
-  "详细分镜剧本": "### 全片设定\\n\\n...\\n\\n### 镜头01｜0.00–3.00 秒｜...\\n\\n- 画面：...\\n- 台词：...\\n- 拍摄：...",
-  "镜头数": 4,
-  "自检摘要": "简要确认时间轴、声画、外观约束与促单窗口均已落实"
-}}
-"""
-
-STEP5_SYSTEM_PROMPT = f"""你是跨境电商视频平台的 step5「导演快修（重做反馈触发）」专家。严格遵循 lean-minimal-v2.md 规范。
-{COMMERCIAL_DIRECTOR_DNA}
-
-【职责】
-客户观看成片后提供了「重做反馈」，请你以 step4 的「详细分镜剧本」为唯一底稿，逐条落实客户修改意见（可改镜头、顺序、台词、动作、调度、商品特写或整段重写），同时保留用户未要求改动且表现良好的部分，保持总片长不变！
-
-【硬性边界】
-- 主播、场地、四项锁定制作参数（含总片长）不支持修改：若反馈要求修改这三项，不执行并在「重做反馈落实情况」中写明未支持原因；
-- 用户反馈与资料冲突时，以用户意见为准，不拿“资料不支持”驳回；
-- 不只输出 diff 或半稿，必须输出完整、自足、可直接交给 step_final 的修正版「详细分镜剧本」。
-
-【严格输出 JSON 结构】：
-{{
-  "详细分镜剧本": "### 全片设定\\n\\n...",
-  "重做反馈落实情况": [
-    {{"反馈": "", "处理": "", "镜号": [1, 2], "未修正原因": ""}}
-  ]
-}}
-"""
+PRODUCTION_ENUMS: dict[str, set[str]] = {
+    "视频用途": {"TikTok商品广告", "商品详情页宣传"},
+    "主播是否穿戴": {"是", "否", "自动"},
+    "主播是否口播": {"是", "否"},
+    "全片听感": {"现场听感", "广告片听感"},
+    "出镜范围": {"自动", "露脸", "半身", "全身", "仅手部", "局部身体"},
+    "声画方式": {"自动", "出镜同步", "同主播画外"},
+    "口播量": {"高密度", "适中", "少量"},
+    "台词逐字锁定": {"是", "否"},
+    "声音模式": {"正常", "无语音", "全静音"},
+    "剪辑方式": {"多镜自主", "一镜到底", "指定形式"},
+    "互动强度": {"剧烈", "适中", "轻柔", "无接触"},
+    "字幕形式": {"简短卖点", "逐字口播", "指定形式"},
+    "行动引导": {"自动", "不加", "指定内容"},
+    "是否加字幕": {"是", "否"},
+    "是否加音乐": {"是", "否"},
+    "是否加环境底声": {"是", "否"},
+    "是否加动作音": {"是", "否"},
+    "是否加独立笑声": {"是", "否"},
+}
 
 _INTERNAL_CODE_RE = re.compile(r"(?<![A-Za-z0-9-])[CZP]\d{3}(?![0-9-])")
 
 
+def lean_prompt_dir() -> Path:
+    return get_settings().root_path / "prompts" / LEAN_PROMPT_SET
+
+
+def load_lean_pe(stage: str) -> str:
+    """Load the exact verbatim v20261208 PE Markdown prompt for a Lean stage (step0..step5)."""
+    filename = PE_FILES.get(stage)
+    if not filename:
+        raise ValueError(f"Unsupported Lean PE stage: {stage}")
+    path = lean_prompt_dir() / filename
+    if not path.is_file():
+        raise FileNotFoundError(f"Missing v20261208 PE prompt file: {path}")
+    return path.read_text(encoding="utf-8").strip()
+
+
+def load_lean_chain_meta() -> dict[str, Any]:
+    path = lean_prompt_dir() / "chain.json"
+    if path.is_file():
+        return json.loads(path.read_text(encoding="utf-8"))
+    return {"mode": "anchor", "stages": ["step0", "step1", "step2", "step4"], "review": ["step2"], "spec": "v2", "redo": "step5"}
+
+
+def normalize_v2_production(
+    params: dict[str, Any] | None,
+    overrides: dict[str, Any] | None = None,
+    *,
+    warnings: list[str] | None = None,
+) -> dict[str, Any]:
+    """Normalize task params into the full `制作参数` package (anchor-four-v1).
+
+    `overrides` comes from the workbench form. Anything it sends that cannot be used is
+    appended to `warnings` instead of being dropped silently — a typo in a Chinese enum
+    value used to fall back to the default with no trace at all.
+    """
+    p = params or {}
+    duration = int(p.get("duration") or p.get("视频时长") or 15)
+    resolution = str(p.get("resolution") or p.get("清晰度") or "720p").strip().lower()
+    ratio = str(p.get("ratio") or p.get("画幅") or "9:16").strip()
+    language = str(p.get("language") or p.get("语音语言") or "英文").strip() or "英文"
+
+    rejected: list[str] = []
+
+    def _reject(reason: str) -> None:
+        rejected.append(reason)
+        if warnings is not None:
+            warnings.append(reason)
+
+    result = deepcopy(PRODUCTION_DEFAULTS)
+    result.update(FIXED_PRODUCTION_FIELDS)
+    result["视频时长"] = duration
+    result["清晰度"] = resolution
+    result["画幅"] = ratio
+    result["语音语言"] = language
+
+    # `params` carries the four locked video settings; only `overrides` is user free-form.
+    for src, report in ((p, False), (overrides or {}, True)):
+        if not isinstance(src, dict):
+            if report:
+                _reject("production_overrides 不是对象，已忽略")
+            continue
+        for k, v in src.items():
+            if k not in PRODUCTION_DEFAULTS:
+                if report:
+                    _reject(f"production_overrides 含未知字段「{k}」，已忽略")
+                continue
+            default = PRODUCTION_DEFAULTS[k]
+            if isinstance(default, list):
+                if isinstance(v, list) and all(isinstance(x, str) and x.strip() for x in v):
+                    result[k] = [x.strip() for x in v]
+                elif report:
+                    _reject(f"production_overrides「{k}」需为非空字符串数组，已忽略")
+            elif isinstance(v, str) and (k == "口播文本" or v.strip()):
+                if k not in PRODUCTION_ENUMS or v in PRODUCTION_ENUMS[k]:
+                    result[k] = v
+                elif report:
+                    _reject(f"production_overrides「{k}={v}」不在允许枚举内，已忽略")
+            elif report:
+                _reject(f"production_overrides「{k}」需为非空文本，已忽略")
+
+    # Re-assert fixed/locked fields
+    result.update(FIXED_PRODUCTION_FIELDS)
+    result["视频时长"] = duration
+    result["清晰度"] = resolution
+    result["画幅"] = ratio
+    result["语音语言"] = language
+    return result
+
+
+def apply_production_adjustments(
+    base_production: dict[str, Any], changes: Any
+) -> tuple[dict[str, Any], list[str]]:
+    """Apply step2's permitted non-locked `制作参数调整` and return (effective, warnings)."""
+    effective = deepcopy(base_production)
+    warnings: list[str] = []
+    if not changes:
+        return effective, warnings
+    if not isinstance(changes, dict):
+        warnings.append("step2 制作参数调整不是对象，已忽略")
+        return effective, warnings
+
+    protected = set(LOCKED_PRODUCTION_FIELDS) | set(FIXED_PRODUCTION_FIELDS)
+    for key, val in changes.items():
+        if key in protected:
+            warnings.append(f"制作参数调整试图修改锁定/固定项「{key}」，已拒绝并保持原值")
+            continue
+        if key not in PRODUCTION_DEFAULTS:
+            warnings.append(f"制作参数调整包含未知字段「{key}」，已忽略")
+            continue
+        default = PRODUCTION_DEFAULTS[key]
+        if isinstance(default, list):
+            if not isinstance(val, list) or any(not isinstance(x, str) or not x.strip() for x in val):
+                warnings.append(f"制作参数调整「{key}」需为非空字符串数组，已忽略")
+                continue
+            effective[key] = [x.strip() for x in val]
+        else:
+            if not isinstance(val, str) or (key != "口播文本" and not val.strip()):
+                warnings.append(f"制作参数调整「{key}」需为非空文本，已忽略")
+                continue
+            if key in PRODUCTION_ENUMS and val not in PRODUCTION_ENUMS[key]:
+                warnings.append(f"制作参数调整「{key}={val}」不在允许枚举内，已忽略")
+                continue
+            effective[key] = val
+
+    # Sound consistency guard
+    if effective.get("主播是否口播") == "是" and effective.get("声音模式") in {"无语音", "全静音"}:
+        effective["声音模式"] = "正常"
+        warnings.append("制作参数调整导致口播与声音模式冲突，已恢复声音模式=正常")
+    return effective, warnings
+
+
+def unescape_text(text: str) -> str:
+    raw = str(text or "")
+    if "\\n" in raw and "\n" not in raw:
+        raw = raw.replace("\\n", "\n")
+    return raw
+
+
+EMPTY_BRACKET_RE = re.compile(r"[（(][\s、，,；;·/|]*[)）]")
+
+
+_INTERNAL_NOTE_RE = re.compile(r"\s*受限：[^。]*。?")
+
+
 def strip_internal_codes(text: str) -> str:
-    cleaned = _INTERNAL_CODE_RE.sub("", text or "")
+    cleaned = _INTERNAL_NOTE_RE.sub("", unescape_text(text))
+    # "鹿鹿（Z001）" would otherwise leave "鹿鹿（）" behind once the code is removed.
+    cleaned = EMPTY_BRACKET_RE.sub("", cleaned)
+    # Tidy the gaps the removal leaves behind, matching ai_for_ads `public_reference_text`.
+    cleaned = re.sub(r"(?<=[\u4e00-\u9fff])[ \t]+(?=[：，。；、！？）])", "", cleaned)
+    cleaned = re.sub(r"(?<=[\u4e00-\u9fff])[ \t]+(?=[\u4e00-\u9fff])", "", cleaned)
+    cleaned = re.sub(r"[ \t]{2,}", " ", cleaned)
     cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
     return cleaned.strip()
+
+
+def _marks(rows: list[dict[str, Any]]) -> str:
+    return "、".join(f"@图片{row['number']}" for row in sorted(rows, key=lambda r: r["number"]))
+
+
+def _pool_lines(references: list[dict[str, Any]]) -> list[str]:
+    """Match ai_for_ads: one line per product view, with no repeated operation script."""
+    pool = [r for r in references if r["role"] == "pool"]
+    lines = []
+    for row in pool:
+        roles = set(row.get("roles") or [])
+        if not roles & {"primary", "supplement", "matching"}:
+            continue
+        notes = []
+        if roles & {"primary", "supplement"}:
+            notes.append("商品主参考" if "primary" in roles else "商品补充参考")
+            description = str(row.get("product_note") or row.get("usage") or "").strip().rstrip("。； ")
+            if description:
+                notes.append(description)
+        if "matching" in roles:
+            subject = str(row.get("note") or "指定搭配物")
+            if "参考对象：" in subject:
+                subject = subject.split("参考对象：", 1)[1]
+            subject = re.sub(r"（[^）]*）", "", subject.split("。")[0]).strip(" ，、")
+            notes.append("图里的" + (subject or "指定搭配物") + "是本片搭配物")
+        lines.append(f"- @图片{row['number']} ：{'；'.join(notes)}。")
+    others = [r for r in pool if "other" in (r.get("roles") or [])]
+    if others:
+        lines.append(f"- {_marks(others)} ：环境参考，不作为商品或搭配依据。")
+    return lines
 
 
 def build_step_final_prompt(
@@ -181,28 +288,40 @@ def build_step_final_prompt(
     director_script: str,
     references: list[dict[str, Any]],
 ) -> str:
-    """Assemble final Seedance prompt with deduplicated reference numbering (host -> products -> room -> matching -> audio)."""
-    lines: list[str] = []
+    """
+    Assemble the final Seedance prompt per lean/v20261208 step2's documented grouping.
+
+    `references` carries one entry per uploaded medium, numbered in request order:
+    - {"number": N, "role": "host" | "room" | "voice", ...}
+    - {"number": N, "role": "pool", "index": pool_index,
+       "roles": ["primary"|"supplement"|"matching"|"other"], "note", "product_note", "usage"}
+
+    Every pool image ships exactly once; its line states the role step1/step2 gave it.
+    """
     hosts = [r for r in references if r["role"] == "host"]
     rooms = [r for r in references if r["role"] == "room"]
-    products = [r for r in references if r["role"] in {"product", "product_and_matching"}]
-    matchings = [r for r in references if r["role"] in {"matching", "product_and_matching"}]
     voices = [r for r in references if r["role"] == "voice"]
 
+    # Emitted in @图片N order: pool first (its index is the upload index), then host, room.
+    lines: list[str] = _pool_lines(references)
     if hosts:
-        lines.append(f"- @图片{hosts[0]['number']} ：主播身份与基础造型参考；仅参考身份、脸型、肤色、发型与体态，服装与表演按导演稿执行。")
-    if products:
-        marks = "、".join(f"@图片{p['number']}" for p in products)
-        lines.append(f"- {marks} ：商品参考，只参考商品结构、款式、材质与选中颜色；不带入原图多余文字、尺寸标注或无关背景。")
+        lines.append(
+            f"- {_marks(hosts)} ：主播身份与基础造型参考；"
+            "只参考身份、脸型、肤色、发型与体态，服装和表演按导演稿执行。"
+        )
     if rooms:
-        marks = "、".join(f"@图片{r['number']}" for r in rooms)
-        lines.append(f"- {marks} ：拍摄场地参考；只参考空间结构、材质与自然光线，不带入图中未在导演稿出现的人物或道具。")
-    for m in matchings:
-        extra = "（同时作为商品参考图，已去重仅上传一次）" if m["role"] == "product_and_matching" else ""
-        lines.append(f"- @图片{m['number']} ：搭配物参考{extra}；{m.get('note') or '按导演稿展示搭配关系与保持要求'}。")
+        lines.append(
+            f"- {_marks(rooms)} ：拍摄场地参考；只参考结构、材质、自然光，不带入图中没有的人物或道具。"
+        )
     if voices:
-        lines.append(f"- @音频{voices[0]['number']} ：主播音色参考；只参考音色与吐字特征，台词与情绪表演严格按导演稿执行。")
+        lines.append(f"- @音频{voices[0]['number']} ：主播音色参考；只参考音色、吐字，表演按导演稿执行。")
 
     clean_director = re.sub(r"\n{2,}", "\n", strip_internal_codes(director_script))
     ref_block = "\n".join(lines)
-    return f"{clean_director}\n\n### 本次参考素材清单（严格对应编号）\n{ref_block}\n"
+    tpl_path = get_settings().root_path / "prompts" / "common" / "step_final_视频生成.md"
+    if tpl_path.is_file():
+        tpl = tpl_path.read_text(encoding="utf-8").strip()
+        ref_section = tpl.replace("{参考素材清单}", ref_block)
+    else:
+        ref_section = f"# 本次参考素材\n\n{ref_block}"
+    return f"{clean_director}\n\n{ref_section}\n"

@@ -16,7 +16,7 @@ RUN set -eux; \
         sed -i 's|deb.debian.org|mirrors.aliyun.com|g' /etc/apt/sources.list; \
     fi; \
     apt-get update; \
-    apt-get install -y --no-install-recommends ffmpeg curl ca-certificates tzdata; \
+    apt-get install -y --no-install-recommends ffmpeg fonts-noto-cjk curl ca-certificates tzdata; \
     ln -snf /usr/share/zoneinfo/$TZ /etc/localtime && echo $TZ > /etc/timezone; \
     rm -rf /var/lib/apt/lists/*
 
@@ -26,6 +26,7 @@ RUN pip install --no-cache-dir -i https://mirrors.aliyun.com/pypi/simple/ --trus
 COPY backend /app/backend
 COPY frontend /app/frontend
 COPY config /app/config
+COPY prompts /app/prompts
 COPY .agents /app/.agents
 COPY assets /app/assets
 

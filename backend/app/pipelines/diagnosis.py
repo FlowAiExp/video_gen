@@ -25,12 +25,12 @@ DIAGNOSIS_SYSTEM_PROMPT = """你是企业级 AI 视频生产平台的「全链�
   - 如果只是镜头节奏、台词、动作、特写、穿帮或导演调度问题，而商品理解与选色正确 → 推荐从 `step5`（导演快修，直接修 step4 导演稿，极省成本）！
   - 如果商品颜色选错、搭配图识别错、核心卖点遗漏 → 推荐从 `step1` 或 `step2` 重跑；
   - 如果导演稿本身完全正确，只是视频模型渲染闪烁/口型漂移 → 推荐从 `step_final` 重跑或切换视频模型。
-- 对于 `img2vid`（场景运镜广告 · Remotion 4 运镜合成）：
+- 对于 `img2vid`（图生视频 · Remotion 4 运镜合成）：
   - 融图比例/抠图/背景氛围不搭 → 推荐 `i2v_scene_fusion`；
   - 文案/卖点/节奏/配音问题 → 推荐 `i2v_storyboard_tts`；
   - 融图与配音满意但字幕/安全区/Remotion 运镜渲染需重合成 → 推荐 `i2v_video_gen`（¥0 AI 视频费）。
 - 对于 `sofa_replicate`（沙发复刻）：
-  - 节奏拆解偏差 → `rep_step0_deconstruct`；人文卖点偏差 → `rep_step1_sofa_market`；台词/Hook 弱 → `rep_step2_script`；客厅融图沙发形变 → `rep_step3_keyframe_fusion`；动态生成问题 → `rep_step4_shot_video_tts`。
+  - 节奏拆解偏差 → `rep_step0_deconstruct`；人文卖点偏差 → `rep_step1_sofa_market`；台词/Hook 弱 → `rep_step2_script`；客厅融图沙发形变 → `rep_step3_keyframe_fusion`；动态生成/某单镜动作穿帮 → `rep_step4_shot_video_tts`（若仅单个镜头问题，务必在 `fix_instructions` 里标明 `recommended_shot_no` 整数镜头号，支持 0 浪费单镜重抽！）。
 
 【严格输出 JSON 结构】：
 {
@@ -47,6 +47,7 @@ DIAGNOSIS_SYSTEM_PROMPT = """你是企业级 AI 视频生产平台的「全链�
   "recommended_rerun_step": "必须填写该链路合法的 step_key",
   "fix_instructions": {
     "revision_feedback": "可直接传递给重跑步骤或 step5 的精准中文修改指令",
+    "recommended_shot_no": null,
     "parameter_suggestions": "如需调整模型/清晰度等建议"
   }
 }

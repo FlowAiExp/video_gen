@@ -1,0 +1,944 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FlowAI Studio · 企业管理中心</title>
+  <style>
+    :root {
+      --bg: #f7f9fc;
+      --surface: #ffffff;
+      --surface-2: #f8fafd;
+      --sidebar-bg: #091b36;
+      --sidebar-hover: rgba(255,255,255,0.06);
+      --sidebar-active: rgba(232,197,123,0.14);
+      --border: rgba(10,22,40,0.08);
+      --border-strong: rgba(10,22,40,0.14);
+      --text: #0a1628;
+      --text-sub: #42546d;
+      --text-muted: #7889a0;
+      --primary: #0b2245;
+      --primary-hover: #14376b;
+      --primary-soft: #f0f4fa;
+      --gold: #b8862d;
+      --gold-bright: #e8c57b;
+      --gold-deep: #8c6216;
+      --gold-soft: #fdfaf2;
+      --gold-border: rgba(184,134,45,0.34);
+      --green: #0d8a5f;
+      --green-soft: #f0faf6;
+      --green-border: rgba(13,138,95,0.22);
+      --rose: #c92a49;
+      --rose-soft: #fff5f6;
+      --rose-border: rgba(201,42,73,0.24);
+      --radius: 14px;
+      --shadow-sm: 0 1px 2px rgba(10,22,40,0.03), 0 6px 20px rgba(10,22,40,0.028);
+      --font: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Inter", "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: var(--font); background: var(--bg); color: var(--text); font-size: 13.5px; line-height: 1.55; -webkit-font-smoothing: antialiased; }
+    a { color: inherit; text-decoration: none; }
+    button, input, select { font-family: inherit; }
+
+    .layout { display: grid; grid-template-columns: 256px minmax(0, 1fr); min-height: 100vh; }
+    .sidebar {
+      background: linear-gradient(180deg, #091b36 0%, #0d2447 100%);
+      color: #dce7f5;
+      display: flex;
+      flex-direction: column;
+      padding: 18px 13px;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      border-right: 1px solid rgba(232,197,123,0.14);
+    }
+    .brand { display: flex; align-items: center; gap: 11px; padding: 4px 8px 16px; border-bottom: 1px solid rgba(232,197,123,0.14); margin-bottom: 12px; }
+    .brand-mark {
+      width: 34px; height: 34px; border-radius: 10px;
+      background: linear-gradient(135deg, #f1d28c 0%, #c48b28 100%);
+      color: #091b36; display: grid; place-items: center; flex-shrink: 0;
+      box-shadow: 0 6px 18px rgba(184,134,45,0.28);
+    }
+    .brand-title { font-weight: 800; font-size: 14.5px; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 170px; }
+    .brand-sub { font-size: 11px; color: #9db4d2; }
+
+    .nav-group { font-size: 10.5px; font-weight: 700; color: #7e97b8; text-transform: uppercase; letter-spacing: 0.7px; padding: 12px 10px 6px; }
+    .nav-btn {
+      width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 9.5px 11px; border-radius: 10px; border: none; background: transparent;
+      color: #cbdcf2; font-size: 13.2px; font-weight: 600; cursor: pointer;
+      transition: all 0.14s; margin-bottom: 3px; text-align: left;
+    }
+    .nav-btn:hover { background: var(--sidebar-hover); color: #fff; }
+    .nav-btn.active { background: var(--sidebar-active); color: #fff7e2; box-shadow: inset 3px 0 0 #e8c57b; }
+    .nav-pill { font-size: 10.5px; padding: 1px 7px; border-radius: 99px; background: rgba(255,255,255,0.1); color: #cbdcf2; font-weight: 700; }
+    .nav-btn.active .nav-pill { background: #e8c57b; color: #091b36; }
+
+    .sidebar-foot { margin-top: auto; padding-top: 14px; border-top: 1px solid rgba(232,197,123,0.14); }
+    .profile-box { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 11px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08); }
+    .avatar { width: 32px; height: 32px; border-radius: 50%; background: linear-gradient(135deg, #f1d28c, #c48b28); color: #091b36; display: grid; place-items: center; font-weight: 800; font-size: 13px; flex-shrink: 0; }
+    .sidebar-btn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 7px 10px; border-radius: 9px; font-size: 11.5px; font-weight: 600; text-decoration: none; cursor: pointer; background: rgba(255,255,255,0.06); color: #dce7f5; border: 1px solid rgba(255,255,255,0.12); transition: all 0.16s; }
+    .sidebar-btn:hover { background: rgba(255,255,255,0.12); color: #fff; border-color: rgba(232,197,123,0.36); }
+    .sidebar-btn.danger { color: #fca5a5; border-color: rgba(248,113,113,0.22); background: rgba(248,113,113,0.07); }
+    .sidebar-btn.danger:hover { background: rgba(225,29,72,0.18); color: #fecdd3; border-color: rgba(248,113,113,0.44); }
+
+    .main { display: flex; flex-direction: column; min-width: 0; }
+    .topbar {
+      height: 60px; background: rgba(255,255,255,0.92); backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border); padding: 0 26px;
+      display: flex; align-items: center; justify-content: space-between; gap: 14px;
+      position: sticky; top: 0; z-index: 20;
+    }
+    .topbar-title { font-size: 16px; font-weight: 800; color: var(--text); }
+    .content { padding: 22px 26px 48px; max-width: 1380px; width: 100%; margin: 0 auto; }
+    .page-view { display: none; }
+    .page-view.active { display: block; }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 18px; }
+    .kpi-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 17px 19px; box-shadow: var(--shadow-sm); }
+    .kpi-label { font-size: 12px; color: var(--text-muted); font-weight: 600; }
+    .kpi-val { font-size: 25px; font-weight: 800; margin: 7px 0 4px; letter-spacing: -0.025em; color: var(--text); font-variant-numeric: tabular-nums; }
+    .kpi-sub { font-size: 11.8px; color: var(--text-muted); }
+
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 19px 21px; box-shadow: var(--shadow-sm); margin-bottom: 18px; }
+    .card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 15px; flex-wrap: wrap; }
+    .card-title { font-size: 15.5px; font-weight: 800; color: var(--text); }
+    .card-sub { font-size: 12.2px; color: var(--text-muted); margin-top: 2px; }
+
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 15px; border-radius: 10px; font-size: 12.8px; font-weight: 600; border: 1px solid transparent; cursor: pointer; transition: all 0.16s; white-space: nowrap; }
+    .btn-sm { padding: 5.5px 11px; font-size: 12px; }
+    .btn-primary { background: linear-gradient(135deg, #0b2245 0%, #14376b 100%); color: #fff; box-shadow: 0 4px 12px rgba(11,34,69,0.18); }
+    .btn-primary:hover { transform: translateY(-1px); background: linear-gradient(135deg, #102e5c 0%, #1a4685 100%); }
+    .btn-gold { background: linear-gradient(135deg, #f1d28c 0%, #d49c3d 100%); color: #091b36; font-weight: 700; box-shadow: 0 6px 18px rgba(184,134,45,0.28); }
+    .btn-gold:hover { transform: translateY(-1px); filter: brightness(1.04); }
+    .btn-secondary { background: #fff; color: var(--text); border-color: var(--border-strong); }
+    .btn-secondary:hover { background: var(--surface-2); border-color: var(--primary); }
+    .btn-soft { background: var(--primary-soft); color: var(--primary); border-color: rgba(11,34,69,0.14); }
+    .btn-soft:hover { background: #e5edf8; border-color: rgba(11,34,69,0.24); }
+    .btn-danger { background: var(--rose-soft); color: var(--rose); border-color: var(--rose-border); }
+
+    .badge { display: inline-flex; align-items: center; gap: 4px; padding: 2.5px 8.5px; border-radius: 99px; font-size: 11px; font-weight: 600; white-space: nowrap; border: 1px solid transparent; }
+    .b-primary { background: var(--primary-soft); color: var(--primary); border-color: rgba(11,34,69,0.12); }
+    .b-gold { background: var(--gold-soft); color: var(--gold-deep); border-color: var(--gold-border); }
+    .b-green { background: var(--green-soft); color: var(--green); border-color: var(--green-border); }
+    .b-rose { background: var(--rose-soft); color: var(--rose); border-color: var(--rose-border); }
+    .b-gray { background: #f3f5f8; color: var(--text-sub); border-color: rgba(10,22,40,0.08); }
+
+    .bar-track { height: 7px; border-radius: 99px; background: #eef3fa; overflow: hidden; margin-top: 8px; }
+    .bar-fill { height: 100%; border-radius: 99px; background: linear-gradient(90deg, #0b2245, #b8862d); transition: width 0.3s ease; }
+
+    input[type="text"], input[type="email"], input[type="tel"], input[type="number"], input[type="password"], select {
+      width: 100%; padding: 8.5px 11px; border: 1px solid var(--border-strong); border-radius: 10px;
+      font-size: 13px; color: var(--text); background: #fff; outline: none; transition: border-color 0.16s, box-shadow 0.16s;
+    }
+    input:focus, select:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(11,34,69,0.1); }
+    .field-lbl { display: block; font-size: 12px; font-weight: 700; color: var(--text-sub); margin-bottom: 5px; }
+
+    .data-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .data-table th { text-align: left; font-size: 11.5px; font-weight: 700; color: var(--text-sub); padding: 10px 12px; background: var(--surface-2); border-bottom: 1px solid var(--border); white-space: nowrap; }
+    .data-table td { padding: 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    .data-table tr:hover td { background: #fafcfe; }
+
+    /* Team Work Grid */
+    .work-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 15px; }
+    .work-card { background: #fff; border: 1px solid var(--border); border-radius: 15px; overflow: hidden; display: flex; flex-direction: column; box-shadow: var(--shadow-sm); transition: transform 0.18s, border-color 0.18s; }
+    .work-card:hover { transform: translateY(-2px); border-color: var(--gold-border); }
+    .work-cover { height: 168px; background: linear-gradient(145deg, #091b36, #14376b); position: relative; overflow: hidden; display: grid; place-items: center; color: #e8c57b; font-size: 30px; }
+    .work-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .work-play { position: absolute; inset: 0; background: rgba(9,27,54,0.34); display: grid; place-items: center; cursor: pointer; color: #fff; font-size: 28px; transition: background 0.16s; }
+    .work-play:hover { background: rgba(9,27,54,0.52); }
+    .work-body { padding: 13px 15px; display: flex; flex-direction: column; gap: 7px; flex: 1; }
+
+    /* Role Guide Matrix */
+    .role-cards { display: grid; grid-template-columns: repeat(2, 1fr); gap: 15px; }
+    .role-card { border: 1px solid var(--border); border-radius: 14px; padding: 18px 20px; background: #fff; }
+    .cap-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 12px; }
+    .cap-item { font-size: 12.2px; padding: 6px 10px; border-radius: 8px; display: flex; align-items: center; gap: 6px; font-weight: 600; }
+    .cap-item.yes { background: var(--green-soft); color: var(--green); }
+    .cap-item.no { background: #f8fafc; color: var(--text-muted); }
+
+    /* Modals & Toast */
+    .modal-mask { position: fixed; inset: 0; background: rgba(9,27,54,0.52); backdrop-filter: blur(6px); display: none; align-items: center; justify-content: center; z-index: 100; padding: 18px; }
+    .modal-mask.open { display: flex; }
+    .modal-box { background: #fff; border-radius: 18px; width: 100%; max-width: 500px; padding: 22px 24px; box-shadow: 0 28px 70px rgba(9,27,54,0.24); max-height: 92vh; overflow-y: auto; }
+    .cred-card { background: var(--gold-soft); border: 1px solid var(--gold-border); border-radius: 12px; padding: 14px 16px; font-size: 13px; line-height: 1.85; color: var(--text); }
+    .toast { position: fixed; bottom: 24px; right: 24px; background: #091b36; color: #fff; padding: 10px 18px; border-radius: 11px; font-size: 13px; font-weight: 600; box-shadow: 0 12px 30px rgba(9,27,54,0.26); display: none; align-items: center; gap: 8px; z-index: 200; }
+
+    @media (max-width: 1080px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } .role-cards { grid-template-columns: 1fr; } }
+    @media (max-width: 780px) { .layout { grid-template-columns: 1fr; } .sidebar { position: relative; height: auto; } }
+  </style>
+</head>
+<body>
+<div class="layout">
+  <!-- LEFT SIDEBAR -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+      </div>
+      <div style="min-width:0;">
+        <div class="brand-title" id="entBrandName">企业管理中心</div>
+        <div class="brand-sub">FlowAI Studio · ToB 团队版</div>
+      </div>
+    </div>
+
+    <div class="nav-group">企业运营</div>
+    <button class="nav-btn active" data-page="overview">
+      <span>📊 企业经营概览</span>
+      <span class="nav-pill" style="background:rgba(16,185,129,0.2);color:#34d399;">正常</span>
+    </button>
+    <button class="nav-btn" data-page="members">
+      <span>👥 团队成员与账号分配</span>
+      <span class="nav-pill" id="navMembersCnt">0</span>
+    </button>
+    <button class="nav-btn" data-page="work">
+      <span>🎬 团队视频与任务看板</span>
+      <span class="nav-pill" id="navWorkCnt">0</span>
+    </button>
+
+    <div class="nav-group">权限与企业治理</div>
+    <button class="nav-btn" data-page="roles">
+      <span>🔐 成员角色权限说明</span>
+      <span class="nav-pill">4 角色</span>
+    </button>
+    <button class="nav-btn" data-page="settings">
+      <span>🏢 企业资料与安全审计</span>
+      <span class="nav-pill" id="navAuditCnt">0</span>
+    </button>
+
+    <div class="sidebar-foot">
+      <div class="profile-box">
+        <div class="avatar" id="entAvatar">管</div>
+        <div style="min-width:0;flex:1;">
+          <div style="font-size:12.5px;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" id="entAdminName">加载中...</div>
+          <div style="font-size:11px;color:#9db4d2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" id="entAdminEmail"></div>
+        </div>
+      </div>
+      <div style="display:flex;gap:7px;margin-top:9px;">
+        <a class="sidebar-btn" href="/studio">← 创作工作台</a>
+        <button class="sidebar-btn danger" onclick="entLogout()">退出登录</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- MAIN AREA -->
+  <div class="main">
+    <header class="topbar">
+      <div style="display:flex;align-items:center;gap:10px;">
+        <div class="topbar-title" id="topbarTitle">📊 企业经营概览</div>
+        <span class="badge b-gold" id="orgStatusBadge">🏢 企业专属隔离空间</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:9px;">
+        <button class="btn btn-secondary btn-sm" onclick="reloadAll()">🔄 刷新数据</button>
+        <button class="btn btn-gold btn-sm" onclick="openAddMemberModal()">+ 分配新员工账号</button>
+        <a class="btn btn-primary btn-sm" href="/studio">进入创作工作台 ↗</a>
+      </div>
+    </header>
+
+    <main class="content">
+      <!-- ==================== 1. OVERVIEW ==================== -->
+      <section class="page-view active" id="page-overview">
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label">企业成员席位</div>
+            <div class="kpi-val" id="kpiSeats">-</div>
+            <div class="kpi-sub" id="kpiSeatsSub">支持按角色分配团队账号</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">企业算力池余量</div>
+            <div class="kpi-val" id="kpiCredits">-</div>
+            <div class="bar-track"><div class="bar-fill" id="kpiCreditsBar" style="width:0%;"></div></div>
+            <div class="kpi-sub" style="margin-top:5px;" id="kpiCreditsSub">-</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">团队累计交付成片</div>
+            <div class="kpi-val" id="kpiVideos">0</div>
+            <div class="kpi-sub" id="kpiVideosSub">团队成品库统一沉淀与共享</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">当前创作动态</div>
+            <div class="kpi-val" id="kpiRunning">0</div>
+            <div class="kpi-sub" id="kpiRunningSub">实时跟踪全员创作产出</div>
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1.35fr 1fr;gap:16px;">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <div class="card-title">🏆 团队成员产出与算力使用概览</div>
+                <div class="card-sub">清晰掌握每位成员的成片产出量与月度算力配额使用情况</div>
+              </div>
+              <button class="btn btn-soft btn-sm" onclick="switchPage('members')">管理全部成员 →</button>
+            </div>
+            <div style="overflow-x:auto;">
+              <table class="data-table">
+                <thead>
+                  <tr><th>成员</th><th>部门 / 角色</th><th>成片 / 任务</th><th>本月已用算力</th><th>状态</th></tr>
+                </thead>
+                <tbody id="ovLeaderboardBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <div class="card-title">⚡ 企业常用快捷操作</div>
+                <div class="card-sub">面向企业管理者的日常团队与资产治理</div>
+              </div>
+            </div>
+            <div style="display:grid;gap:10px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 14px;border-radius:11px;background:var(--surface-2);border:1px solid var(--border);">
+                <div><b>👤 分配新员工账号</b><div style="font-size:11.8px;color:var(--text-muted);">开设编导 / 投手 / 主管账号并自动生成交付卡</div></div>
+                <button class="btn btn-gold btn-sm" onclick="openAddMemberModal()">立即分配</button>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 14px;border-radius:11px;background:var(--surface-2);border:1px solid var(--border);">
+                <div><b>🎬 检视团队视频产出</b><div style="font-size:11.8px;color:var(--text-muted);">按成员与业务线预览、下载团队成片</div></div>
+                <button class="btn btn-secondary btn-sm" onclick="switchPage('work')">查看看板</button>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 14px;border-radius:11px;background:var(--surface-2);border:1px solid var(--border);">
+                <div><b>🔐 查看 4 种角色职责边界</b><div style="font-size:11.8px;color:var(--text-muted);">确保外包/审片零算力消耗风险</div></div>
+                <button class="btn btn-secondary btn-sm" onclick="switchPage('roles')">权限对照</button>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 14px;border-radius:11px;background:var(--surface-2);border:1px solid var(--border);">
+                <div><b>📜 导出本企业操作审计</b><div style="font-size:11.8px;color:var(--text-muted);">完整记录成员开通、调额与启停日志</div></div>
+                <a class="btn btn-secondary btn-sm" href="/api/v1/enterprise/audit-logs/export" target="_blank">导出 CSV</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== 2. MEMBERS ALLOCATION ==================== -->
+      <section class="page-view" id="page-members">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <div class="card-title">👥 团队成员与账号分配管理</div>
+              <div class="card-sub" id="memSummarySub">所有成员均在本企业独立空间内协同；修改角色、重置密码或禁用账号后，原在线会话会立即失效</div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <input type="text" id="memSearch" placeholder="🔍 搜索姓名 / 邮箱 / 部门" style="width:210px;" oninput="renderMembers()" />
+              <select id="memStatusFilter" style="width:auto;" onchange="renderMembers()">
+                <option value="all">全部状态</option>
+                <option value="active">仅启用</option>
+                <option value="disabled">已禁用</option>
+              </select>
+              <button class="btn btn-gold btn-sm" onclick="openAddMemberModal()">+ 分配新员工账号</button>
+            </div>
+          </div>
+          <div style="overflow-x:auto;">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>成员与邮箱</th>
+                  <th>所属部门</th>
+                  <th>角色权限</th>
+                  <th>本月算力使用 / 配额</th>
+                  <th>最近活跃</th>
+                  <th>状态</th>
+                  <th>管理操作</th>
+                </tr>
+              </thead>
+              <tbody id="membersTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== 3. TEAM WORK & VIDEOS ==================== -->
+      <section class="page-view" id="page-work">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <div class="card-title">🎬 团队视频产出与任务进度看板</div>
+              <div class="card-sub">集中查看本企业所有成员的视频创作进度、耗时与成品交付，支持在线播片和一键下载</div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <select id="wkMemberFilter" style="width:auto;" onchange="loadWork()">
+                <option value="all">全部成员</option>
+              </select>
+              <select id="wkModeFilter" style="width:auto;" onchange="loadWork()">
+                <option value="all">全部业务线</option>
+                <option value="sofa_studio">沙发广告生成</option>
+                <option value="sofa_replicate">沙发爆款复刻</option>
+                <option value="anchor_lean">口播带货</option>
+                <option value="img2vid">图生视频</option>
+              </select>
+              <select id="wkStatusFilter" style="width:auto;" onchange="loadWork()">
+                <option value="all">全部状态</option>
+                <option value="completed">已完成成片</option>
+                <option value="active">生成中</option>
+                <option value="paused">待确认画面</option>
+                <option value="failed">未完成</option>
+              </select>
+              <button class="btn btn-secondary btn-sm" onclick="loadWork()">🔄 刷新</button>
+            </div>
+          </div>
+          <div id="workGridEl" class="work-grid"></div>
+        </div>
+      </section>
+
+      <!-- ==================== 4. ROLE CAPABILITY GUIDE ==================== -->
+      <section class="page-view" id="page-roles">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <div class="card-title">🔐 团队可分配角色与职责边界说明</div>
+              <div class="card-sub">为不同岗位分配恰当角色，既保障创作效率，又防止外部审片或非相关岗位误耗企业算力</div>
+            </div>
+            <button class="btn btn-gold btn-sm" onclick="openAddMemberModal()">+ 按角色分配账号</button>
+          </div>
+          <div class="role-cards" id="roleGuideGrid"></div>
+        </div>
+      </section>
+
+      <!-- ==================== 5. ORG SETTINGS & AUDIT ==================== -->
+      <section class="page-view" id="page-settings">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <div class="card-title">🏢 企业基础资料设置</div>
+              <div class="card-sub">如需扩容企业算力池或增加团队成员席位上限，请联系您的专属商务顾问</div>
+            </div>
+            <button class="btn btn-primary btn-sm" onclick="saveOrgProfile()">💾 保存企业资料</button>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:14px;max-width:760px;">
+            <div><label class="field-lbl">企业 / 品牌名称 *</label><input type="text" id="orgNameInput" /></div>
+            <div><label class="field-lbl">所属行业</label><input type="text" id="orgIndustryInput" /></div>
+            <div><label class="field-lbl">企业主联系人</label><input type="text" id="orgContactNameInput" /></div>
+            <div><label class="field-lbl">联系电话</label><input type="tel" id="orgContactPhoneInput" /></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <div class="card-title">📜 本企业安全与成员管理审计日志</div>
+              <div class="card-sub">仅记录并展示本企业内部的账号分配、权限变更、密码重置与资料修改日志</div>
+            </div>
+            <a class="btn btn-secondary btn-sm" href="/api/v1/enterprise/audit-logs/export" target="_blank">⬇️ 导出企业审计 CSV</a>
+          </div>
+          <div style="overflow-x:auto;">
+            <table class="data-table">
+              <thead><tr><th>操作时间</th><th>操作人</th><th>业务模块</th><th>变更详情</th></tr></thead>
+              <tbody id="entAuditBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<!-- MODAL: ALLOCATE NEW MEMBER -->
+<div class="modal-mask" id="addMemberModal" onclick="if(event.target===this)closeAddMemberModal()">
+  <div class="modal-box">
+    <div class="card-head" style="margin-bottom:12px;">
+      <div>
+        <div class="card-title">👤 分配新员工账号</div>
+        <div class="card-sub">创建后将自动生成账号交付卡片，可直接发送给员工登录工作台</div>
+      </div>
+      <button class="btn btn-secondary btn-sm" onclick="closeAddMemberModal()">✕</button>
+    </div>
+    <div style="display:grid;gap:11px;">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <div><label class="field-lbl">员工姓名 *</label><input type="text" id="amName" placeholder="例如：林嘉琪" /></div>
+        <div><label class="field-lbl">所属部门</label><input type="text" id="amDept" value="跨境创意编导组" /></div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <div><label class="field-lbl">登录邮箱 *</label><input type="email" id="amEmail" placeholder="name@yourcompany.com" /></div>
+        <div><label class="field-lbl">手机号（选填）</label><input type="tel" id="amPhone" placeholder="便于团队联系" /></div>
+      </div>
+      <div>
+        <label class="field-lbl">初始登录密码 *（至少 8 位，需含字母与数字）</label>
+        <div style="display:flex;gap:8px;">
+          <input type="text" id="amPwd" placeholder="输入强密码或点击右侧随机生成" />
+          <button type="button" class="btn btn-soft btn-sm" onclick="genRandomPwd('amPwd')">🎲 随机生成</button>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <div>
+          <label class="field-lbl">分配角色</label>
+          <select id="amRole">
+            <option value="creator">🎬 视频编导 / 设计师</option>
+            <option value="ops_lead">🧭 运营主管 / 编导长</option>
+            <option value="buyer">🚀 广告投手</option>
+            <option value="viewer">👀 外部审片 / 只读访客</option>
+          </select>
+        </div>
+        <div><label class="field-lbl">月度算力配额（点）</label><input type="number" id="amQuota" value="300" min="0" /></div>
+      </div>
+    </div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;">
+      <button class="btn btn-secondary btn-sm" onclick="closeAddMemberModal()">取消</button>
+      <button class="btn btn-gold btn-sm" id="btnConfirmAddMem" onclick="submitAllocateMember()">✓ 确认分配账号</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: CREDENTIAL HANDOVER CARD -->
+<div class="modal-mask" id="credCardModal" onclick="if(event.target===this)this.classList.remove('open')">
+  <div class="modal-box" style="max-width:460px;">
+    <div class="card-head" style="margin-bottom:10px;">
+      <div class="card-title">✅ 员工账号已分配成功</div>
+      <button class="btn btn-secondary btn-sm" onclick="document.getElementById('credCardModal').classList.remove('open')">✕</button>
+    </div>
+    <div class="cred-card" id="credCardBody"></div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+      <button class="btn btn-secondary btn-sm" onclick="document.getElementById('credCardModal').classList.remove('open')">关闭</button>
+      <button class="btn btn-primary btn-sm" onclick="copyCredCard()">📋 一键复制发给员工</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: VIDEO PLAYER -->
+<div class="modal-mask" id="vidModal" onclick="if(event.target===this)closeVidModal()">
+  <div class="modal-box" style="max-width:520px;">
+    <div class="card-head" style="margin-bottom:10px;">
+      <div>
+        <div class="card-title" id="vmTitle">成片预览</div>
+        <div class="card-sub" id="vmMeta"></div>
+      </div>
+      <button class="btn btn-secondary btn-sm" onclick="closeVidModal()">✕</button>
+    </div>
+    <video id="vmPlayer" controls style="width:100%;max-height:66vh;border-radius:12px;background:#091b36;"></video>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
+      <a class="btn btn-primary btn-sm" id="vmDownload" href="#" download>⬇️ 下载高清成片</a>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  const S = {
+    page: 'overview',
+    me: null,
+    overview: null,
+    members: [],
+    maxMembers: 20,
+    orgQuota: 1000,
+    work: [],
+    roles: [],
+    audits: [],
+    lastCredText: '',
+  };
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+  function toast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.style.display = 'flex';
+    clearTimeout(el._t);
+    el._t = setTimeout(() => { el.style.display = 'none'; }, 2800);
+  }
+  function fmtDur(sec) {
+    const s = Math.max(0, Math.round(Number(sec || 0)));
+    if (s <= 0) return '';
+    if (s < 60) return `${s} 秒`;
+    const m = Math.floor(s / 60), r = s % 60;
+    return r ? `${m} 分 ${r} 秒` : `${m} 分钟`;
+  }
+
+  try { localStorage.removeItem('flowai_token'); } catch (_) {}
+
+  async function api(path, opts = {}) {
+    const res = await fetch(path, {
+      credentials: 'same-origin',
+      ...opts,
+      headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      let msg = typeof data.detail === 'string' ? data.detail : `请求失败 (${res.status})`;
+      if (res.status === 401) {
+        window.location.replace('/?login=1&next=/enterprise');
+        throw new Error(msg);
+      }
+      throw new Error(msg);
+    }
+    return data;
+  }
+
+  window.entLogout = async () => {
+    try { await fetch('/api/v1/auth/logout', { method: 'POST', credentials: 'same-origin' }); } catch (_) {}
+    try { localStorage.removeItem('flowai_token'); } catch (_) {}
+    window.location.replace('/');
+  };
+
+  const TITLES = {
+    overview: '📊 企业经营概览',
+    members: '👥 团队成员与账号分配',
+    work: '🎬 团队视频与任务看板',
+    roles: '🔐 成员角色权限说明',
+    settings: '🏢 企业资料与安全审计',
+  };
+
+  window.switchPage = (p) => {
+    S.page = p;
+    document.querySelectorAll('.page-view').forEach(v => v.classList.toggle('active', v.id === `page-${p}`));
+    document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.page === p));
+    document.getElementById('topbarTitle').textContent = TITLES[p] || '企业管理中心';
+    renderAll();
+  };
+  document.querySelectorAll('.nav-btn').forEach(b => b.addEventListener('click', () => switchPage(b.dataset.page)));
+
+  const PREVIEW_ORG_ID = (new URLSearchParams(location.search).get('org_id') || '').trim();
+  function withOrgQuery(url) {
+    if (!PREVIEW_ORG_ID) return url;
+    return url + (url.includes('?') ? '&' : '?') + 'org_id=' + encodeURIComponent(PREVIEW_ORG_ID);
+  }
+  function notifyStudioSync() {
+    try { localStorage.setItem('flowai_config_ts', String(Date.now())); } catch (_) {}
+  }
+
+  window.reloadAll = async () => {
+    try {
+      const me = await api('/api/v1/auth/me');
+      S.me = me;
+      if (!me.can_access_admin) {
+        document.body.innerHTML = `<div style="min-height:100vh;display:grid;place-items:center;background:#f6f8fc;color:#0a1628;font-family:sans-serif;padding:24px;text-align:center;">
+          <div style="max-width:440px;background:#fff;border:1px solid rgba(10,22,40,0.12);border-radius:18px;padding:34px;box-shadow:0 20px 50px rgba(10,22,40,0.08);">
+            <div style="font-size:38px;margin-bottom:10px;">🔒</div>
+            <h2 style="margin-bottom:8px;">仅企业管理员可进入</h2>
+            <p style="font-size:13.5px;color:#3a4b63;margin-bottom:22px;">当前账号（${esc(me.email)}）为普通成员或个人空间账号。如需管理企业成员与配额，请联系所属企业管理员。</p>
+            <a href="/studio" style="display:inline-block;padding:10px 22px;border-radius:99px;background:#0b2245;color:#fff;font-weight:700;text-decoration:none;">← 返回创作工作台</a>
+          </div>
+        </div>`;
+        return;
+      }
+
+      document.getElementById('entAvatar').textContent = (me.name || '管').slice(0, 1);
+      document.getElementById('entAdminName').textContent = me.name || '企业管理员';
+      document.getElementById('entAdminEmail').textContent = me.email || '';
+
+      const exportLink = document.querySelector('a[href^="/api/v1/enterprise/audit-logs/export"]');
+      if (exportLink && PREVIEW_ORG_ID) exportLink.href = withOrgQuery('/api/v1/enterprise/audit-logs/export');
+
+      const [ov, mems, work, roles, audits] = await Promise.all([
+        api(withOrgQuery('/api/v1/enterprise/overview')),
+        api(withOrgQuery('/api/v1/enterprise/members')),
+        api(withOrgQuery('/api/v1/enterprise/work?limit=80')),
+        api('/api/v1/enterprise/roles'),
+        api(withOrgQuery('/api/v1/enterprise/audit-logs?limit=100')),
+      ]);
+      S.overview = ov;
+      S.members = mems.items || [];
+      S.maxMembers = mems.max_members || 20;
+      S.orgQuota = mems.org_quota_credits || 0;
+      S.work = work.items || [];
+      S.roles = roles.items || [];
+      S.audits = audits.items || [];
+
+      if (ov && ov.organization) {
+        document.getElementById('entBrandName').textContent = ov.organization.name || '企业管理中心';
+        document.getElementById('orgStatusBadge').textContent = `🏢 ${ov.organization.name}`;
+        document.getElementById('orgNameInput').value = ov.organization.name || '';
+        document.getElementById('orgIndustryInput').value = ov.organization.industry || '';
+        document.getElementById('orgContactNameInput').value = ov.organization.contact_name || '';
+        document.getElementById('orgContactPhoneInput').value = ov.organization.contact_phone || '';
+      }
+
+      const wkMem = document.getElementById('wkMemberFilter');
+      if (wkMem) {
+        const cur = wkMem.value || 'all';
+        wkMem.innerHTML = '<option value="all">全部成员</option>' + S.members.map(m => `<option value="${m.id}" ${m.id===cur?'selected':''}>${esc(m.name)} (${esc(m.department)})</option>`).join('');
+      }
+
+      renderAll();
+    } catch (e) {
+      toast('❌ 加载企业数据失败：' + e.message);
+    }
+  };
+
+  function renderAll() {
+    document.getElementById('navMembersCnt').textContent = S.members.length;
+    document.getElementById('navWorkCnt').textContent = S.work.length;
+    document.getElementById('navAuditCnt').textContent = S.audits.length;
+    renderOverview();
+    renderMembers();
+    renderWork();
+    renderRoles();
+    renderAudits();
+  }
+
+  function renderOverview() {
+    if (!S.overview) return;
+    const o = S.overview.organization;
+    const k = S.overview.kpis;
+    document.getElementById('kpiSeats').textContent = `${k.total_members} / ${k.max_members}`;
+    document.getElementById('kpiSeatsSub').textContent = `启用中 ${k.active_members} 人 · 还可新分配 ${k.remaining_seats} 个席位`;
+
+    const pct = o.monthly_quota_credits > 0 ? Math.min(100, Math.round((o.used_credits / o.monthly_quota_credits) * 100)) : 0;
+    document.getElementById('kpiCredits').textContent = `${o.remaining_credits} 点`;
+    document.getElementById('kpiCreditsBar').style.width = `${pct}%`;
+    document.getElementById('kpiCreditsSub').textContent = `已用 ${o.used_credits} / 总额度 ${o.monthly_quota_credits} 点 (${pct}%)`;
+
+    const modeTags = Object.entries(k.mode_breakdown || {}).map(([n, c]) => `${n} ${c}`).join(' · ');
+    document.getElementById('kpiVideos').textContent = `${k.videos_count} 条`;
+    document.getElementById('kpiVideosSub').textContent = modeTags || `成功率 ${k.success_rate}% · 沉淀 SKU ${k.products_count} 款`;
+
+    document.getElementById('kpiRunning').textContent = `${k.running_tasks} 运行中`;
+    document.getElementById('kpiRunningSub').textContent = `待确认画面 ${k.paused_tasks} · 历史累计提交 ${k.total_tasks} 次`;
+
+    document.getElementById('ovLeaderboardBody').innerHTML = (S.overview.member_leaderboard || []).map(m => `
+      <tr>
+        <td><b>${esc(m.name)}</b><div style="font-size:11.5px;color:var(--text-muted);">${esc(m.email)}</div></td>
+        <td><div>${esc(m.department)}</div><div style="font-size:11px;color:var(--text-muted);">${esc(m.role_name)}</div></td>
+        <td><b style="color:var(--green);">${m.tasks_completed}</b> <span style="color:var(--text-muted);">/ ${m.tasks_total}</span></td>
+        <td><b>${m.used_credits}</b> / ${m.quota_credits} 点</td>
+        <td>${m.status === 'active' ? '<span class="badge b-green">启用</span>' : '<span class="badge b-rose">已禁用</span>'}</td>
+      </tr>`).join('') || '<tr><td colspan="5" style="text-align:center;color:var(--text-muted);padding:20px;">暂无成员数据</td></tr>';
+  }
+
+  window.renderMembers = function renderMembers() {
+    const q = (document.getElementById('memSearch')?.value || '').trim().toLowerCase();
+    const st = document.getElementById('memStatusFilter')?.value || 'all';
+    const list = S.members.filter(m => {
+      if (st !== 'all' && m.status !== st) return false;
+      if (q && !`${m.name} ${m.email} ${m.department} ${m.role_name}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+    const sub = document.getElementById('memSummarySub');
+    if (sub) sub.textContent = `当前已使用 ${S.members.length} / ${S.maxMembers} 成员席位 · 企业算力池总额 ${S.orgQuota} 点 · 修改角色/密码/禁用状态将即时生效`;
+
+    const roleOpts = [
+      { id: 'ops_lead', label: '🧭 运营主管 / 编导长' },
+      { id: 'creator', label: '🎬 视频编导 / 设计师' },
+      { id: 'buyer', label: '🚀 广告投手' },
+      { id: 'viewer', label: '👀 外部审片 / 只读访客' },
+    ];
+
+    document.getElementById('membersTableBody').innerHTML = list.map(m => {
+      const pct = m.quota > 0 ? Math.min(100, Math.round((m.used / m.quota) * 100)) : 0;
+      const roleCell = m.is_org_owner
+        ? `<span class="badge b-gold">${esc(m.role_name)}</span>`
+        : `<select style="width:176px;" onchange="patchMember('${m.id}',{role_id:this.value})">${roleOpts.map(r => `<option value="${r.id}" ${r.id===m.role_id?'selected':''}>${r.label}</option>`).join('')}</select>`;
+      return `<tr>
+        <td><b>${esc(m.name)}</b> ${m.is_self ? '<span class="badge b-primary" style="font-size:10px;">本人</span>' : ''}<div style="font-size:11.5px;color:var(--text-muted);">${esc(m.email)}</div></td>
+        <td>${esc(m.department)}</td>
+        <td>${roleCell}</td>
+        <td style="min-width:140px;">
+          <div style="font-size:12.2px;"><b>${m.used}</b> / ${m.quota} 点 <span style="color:var(--text-muted);">(余 ${m.remaining})</span></div>
+          <div class="bar-track" style="height:5px;margin-top:4px;"><div class="bar-fill" style="width:${pct}%"></div></div>
+        </td>
+        <td style="font-size:12px;color:var(--text-muted);">${esc(m.last_active)}</td>
+        <td>${m.status === 'active' ? '<span class="badge b-green">启用</span>' : '<span class="badge b-rose">已禁用</span>'}</td>
+        <td style="white-space:nowrap;">
+          <button class="btn btn-secondary btn-sm" onclick="editMemberQuota('${esc(m.id)}',${Number(m.quota || 0)})">调配额</button>
+          <button class="btn btn-secondary btn-sm" onclick="resetMemberPwd('${esc(m.id)}')">重置密码</button>
+          ${m.is_self ? '' : `<button class="btn ${m.status==='active'?'btn-danger':'btn-soft'} btn-sm" onclick="patchMember('${m.id}',{status:'${m.status==='active'?'disabled':'active'}'})">${m.status==='active'?'禁用':'启用'}</button>`}
+        </td>
+      </tr>`;
+    }).join('') || '<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:24px;">未找到符合条件的成员</td></tr>';
+  };
+
+  window.genRandomPwd = (inputId) => {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%';
+    let pwd = '';
+    while (!(pwd.length === 12 && /[A-Z]/.test(pwd) && /[a-z]/.test(pwd) && /\d/.test(pwd))) {
+      pwd = Array.from({ length: 12 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
+    }
+    const el = document.getElementById(inputId);
+    if (el) el.value = pwd;
+  };
+  window.openAddMemberModal = () => {
+    document.getElementById('amName').value = '';
+    document.getElementById('amEmail').value = '';
+    document.getElementById('amPhone').value = '';
+    genRandomPwd('amPwd');
+    document.getElementById('addMemberModal').classList.add('open');
+  };
+  window.closeAddMemberModal = () => document.getElementById('addMemberModal').classList.remove('open');
+
+  window.submitAllocateMember = async () => {
+    const name = document.getElementById('amName').value.trim();
+    const email = document.getElementById('amEmail').value.trim();
+    const password = document.getElementById('amPwd').value.trim();
+    const department = document.getElementById('amDept').value.trim() || '运营创作组';
+    const phone = document.getElementById('amPhone').value.trim();
+    const role_id = document.getElementById('amRole').value;
+    const monthly_quota_credits = Math.max(0, Number(document.getElementById('amQuota').value) || 0);
+    if (!name || !email || password.length < 8) {
+      toast('⚠️ 请完整填写姓名、邮箱及至少 8 位含字母数字的初始密码'); return;
+    }
+    const btn = document.getElementById('btnConfirmAddMem');
+    btn.disabled = true; btn.textContent = '分配中...';
+    try {
+      await api('/api/v1/enterprise/members', {
+        method: 'POST',
+        body: JSON.stringify({ name, email, password, department, phone, role_id, monthly_quota_credits }),
+      });
+      closeAddMemberModal();
+      const loginUrl = `${location.origin}/?login=1&next=/studio`;
+      const orgName = (S.overview && S.overview.organization && S.overview.organization.name) || '企业空间';
+      S.lastCredText = `【FlowAI Studio 账号开通通知】\n所属企业：${orgName}\n成员姓名：${name}\n登录地址：${loginUrl}\n登录邮箱：${email}\n初始密码：${password}\n月度配额：${monthly_quota_credits} 点\n（建议首次登录后在左下角「账号安全」修改个人密码）`;
+      document.getElementById('credCardBody').innerHTML = S.lastCredText.split('\n').map(l => `<div>${esc(l)}</div>`).join('');
+      document.getElementById('credCardModal').classList.add('open');
+      await reloadAll();
+    } catch (e) {
+      toast('❌ 分配失败：' + e.message);
+    } finally {
+      btn.disabled = false; btn.textContent = '✓ 确认分配账号';
+    }
+  };
+  window.copyCredCard = () => {
+    navigator.clipboard.writeText(S.lastCredText).then(() => toast('📋 账号交付信息已复制，可直接发给员工'));
+  };
+
+  window.patchMember = async (mid, body) => {
+    try {
+      await api(`/api/v1/enterprise/members/${mid}`, { method: 'PATCH', body: JSON.stringify(body) });
+      notifyStudioSync();
+      toast('✓ 成员设置已更新生效');
+      await reloadAll();
+    } catch (e) { toast('❌ 操作失败：' + e.message); }
+  };
+  window.editMemberQuota = async (mid, cur) => {
+    const v = prompt('设置该成员月度算力配额（点）：', cur);
+    if (v !== null) await patchMember(mid, { monthly_quota_credits: Math.max(0, Number(v) || 0) });
+  };
+  window.resetMemberPwd = async (mid) => {
+    const target = S.members.find(x => x.id === mid);
+    const name = target ? target.name : mid;
+    const p = prompt(`为「${name}」重置新的登录密码（至少 8 位含字母与数字；原会话将立即下线）：`, '');
+    if (!p || p.trim().length < 8) { if (p !== null) toast('⚠️ 密码至少 8 位且需包含字母与数字'); return; }
+    await patchMember(mid, { password: p.trim() });
+  };
+
+  window.loadWork = async () => {
+    try {
+      const m = document.getElementById('wkMemberFilter')?.value || 'all';
+      const md = document.getElementById('wkModeFilter')?.value || 'all';
+      const st = document.getElementById('wkStatusFilter')?.value || 'all';
+      const qs = new URLSearchParams({ member_id: m, mode: md, status: st, limit: '100' });
+      if (PREVIEW_ORG_ID) qs.set('org_id', PREVIEW_ORG_ID);
+      const res = await api(`/api/v1/enterprise/work?${qs.toString()}`);
+      S.work = res.items || [];
+      document.getElementById('navWorkCnt').textContent = S.work.length;
+      renderWork();
+    } catch (e) { toast('❌ 加载团队视频失败：' + e.message); }
+  };
+
+  function renderWork() {
+    const el = document.getElementById('workGridEl');
+    if (!el) return;
+    if (!S.work.length) {
+      el.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:42px;color:var(--text-muted);">当前筛选下暂无团队视频创作记录</div>';
+      return;
+    }
+    const stMap = {
+      queued: ['排队准备中', 'b-primary'],
+      running: ['创作中', 'b-primary'],
+      paused: ['待确认画面', 'b-gold'],
+      completed: ['已完成', 'b-green'],
+      failed: ['生成中断', 'b-rose'],
+      cancelled: ['已取消', 'b-gray'],
+    };
+    el.innerHTML = S.work.map(it => {
+      const [stTxt, stCls] = stMap[it.status] || [it.status, 'b-gray'];
+      const cover = (it.video && it.video.poster_url) || it.cover_url;
+      const dur = fmtDur(it.duration_sec);
+      return `
+      <div class="work-card">
+        <div class="work-cover">
+          ${cover ? `<img src="${esc(cover)}" alt="" />` : '<span>🎬</span>'}
+          ${it.video ? `<div class="work-play" onclick="openVidModal('${esc(it.video.url)}','${esc(it.name)}','${esc(it.mode_label)} · ${esc(it.spec_summary)}')">▶</div>` : ''}
+          <span class="badge ${stCls}" style="position:absolute;top:10px;right:10px;">${stTxt}${it.status==='running' ? ' ' + it.progress + '%' : ''}</span>
+        </div>
+        <div class="work-body">
+          <div style="font-weight:800;font-size:13.8px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${esc(it.name)}">${esc(it.name)}</div>
+          <div style="font-size:11.8px;color:var(--text-sub);">${esc(it.mode_label)}${it.spec_summary ? ' · ' + esc(it.spec_summary) : ''}</div>
+          <div style="font-size:11.5px;color:var(--text-muted);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <span>👤 ${esc(it.owner_name)}${it.owner_department ? ' · ' + esc(it.owner_department) : ''}</span>
+            <span>${it.credits_cost} 点${dur ? ' · ⏱ ' + dur : ''}</span>
+          </div>
+          <div style="font-size:11px;color:var(--text-muted);">${esc(it.created_at)}</div>
+          ${it.video ? `
+            <div style="display:flex;gap:6px;margin-top:auto;padding-top:6px;">
+              <button class="btn btn-primary btn-sm" style="flex:1;" onclick="openVidModal('${esc(it.video.url)}','${esc(it.name)}','${esc(it.mode_label)} · ${esc(it.spec_summary)}')">▶ 播放成片</button>
+              <a class="btn btn-secondary btn-sm" href="${esc(it.video.url)}" download>⬇️ 下载</a>
+            </div>` : ''}
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  window.openVidModal = (url, title, meta) => {
+    document.getElementById('vmTitle').textContent = title;
+    document.getElementById('vmMeta').textContent = meta;
+    document.getElementById('vmDownload').href = url;
+    const p = document.getElementById('vmPlayer');
+    p.src = url; p.load();
+    document.getElementById('vidModal').classList.add('open');
+  };
+  window.closeVidModal = () => {
+    const p = document.getElementById('vmPlayer');
+    if (p) p.pause();
+    document.getElementById('vidModal').classList.remove('open');
+  };
+
+  function renderRoles() {
+    const el = document.getElementById('roleGuideGrid');
+    if (!el) return;
+    const capLabels = [
+      ['create_video', '发起 AI 视频创作'],
+      ['batch_remix', '批量裂变测款'],
+      ['view_team_videos', '查看团队全部成片'],
+      ['download_video', '下载高清成片'],
+      ['manage_assets', '维护 SKU / 主播 / 场景库'],
+      ['delete_video', '删除历史成片记录'],
+    ];
+    el.innerHTML = S.roles.map(r => `
+      <div class="role-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <b style="font-size:15.5px;">${esc(r.name)}</b>
+          <span class="badge b-primary">可分配岗位</span>
+        </div>
+        <div style="font-size:12.5px;color:var(--text-sub);margin-top:6px;">${esc(r.description)}</div>
+        <div class="cap-grid">
+          ${capLabels.map(([k, lbl]) => {
+            const yes = Boolean(r.capabilities && r.capabilities[k]);
+            return `<div class="cap-item ${yes ? 'yes' : 'no'}"><span>${yes ? '✓' : '—'}</span><span>${lbl}</span></div>`;
+          }).join('')}
+        </div>
+      </div>`).join('');
+  }
+
+  window.saveOrgProfile = async () => {
+    try {
+      await api('/api/v1/enterprise/profile', {
+        method: 'PATCH',
+        body: JSON.stringify({
+          name: document.getElementById('orgNameInput').value.trim(),
+          industry: document.getElementById('orgIndustryInput').value.trim(),
+          contact_name: document.getElementById('orgContactNameInput').value.trim(),
+          contact_phone: document.getElementById('orgContactPhoneInput').value.trim(),
+        }),
+      });
+      toast('✅ 企业基础资料已保存');
+      await reloadAll();
+    } catch (e) { toast('❌ 保存失败：' + e.message); }
+  };
+
+  function renderAudits() {
+    document.getElementById('entAuditBody').innerHTML = S.audits.map(a => `
+      <tr>
+        <td style="color:var(--text-muted);font-variant-numeric:tabular-nums;white-space:nowrap;">${esc(a.time)}</td>
+        <td style="font-weight:700;">${esc(a.actor)}</td>
+        <td><span class="badge b-primary">${esc(a.module)}</span></td>
+        <td>${esc(a.detail)}</td>
+      </tr>`).join('') || '<tr><td colspan="4" style="text-align:center;color:var(--text-muted);padding:24px;">暂无操作记录</td></tr>';
+  }
+
+  reloadAll();
+})();
+</script>
+</body>
+</html>

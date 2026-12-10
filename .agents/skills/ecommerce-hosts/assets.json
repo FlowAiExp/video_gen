@@ -54,6 +54,36 @@
       "bytes": 5821256,
       "kind": "original",
       "tos_key": "ai-for-ads/assets/7cba90d58a940b35aec0a81353d02158a08b6a8d206f2645336a89dcaa83c4ef/host.jpg"
+    },
+    "Z002-C004-original-image": {
+      "file": "references/alber/outfits/c004/主播定妆照4_4K.jpg",
+      "sha256": "6891c5c9ca525335641d269db68905ed86aa831e1c93cf0904b4854359d96b9e",
+      "bytes": 3005996,
+      "kind": "original",
+      "tos_key": "video-gen/assets/6891c5c9ca525335641d269db68905ed86aa831e1c93cf0904b4854359d96b9e/_4_4K.jpg"
+    },
+    "Z002-voice-audio": {
+      "file": "references/alber/alber音色.wav",
+      "sha256": "0572915c44d04c06ce7a15e2077904819c5a473c238f0c9d89bdb2732c31173a",
+      "bytes": 372042,
+      "kind": "audio",
+      "note": "临时沿用 Z001 鹿鹿样音的副本，非 alber 独立音色；未试听，待替换",
+      "tos_key": "video-gen/assets/0572915c44d04c06ce7a15e2077904819c5a473c238f0c9d89bdb2732c31173a/alber_.wav"
+    },
+    "Z003-C005-original-image": {
+      "file": "references/bella/outfits/c005/主播定妆照5_4K.jpg",
+      "sha256": "8557de28c88cfd8948bda990c2d99236105e5637be90f02b73621ebd438c5515",
+      "bytes": 3564979,
+      "kind": "original",
+      "tos_key": "video-gen/assets/8557de28c88cfd8948bda990c2d99236105e5637be90f02b73621ebd438c5515/_5_4K.jpg"
+    },
+    "Z003-voice-audio": {
+      "file": "references/bella/bella音色.wav",
+      "sha256": "0572915c44d04c06ce7a15e2077904819c5a473c238f0c9d89bdb2732c31173a",
+      "bytes": 372042,
+      "kind": "audio",
+      "note": "临时沿用 Z001 鹿鹿样音的副本，非 bella 独立音色；未试听，待替换",
+      "tos_key": "video-gen/assets/0572915c44d04c06ce7a15e2077904819c5a473c238f0c9d89bdb2732c31173a/bella_.wav"
     }
   }
 }

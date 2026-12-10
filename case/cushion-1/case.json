@@ -1,0 +1,104 @@
+{
+  "case": "cushion-1",
+  "purpose": "连体椅子坐垫（含独立腰枕）·口播带货（anchor_lean / lean v20261208）端到端联调用例",
+  "source": {
+    "repo": "ai_for_ads",
+    "case": "cases/cushion-1",
+    "input": "input.json",
+    "note": "商品、图片、创作要求与制作参数都来自该 case；字段映射见 case/README.md。"
+  },
+  "submit": {
+    "endpoint": "POST /api/v1/tasks",
+    "content_type": "application/json",
+    "note": "task 对象就是 3008 页面「🚀 立即生成口播视频」按钮发出的请求体。"
+  },
+  "upload": {
+    "endpoint": "POST /api/v1/uploads",
+    "content_type": "multipart/form-data",
+    "fields": {
+      "file": "图片二进制",
+      "category": "product"
+    },
+    "categories": {
+      "images/商品图4.jpg": "matching"
+    },
+    "note": "按 image_files 顺序逐张上传，把每张返回的 asset_id 按同样顺序填进 task.image_asset_ids。上传顺序 = 图片编号 1..N，step0/step1 全链路只用这一套序号。categories 里列出的图用别的资产库分类上传，只是给人看的标签，不影响链路。"
+  },
+  "adaptation": {
+    "商品图4.jpg": "清单里唯一的搭配图，和商品图放同一个池上传；文件名保留，step0 会把它交给模型帮 step1 认图。"
+  },
+  "image_files": [
+    "images/商品图1.jpg",
+    "images/商品图2.jpg",
+    "images/商品图3.jpg",
+    "images/商品图4.jpg"
+  ],
+  "task": {
+    "mode": "avatar",
+    "name": "连体椅子坐垫（含独立腰枕）_口播带货",
+    "product_name": "连体椅子坐垫（含独立腰枕）",
+    "product_detail": "椅子坐垫，长靠背段与短座垫段连成一件。对折时上下两层同宽、长度错开，下层长靠背段的圆弧顶露出一截。独立的同色长方形腰枕放在主靠背垫正面下部。安装方法，固定长坐垫：主垫背面原有的一条深灰色包布弹力带，从顶部套过整片木靠背，沿背面下拉到中段，再松手收紧。固定短坐垫：左右角缝伸出的系绳，将蝴蝶结分别固定在紧邻的左右两侧木支撑上",
+    "creative_requirements": "使用深灰色那款颜色；简单演示一下安装方法；表现在椅子上慵懒休闲的状态",
+    "matching_requirements": "搭配原木色阿迪朗克椅，坐垫放到椅子上",
+    "face_mask": false,
+    "production_overrides": {
+      "视频用途": "TikTok商品广告",
+      "口播量": "高密度",
+      "互动强度": "剧烈",
+      "是否加字幕": "否",
+      "字幕形式": "简短卖点"
+    },
+    "host_id": "Z001",
+    "outfit_id": "C003",
+    "location_id": "P002",
+    "engine_tier": "high",
+    "video_model_id": null,
+    "params": {
+      "duration": 15,
+      "resolution": "720p",
+      "ratio": "9:16",
+      "language": "英文"
+    },
+    "batch_hooks": 1,
+    "image_asset_ids": [
+      "{{upload:images/商品图1.jpg}}",
+      "{{upload:images/商品图2.jpg}}",
+      "{{upload:images/商品图3.jpg}}",
+      "{{upload:images/商品图4.jpg}}"
+    ]
+  },
+  "derived_production": {
+    "_note": "不是提交字段。由 task.params + task.production_overrides 经 lean_prompts.normalize_v2_production 推出；本文件生成时已断言它与 ai_for_ads input.json 的 制作参数逐项相等（31 项）。case/check_derived.py 可离线复核它与后端归一化逻辑仍然一致。",
+    "视频用途": "TikTok商品广告",
+    "出镜范围": "自动",
+    "主播是否穿戴": "自动",
+    "主播是否口播": "是",
+    "画风": "真人感",
+    "全片听感": "现场听感",
+    "声画方式": "自动",
+    "口播量": "高密度",
+    "口播文本": "",
+    "台词逐字锁定": "否",
+    "声音模式": "正常",
+    "整体光影氛围": "阳光明媚、明亮通透",
+    "剪辑方式": "多镜自主",
+    "互动强度": "剧烈",
+    "是否加字幕": "否",
+    "字幕形式": "简短卖点",
+    "字幕语言": "自动",
+    "是否加音乐": "否",
+    "是否加环境底声": "否",
+    "是否加动作音": "否",
+    "是否加独立笑声": "否",
+    "说明语言": "中文",
+    "商品展示版本": [],
+    "行动引导": "自动",
+    "拍摄与声音限制": [],
+    "是否生成音频": "是",
+    "主播是否出镜": "是",
+    "视频时长": 15,
+    "清晰度": "720p",
+    "画幅": "9:16",
+    "语音语言": "英文"
+  }
+}

@@ -57,6 +57,7 @@ services:
       - "127.0.0.1:8108:8108"
     volumes:
       - ./data/storage:/data/video_gen
+      - ./prompts:/app/prompts:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -88,6 +89,7 @@ services:
       ASSETS_CACHE_DIR: /data/video_gen/assets-cache
     volumes:
       - ./data/storage:/data/video_gen
+      - ./prompts:/app/prompts:ro
     depends_on:
       api:
         condition: service_healthy
@@ -112,6 +114,7 @@ services:
       U2NET_HOME: /data/video_gen/u2net
     volumes:
       - ./data/storage:/data/video_gen
+      - ./prompts:/app/prompts:ro
     depends_on:
       api:
         condition: service_healthy
@@ -135,6 +138,7 @@ services:
       ASSETS_CACHE_DIR: /data/video_gen/assets-cache
     volumes:
       - ./data/storage:/data/video_gen
+      - ./prompts:/app/prompts:ro
     depends_on:
       api:
         condition: service_healthy
@@ -185,6 +189,7 @@ services:
       REMOTION_RENDERER_URL: http://renderer:4000
     volumes:
       - ./data/storage:/data/video_gen
+      - ./prompts:/app/prompts:ro
     depends_on:
       api:
         condition: service_healthy
@@ -210,6 +215,7 @@ services:
       ASSETS_CACHE_DIR: /data/video_gen/assets-cache
     volumes:
       - ./data/storage:/data/video_gen
+      - ./prompts:/app/prompts:ro
     depends_on:
       api:
         condition: service_healthy

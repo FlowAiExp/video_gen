@@ -1,6 +1,7 @@
 """Standardized step contract definitions, DB contract handoff, and validators (Requirements 2.1 - 2.4)."""
 from __future__ import annotations
 
+from contextvars import ContextVar, Token
 from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any
@@ -10,25 +11,71 @@ from sqlalchemy.orm import Session
 
 from app.models.entities import Task, TaskStep, new_id, utc_now
 
+
+class TaskCancelledError(Exception):
+    """Raised cooperatively inside long-running steps when a task has been cancelled by the user."""
+
+
+_CURRENT_TASK_ID: ContextVar[str | None] = ContextVar("flowai_current_task_id", default=None)
+
+
+def set_current_task_id(task_id: str | None) -> Token[str | None]:
+    return _CURRENT_TASK_ID.set(task_id)
+
+
+def reset_current_task_id(token: Token[str | None]) -> None:
+    _CURRENT_TASK_ID.reset(token)
+
+
+def get_current_task_id() -> str | None:
+    return _CURRENT_TASK_ID.get()
+
+
+def is_task_cancelled(task_id: str) -> bool:
+    """Read fresh committed DB state so in-flight worker threads detect cancellation immediately."""
+    from app.core.database import session_scope
+
+    with session_scope() as check_db:
+        row = check_db.execute(
+            select(Task.cancel_requested, Task.status).where(Task.id == task_id)
+        ).first()
+        if not row:
+            return True
+        return bool(row[0]) or row[1] == "cancelled"
+
+
+def is_current_task_cancelled() -> bool:
+    tid = _CURRENT_TASK_ID.get()
+    if not tid:
+        return False
+    return is_task_cancelled(tid)
+
+
+def ensure_not_cancelled(task_id: str | None) -> None:
+    tid = task_id or _CURRENT_TASK_ID.get()
+    if tid and is_task_cancelled(tid):
+        raise TaskCancelledError(f"任务 {tid} 已被用户取消")
+
 # ==============================================================================
 # Canonical step blueprints per pipeline
 # ==============================================================================
 PIPELINE_STEPS: dict[str, list[dict[str, Any]]] = {
-    # Pipeline B: 口播带货 (strictly aligned with lean-minimal-v2.md)
+    # Pipeline B: 口播带货 (strictly aligned with lean/v20261208 PE)
+    # Labels mirror the lean/v20261208 PE file names exactly (step0_客户资料整理 … step_final).
     "anchor_lean": [
         {"key": "step0", "label": "客户资料整理", "order": 1, "queue": "llm_queue"},
-        {"key": "step1", "label": "商品理解与分图", "order": 2, "queue": "llm_queue"},
-        {"key": "step2", "label": "编剧分镜与台词", "order": 3, "queue": "llm_queue"},
-        {"key": "step3", "label": "导演快修(编剧稿)", "order": 4, "queue": "llm_queue"},
-        {"key": "step4", "label": "导演可执行稿", "order": 5, "queue": "llm_queue"},
-        {"key": "step5", "label": "导演快修(重做反馈)", "order": 6, "queue": "llm_queue"},
-        {"key": "step_final", "label": "视频组装与生成", "order": 7, "queue": "video_queue"},
+        {"key": "step1", "label": "商品理解", "order": 2, "queue": "llm_queue"},
+        {"key": "step2", "label": "编剧", "order": 3, "queue": "llm_queue"},
+        {"key": "step3", "label": "编剧快修", "order": 4, "queue": "llm_queue"},
+        {"key": "step4", "label": "导演", "order": 5, "queue": "llm_queue"},
+        {"key": "step5", "label": "导演快修", "order": 6, "queue": "llm_queue"},
+        {"key": "step_final", "label": "视频生成", "order": 7, "queue": "video_queue"},
     ],
-    # Pipeline A: 场景运镜广告 (aligned with ai_export_ads_video: 场景融图 -> 分镜配音 -> Remotion 4 运镜合成, zero AI video)
+    # Pipeline A: 图生视频 (场景融图 -> 分镜配音 -> Remotion 4 运镜合成, zero AI video)
     "img2vid": [
         {"key": "i2v_scene_fusion", "label": "场景融图", "order": 1, "queue": "image_queue"},
         {"key": "i2v_storyboard_tts", "label": "分镜配音", "order": 2, "queue": "llm_queue"},
-        {"key": "i2v_video_gen", "label": "运镜合成 (Remotion 4)", "order": 3, "queue": "render_queue"},
+        {"key": "i2v_video_gen", "label": "视频合成 (Remotion 4)", "order": 3, "queue": "render_queue"},
     ],
     # Pipeline C: 视频复刻 (沙发成品 + 定制专属 TikTok 6 步复刻引擎)
     "sofa_replicate": [
@@ -38,6 +85,14 @@ PIPELINE_STEPS: dict[str, list[dict[str, Any]]] = {
         {"key": "rep_step3_keyframe_fusion", "label": "客厅空间融图锁形", "order": 4, "queue": "image_queue"},
         {"key": "rep_step4_shot_video_tts", "label": "分镜视频与原生配音", "order": 5, "queue": "video_queue"},
         {"key": "rep_step5_edit_pack", "label": "卡点剪辑与转化包装", "order": 6, "queue": "render_queue"},
+    ],
+    # Pipeline D: 沙发商业广告视频原创生成工作台 (成品 + 定制 · 8大区域人文 · 多模型智能路由)
+    "sofa_studio": [
+        {"key": "sofa_step1_brief_diagnose", "label": "多模态资产去污与商业转化诊断", "order": 1, "queue": "llm_queue"},
+        {"key": "sofa_step2_director_script", "label": "导演分镜与防穿帮物理终检", "order": 2, "queue": "llm_queue"},
+        {"key": "sofa_step3_scene_anchors", "label": "客厅锁形母版与定制首帧融图", "order": 3, "queue": "image_queue"},
+        {"key": "sofa_step4_video_gen", "label": "多模型智能编译与动态视频生成", "order": 4, "queue": "video_queue"},
+        {"key": "sofa_step5_master_pack", "label": "剪辑精修与TikTok安全区交付封装", "order": 5, "queue": "render_queue"},
     ],
 }
 
@@ -171,21 +226,26 @@ def load_upstream_contracts(db: Session, task_id: str) -> dict[str, dict[str, An
 
 
 def validate_lean_step_contract(step_key: str, output: dict[str, Any], duration_sec: int = 15) -> dict[str, Any]:
-    """Non-blocking contract checker aligned with lean-minimal-v2.md (records issues for AI diagnosis)."""
+    """Non-blocking contract checker strictly aligned with lean/v20261208 PE schemas."""
     warnings: list[str] = []
     if not isinstance(output, dict):
         return {"ok": False, "warnings": ["输出不是 JSON 对象"]}
 
     if step_key == "step0":
-        for k in ("客户要求", "商品事实", "卖点与声明", "操作流程", "图片清单", "疑点"):
+        # lean/v20261208 step0 has one mixed image pool (`images`); `matching_images` was removed.
+        for k in ("商品名称", "images", "客户要求", "商品事实", "卖点与声明", "操作流程", "图片清单", "搭配要求", "疑点"):
             if k not in output:
                 warnings.append(f"step0 缺少字段：{k}")
+        if not str(output.get("商品名称") or "").strip():
+            warnings.append("step0 商品名称 为空（v20261208 必填）")
+        if "matching_images" in output:
+            warnings.append("step0 输出了已废弃的 matching_images；v20261208 只有一个混合图片池")
     elif step_key == "step1":
         prod = output.get("商品")
         if not isinstance(prod, dict):
             warnings.append("step1 缺少 商品 对象")
         else:
-            for k in ("名称", "款色", "详细描述", "外观约束", "操作步骤", "卖点", "禁写"):
+            for k in ("名称", "品牌", "款色", "详细描述", "外观约束", "操作步骤", "注意事项", "卖点", "禁写"):
                 if k not in prod:
                     warnings.append(f"step1.商品 缺少字段：{k}")
             sp = prod.get("卖点") or []
@@ -193,9 +253,20 @@ def validate_lean_step_contract(step_key: str, output: dict[str, Any], duration_
                 warnings.append(f"step1 卖点超过 6 项（当前 {len(sp)} 项）")
         if not isinstance(output.get("图片角色"), dict):
             warnings.append("step1 缺少 图片角色 对象")
+        else:
+            for k in ("商品参考图", "商品图说明", "搭配参考", "其他"):
+                if k not in output["图片角色"]:
+                    warnings.append(f"step1.图片角色 缺少字段：{k}")
     elif step_key in ("step2", "step3"):
+        for k in ("本片设定", "本片展示搭配", "镜头", "创作资产补充建议"):
+            if k not in output:
+                warnings.append(f"{step_key} 缺少字段：{k}")
         if not isinstance(output.get("本片设定"), dict):
-            warnings.append(f"{step_key} 缺少 本片设定")
+            warnings.append(f"{step_key} 本片设定 须为对象")
+        else:
+            primary = output["本片设定"].get("主参考图片序号")
+            if not primary:
+                warnings.append(f"{step_key} 本片设定.主参考图片序号 缺失（v20261208 必填，step_final 靠它定色）")
         shots = output.get("镜头") or []
         if not isinstance(shots, list) or not shots:
             warnings.append(f"{step_key} 缺少非空 镜头 数组")
@@ -213,11 +284,17 @@ def validate_lean_step_contract(step_key: str, output: dict[str, Any], duration_
                 cursor = max(cursor, ed)
             if abs(cursor - float(duration_sec)) > 0.3:
                 warnings.append(f"总镜头时长 {cursor:.2f}s 与锁定片长 {duration_sec}s 不一致")
-    elif step_key in ("step4", "step5"):
+    elif step_key == "step4":
         script = output.get("详细分镜剧本") or ""
         if not isinstance(script, str) or "### 全片设定" not in script:
-            warnings.append(f"{step_key} 详细分镜剧本缺少 '### 全片设定'")
-        if step_key == "step5" and "重做反馈落实情况" not in output:
+            warnings.append("step4 详细分镜剧本缺少 '### 全片设定'")
+        if "创作资产补充建议" not in output:
+            warnings.append("step4 缺少 创作资产补充建议")
+    elif step_key == "step5":
+        script = output.get("详细分镜剧本") or ""
+        if not isinstance(script, str) or "### 全片设定" not in script:
+            warnings.append("step5 详细分镜剧本缺少 '### 全片设定'")
+        if "重做反馈落实情况" not in output:
             warnings.append("step5 缺少 重做反馈落实情况")
 
     return {"ok": len(warnings) == 0, "warnings": warnings}

@@ -5,7 +5,7 @@
     "seedance-2.0"
   ],
   "price_min": 1.0,
-  "price_max": 5.0,
+  "price_max": 7.0,
   "primary_min_prompt_chars": 10000,
   "fallback_min_prompt_chars": 10000,
   "min_images": 1,

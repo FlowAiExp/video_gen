@@ -1,4 +1,4 @@
-"""Pipeline A: 场景运镜广告 (aligned with ai_export_ads_video: 场景融图 -> 分镜配音 -> Remotion 4 运镜合成, ZERO AI video model)."""
+"""Pipeline A: 图生视频 (场景融图 -> 分镜配音 -> Remotion 4 运镜合成, ZERO AI video model)."""
 from __future__ import annotations
 
 import hashlib
@@ -14,7 +14,14 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.models.entities import Asset, Task, TaskStep, VideoRecord, new_id, utc_now
-from app.pipelines.contracts import get_latest_step, load_upstream_contracts, recalc_task_progress
+from app.pipelines.contracts import (
+    TaskCancelledError,
+    ensure_not_cancelled,
+    get_latest_step,
+    is_task_cancelled,
+    load_upstream_contracts,
+    recalc_task_progress,
+)
 from app.providers.image_client import generate_fused_scene_image
 from app.providers.llm_client import invoke_llm
 from app.providers.local_tools import (
@@ -30,10 +37,18 @@ from app.providers.tts_client import synthesize_tts
 logger = logging.getLogger(__name__)
 
 I2V_VISION_PROMPT = """You are a senior cross-border e-commerce visual director & product analyst.
-Analyze the uploaded product photos + selling points and output ONE compact JSON object:
+Analyze the uploaded product photos, product name, selling points, and target video duration.
+If `scene_count` is `"auto"`, YOU decide the optimal number of fused commercial scenes (`recommended_scene_count`: 1, 2, or 3) AND design each high-converting commercial scene automatically based on product complexity, selling points, and duration:
+- 1 scene: simple single-benefit product or tight 10s flash reveal
+- 2 scenes: balanced high-converting Hero Reveal + Detail/Texture/Usage Proof (most versatile)
+- 3 scenes: multi-benefit or large-ticket lifestyle products (e.g. modular sofa, kitchen appliance, multi-feature gear) needing Hero + Detail + Lifestyle Closing
+
+Output ONE compact JSON object with `target_scenes` containing EXACTLY `recommended_scene_count` items (or the requested integer `scene_count` if specified):
 {
   "product_summary": "concise visual description of product shape, material, color, and key structure",
   "category_id": "home_kitchen | electronics_3c | apparel_beauty | outdoor_sports",
+  "recommended_scene_count": 2,
+  "scene_decision_reason": "简明中文说明为何选择该场景数量与风格方案",
   "visual_anchors": ["3-5 immutable product details that MUST stay identical in fused scenes"],
   "target_scenes": [
     {
@@ -45,12 +60,6 @@ Analyze the uploaded product photos + selling points and output ONE compact JSON
     {
       "shot_index": 2,
       "role": "Detail & Texture Proof",
-      "scene_prompt_en": "...",
-      "scene_prompt_zh": "..."
-    },
-    {
-      "shot_index": 3,
-      "role": "Lifestyle Benefit / Closing",
       "scene_prompt_en": "...",
       "scene_prompt_zh": "..."
     }
@@ -261,8 +270,10 @@ def _build_i2v_render_props(
     All visual scene shots use `mediaKind: "image"` (2.5D Ken Burns / Pan / Pull-Back),
     followed by `motion_card` (cutout + 3 bullets) and `cta_endcard` (cutout + CTA).
     """
+    from app.core.security import sign_media_token
+
     base = internal_api_base.rstrip("/")
-    asset_url = lambda aid: f"{base}/api/v1/assets/{aid}/content" if aid else None
+    asset_url = lambda aid: f"{base}/api/v1/assets/{aid}/content?sig={sign_media_token('asset', aid)}" if aid else None
 
     tpl = _resolve_remotion_template_spec(ratio, resolution, fps=fps)
     product_name = str(snap.get("product_name") or task.name or "FEATURED PRODUCT").strip()
@@ -480,14 +491,25 @@ def _build_i2v_render_props(
     }
 
 
-def _save_generated_asset(db: Session, *, kind: str, filename: str, content_type: str, data: bytes, meta: dict[str, Any]) -> Asset:
+def _save_generated_asset(db: Session, *, kind: str, filename: str, content_type: str, data: bytes, meta: dict[str, Any], org_id: str | None = None) -> Asset:
     aid = new_id("asset")
     ext = Path(filename).suffix or (".png" if kind == "image" else ".mp3" if kind == "audio" else ".mp4")
     dest = get_settings().media_path / "generated" / f"{aid}{ext}"
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_bytes(data)
+    resolved_org_id = org_id
+    if resolved_org_id is None:
+        from app.pipelines.contracts import get_current_task_id
+
+        _tid = (meta or {}).get("task_id") if isinstance(meta, dict) else None
+        _tid = _tid or get_current_task_id()
+        if _tid:
+            _t = db.get(Task, _tid)
+            if _t:
+                resolved_org_id = _t.org_id
     asset = Asset(
         id=aid,
+        org_id=resolved_org_id,
         kind=kind,
         filename=filename,
         content_type=content_type,
@@ -503,7 +525,7 @@ def _save_generated_asset(db: Session, *, kind: str, filename: str, content_type
 
 def execute_img2vid_step(db: Session, task_id: str, step_key: str) -> dict[str, Any]:
     """
-    Execute ONE step of 场景运镜广告 purely from DB contracts (aligned with ai_export_ads_video):
+    Execute ONE step of 图生视频 purely from DB contracts (aligned with ai_export_ads_video):
       1. i2v_scene_fusion   : Vision analysis + rembg cutout + Pillow canvas + AI scene fusion (gpt-image-2.6)
       2. i2v_storyboard_tts : Commercial storyboard (gemini-3.8-flash) + Aliyun cosyvoice-v3-flash TTS voiceover
       3. i2v_video_gen      : Remotion 4 (@remotion/renderer + Headless Chromium + FFmpeg H.264/AAC) 2.5D photo-motion composition (NO AI video model!)
@@ -533,7 +555,7 @@ def execute_img2vid_step(db: Session, task_id: str, step_key: str) -> dict[str, 
     raw_assets = [db.get(Asset, aid) for aid in (snap.get("image_asset_ids") or [])]
     raw_assets = [a for a in raw_assets if a and Path(a.file_path).is_file()]
     if not raw_assets:
-        raise RuntimeError("场景运镜广告缺少商品参考图")
+        raise RuntimeError("图生视频缺少商品参考图")
 
     # ------------------------------------------------------------------
     # Step 1: 场景融图 (i2v_scene_fusion)
@@ -541,12 +563,13 @@ def execute_img2vid_step(db: Session, task_id: str, step_key: str) -> dict[str, 
     if step_key == "i2v_scene_fusion":
         binding = resolve_step_binding(db, "img2vid", "i2v_scene_fusion")
         req_sc = snap.get("scene_count")
-        scene_count = max(1, min(3, int(req_sc if req_sc is not None else binding.params.get("scene_count", 2))))
+        default_sc = max(1, min(3, int(binding.params.get("scene_count", 2))))
         inp = {
             "product_name": snap.get("product_name") or "",
             "product_detail": snap.get("product_detail") or "",
             "scene_style": snap.get("scene_style") or snap.get("creative_requirements") or "",
-            "scene_count": scene_count,
+            "scene_count": max(1, min(3, int(req_sc))) if req_sc is not None else "auto",
+            "target_duration_sec": duration,
             "aspect_ratio": ratio,
             "image_asset_ids": [a.id for a in raw_assets],
             "diagnosis_fix_prompt": snap.get("diagnosis_fix_prompt") or "",
@@ -588,7 +611,16 @@ def execute_img2vid_step(db: Session, task_id: str, step_key: str) -> dict[str, 
         )
         vis_json = vis_res["json"]
         total_cost = Decimal(str(vis_res["cost_yuan"]))
-        raw_scene_specs = (vis_json.get("target_scenes") or [])[:scene_count]
+        ai_scenes_all = vis_json.get("target_scenes") or []
+        if req_sc is not None:
+            scene_count = max(1, min(3, int(req_sc)))
+        else:
+            ai_rec = vis_json.get("recommended_scene_count")
+            try:
+                scene_count = max(1, min(3, int(ai_rec))) if ai_rec is not None else (max(1, min(3, len(ai_scenes_all))) if ai_scenes_all else default_sc)
+            except (TypeError, ValueError):
+                scene_count = max(1, min(3, len(ai_scenes_all))) if ai_scenes_all else default_sc
+        raw_scene_specs = ai_scenes_all[:scene_count]
         if not raw_scene_specs:
             raw_scene_specs = [
                 {"shot_index": 1, "role": "Hero", "scene_prompt_en": f"Commercial lifestyle photo of {inp['product_name']}, natural daylight", "scene_prompt_zh": "自然光主视觉场景"}
@@ -599,6 +631,7 @@ def execute_img2vid_step(db: Session, task_id: str, step_key: str) -> dict[str, 
         fused_scenes: list[dict[str, Any]] = []
         artifact_ids = [cutout_asset.id, canvas_asset.id]
         for idx, spec in enumerate(raw_scene_specs, 1):
+            ensure_not_cancelled(task_id)
             sprompt = str(spec.get("scene_prompt_en") or "").strip()
             if inp["diagnosis_fix_prompt"]:
                 sprompt += f"\nFix instruction: {inp['diagnosis_fix_prompt']}"
@@ -637,6 +670,8 @@ def execute_img2vid_step(db: Session, task_id: str, step_key: str) -> dict[str, 
             "category_id": vis_json.get("category_id") or "",
             "visual_anchors": vis_json.get("visual_anchors") or [],
             "scene_count": len(fused_scenes),
+            "scene_count_mode": "ai_auto" if req_sc is None else "manual",
+            "scene_decision_reason": vis_json.get("scene_decision_reason") or "",
             "detail_fallback_asset_id": detail_fallback_asset_id,
             "cutout_asset_id": cutout_asset.id,
             "cutout_engine": cutout_engine,
@@ -708,6 +743,7 @@ def execute_img2vid_step(db: Session, task_id: str, step_key: str) -> dict[str, 
         tts_warning = ""
         lang_code = "zh" if "中" in language or language.lower().startswith("zh") else "en"
         if tts_tool and tts_tool.api_key and full_vo:
+            ensure_not_cancelled(task_id)
             try:
                 tts_res = synthesize_tts(tts_tool, text=full_vo, language=lang_code, voice=binding.params.get("voice"))
                 vo_asset = _save_generated_asset(
@@ -718,6 +754,8 @@ def execute_img2vid_step(db: Session, task_id: str, step_key: str) -> dict[str, 
                 vo_url = f"/api/v1/assets/{vo_asset.id}/content"
                 vo_duration_ms = tts_res["duration_ms"]
                 total_cost += Decimal(str(tts_res["cost_yuan"]))
+            except TaskCancelledError:
+                raise
             except Exception as exc:
                 tts_warning = f"CosyVoice TTS 降级跳过（成片将使用静音字幕运镜渲染）: {exc}"
                 logger.warning(tts_warning)
@@ -753,7 +791,7 @@ def execute_img2vid_step(db: Session, task_id: str, step_key: str) -> dict[str, 
         return out
 
     # ------------------------------------------------------------------
-    # Step 3: 场景运镜合成 (i2v_video_gen) — Remotion 4 + Chromium + FFmpeg (ZERO AI video model!)
+    # Step 3: 图生视频合成 (i2v_video_gen) — Remotion 4 + Chromium + FFmpeg (ZERO AI video model!)
     # ------------------------------------------------------------------
     if step_key == "i2v_video_gen":
         s1 = upstream.get("i2v_scene_fusion") or {}
@@ -895,6 +933,7 @@ def execute_img2vid_step(db: Session, task_id: str, step_key: str) -> dict[str, 
 
         vid = VideoRecord(
             id=vid_id,
+            org_id=task.org_id,
             task_id=task.id,
             product_id=task.product_id,
             name=task.name,

@@ -10,9 +10,17 @@ from sqlalchemy import select
 from app.core.database import session_scope
 from app.models.entities import Task, TaskStep, utc_now
 from app.pipelines.anchor_lean import execute_lean_step
-from app.pipelines.contracts import get_latest_step, recalc_task_progress
+from app.pipelines.contracts import (
+    TaskCancelledError,
+    get_latest_step,
+    is_task_cancelled,
+    recalc_task_progress,
+    reset_current_task_id,
+    set_current_task_id,
+)
 from app.pipelines.img2vid import execute_img2vid_step
 from app.pipelines.sofa_replicate import execute_sofa_replicate_step
+from app.pipelines.sofa_studio import execute_sofa_studio_step
 from app.providers.yy_client import sync_yy_plaza_to_db
 from app.worker.celery_app import celery_app
 
@@ -33,7 +41,7 @@ def dispatch_next_pending_step(task_id: str) -> str | None:
     """
     with session_scope() as db:
         task = db.get(Task, task_id)
-        if not task or task.status in {"completed", "cancelled", "failed"}:
+        if not task or task.status in {"completed", "cancelled", "failed", "paused"}:
             return None
         if task.cancel_requested:
             task.status = "cancelled"
@@ -77,53 +85,87 @@ def dispatch_next_pending_step(task_id: str) -> str | None:
 
 
 def _execute_step_core(task_id: str, step_key: str) -> dict[str, Any]:
-    with session_scope() as db:
-        task = db.get(Task, task_id)
-        if not task:
-            raise RuntimeError(f"Task {task_id} not found")
-        if task.cancel_requested or task.status == "cancelled":
-            task.status = "cancelled"
-            return {"cancelled": True}
-        ptype = task.pipeline_type
-
-        try:
-            if ptype == "anchor_lean":
-                out = execute_lean_step(db, task_id, step_key)
-            elif ptype == "img2vid":
-                out = execute_img2vid_step(db, task_id, step_key)
-            elif ptype == "sofa_replicate":
-                out = execute_sofa_replicate_step(db, task_id, step_key)
-            else:
-                raise RuntimeError(f"Unknown pipeline_type: {ptype}")
-        except Exception as exc:
-            logger.exception("Step %s.%s failed for task %s", ptype, step_key, task_id)
-            db.rollback()
-            st = get_latest_step(db, task_id, step_key)
-            if st:
-                st.status = "failed"
-                st.error_detail = str(exc)[:3000]
-                st.finished_at = utc_now()
+    ctx_token = set_current_task_id(task_id)
+    try:
+        with session_scope() as db:
             task = db.get(Task, task_id)
-            if task and task.status != "cancelled":
-                task.status = "failed"
-                task.error_message = f"[{step_key}] {str(exc)[:1000]}"
+            if not task:
+                raise RuntimeError(f"Task {task_id} not found")
+            if task.cancel_requested or task.status == "cancelled":
+                task.status = "cancelled"
+                st = get_latest_step(db, task_id, step_key)
+                if st and st.status in {"pending", "running"}:
+                    st.status = "cancelled"
+                    st.error_detail = "任务已取消，步骤未执行"
+                    st.finished_at = utc_now()
                 recalc_task_progress(db, task)
-            db.commit()
-            if celery_app.conf.task_always_eager:
-                return {"failed": True, "step_key": step_key, "error": str(exc)}
-            raise
+                db.commit()
+                return {"cancelled": True, "step_key": step_key}
+            ptype = task.pipeline_type
 
-    # Chain strictly from PostgreSQL contract state to the next step's queue
-    dispatch_next_pending_step(task_id)
-    return out
+            try:
+                if ptype == "anchor_lean":
+                    out = execute_lean_step(db, task_id, step_key)
+                elif ptype == "img2vid":
+                    out = execute_img2vid_step(db, task_id, step_key)
+                elif ptype == "sofa_replicate":
+                    out = execute_sofa_replicate_step(db, task_id, step_key)
+                elif ptype == "sofa_studio":
+                    out = execute_sofa_studio_step(db, task_id, step_key)
+                else:
+                    raise RuntimeError(f"Unknown pipeline_type: {ptype}")
+            except TaskCancelledError as exc:
+                logger.info("Step %s.%s cooperatively cancelled for task %s: %s", ptype, step_key, task_id, exc)
+                db.rollback()
+                st = get_latest_step(db, task_id, step_key)
+                if st and st.status not in {"succeeded", "skipped"}:
+                    st.status = "cancelled"
+                    st.error_detail = str(exc)[:500]
+                    st.finished_at = utc_now()
+                task = db.get(Task, task_id)
+                if task:
+                    task.status = "cancelled"
+                    recalc_task_progress(db, task)
+                db.commit()
+                return {"cancelled": True, "step_key": step_key}
+            except Exception as exc:
+                logger.exception("Step %s.%s failed for task %s", ptype, step_key, task_id)
+                db.rollback()
+                st = get_latest_step(db, task_id, step_key)
+                if st:
+                    st.status = "failed"
+                    st.error_detail = str(exc)[:3000]
+                    st.finished_at = utc_now()
+                task = db.get(Task, task_id)
+                if task and task.status != "cancelled":
+                    task.status = "failed"
+                    task.error_message = f"[{step_key}] {str(exc)[:1000]}"
+                    recalc_task_progress(db, task)
+                db.commit()
+                if celery_app.conf.task_always_eager:
+                    return {"failed": True, "step_key": step_key, "error": str(exc)}
+                raise
+
+        if is_task_cancelled(task_id):
+            return {"cancelled": True, "step_key": step_key}
+
+        # Chain strictly from PostgreSQL contract state to the next step's queue
+        dispatch_next_pending_step(task_id)
+        return out
+    finally:
+        reset_current_task_id(ctx_token)
 
 
 @celery_app.task(
     name="flowai.step.llm",
     queue="llm_queue",
     rate_limit="30/m",
-    soft_time_limit=260,
-    time_limit=300,
+    # NOTE: this queue runs with --pool=threads, and Celery does not enforce task time
+    # limits on the thread pool. The real bound is LLM_STEP_BUDGET_SECONDS (540s) inside
+    # invoke_llm, which stops starting candidates it cannot finish. These numbers are kept
+    # above that budget only so they stay correct if this queue is ever moved to prefork.
+    soft_time_limit=560,
+    time_limit=600,
     autoretry_for=(),
 )
 def run_llm_step(task_id: str, step_key: str) -> dict[str, Any]:
@@ -168,12 +210,24 @@ def run_render_step(task_id: str, step_key: str) -> dict[str, Any]:
 
 @celery_app.task(name="flowai.maintenance.sync_yy_plaza", queue="llm_queue")
 def periodic_sync_yy_plaza() -> dict[str, Any]:
+    """Refresh API capabilities/pricing and verify pause flags against the public plaza."""
     with session_scope() as db:
         try:
-            return sync_yy_plaza_to_db(db)
+            result = sync_yy_plaza_to_db(db, allow_scrape=False)
         except Exception as exc:
-            logger.warning("Periodic YY plaza sync skipped (keeping default catalog): %s", exc)
+            logger.warning("Periodic YY catalog sync skipped (keeping current catalog): %s", exc)
             return {"ok": False, "error": str(exc)}
+        if result.get("ok") is False:
+            logger.warning("Periodic YY catalog sync got no usable payload: %s", result.get("error"))
+            return result
+        changes = result.get("changes") or {}
+        moved = {k: v for k, v in changes.items() if v}
+        if moved:
+            logger.info(
+                "YY catalog updated: %d synced, %d available, changes=%s",
+                result.get("synced", 0), result.get("available_count", 0), moved,
+            )
+        return result
 
 
 @celery_app.task(name="flowai.maintenance.recover_stalled", queue="llm_queue")

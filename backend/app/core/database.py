@@ -76,7 +76,15 @@ def init_db() -> None:
     # Idempotent zero-downtime column migrations for live PostgreSQL / SQLite upgrades
     insp = inspect(engine)
     json_type = "JSONB" if engine.dialect.name == "postgresql" else "JSON"
+    ts_type = "TIMESTAMPTZ" if engine.dialect.name == "postgresql" else "TIMESTAMP"
     migrations: list[tuple[str, str, str]] = [
+        ("users", "org_id", "VARCHAR(64)"),
+        ("users", "phone", "VARCHAR(48) DEFAULT ''"),
+        ("users", "token_version", "INTEGER DEFAULT 1"),
+        ("users", "failed_login_attempts", "INTEGER DEFAULT 0"),
+        ("users", "locked_until", ts_type),
+        ("audit_logs", "org_id", "VARCHAR(64)"),
+        ("assets", "org_id", "VARCHAR(64)"),
         ("assets", "title", "VARCHAR(200) DEFAULT ''"),
         ("assets", "category", "VARCHAR(48) DEFAULT 'general'"),
         ("assets", "tags", f"{json_type} DEFAULT '[]'"),
@@ -90,13 +98,22 @@ def init_db() -> None:
         ("assets", "height", "INTEGER DEFAULT 0"),
         ("assets", "duration_ms", "INTEGER DEFAULT 0"),
         ("assets", "poster_asset_id", "VARCHAR(64)"),
+        ("products", "org_id", "VARCHAR(64)"),
         ("products", "video_asset_ids", f"{json_type} DEFAULT '[]'"),
+        ("host_profiles", "org_id", "VARCHAR(64)"),
         ("host_profiles", "image_asset_id", "VARCHAR(64)"),
         ("host_profiles", "voice_asset_id", "VARCHAR(64)"),
+        ("location_profiles", "org_id", "VARCHAR(64)"),
         ("location_profiles", "image_asset_id", "VARCHAR(64)"),
+        ("plot_templates", "org_id", "VARCHAR(64)"),
+        ("compliance_terms", "org_id", "VARCHAR(64)"),
+        ("tasks", "org_id", "VARCHAR(64)"),
+        ("videos", "org_id", "VARCHAR(64)"),
     ]
     with engine.begin() as conn:
         for table, col, ddl in migrations:
+            if not insp.has_table(table):
+                continue
             existing_cols = {c["name"] for c in insp.get_columns(table)}
             if col not in existing_cols:
                 conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}"))
@@ -108,6 +125,12 @@ def init_db() -> None:
                 "CREATE INDEX IF NOT EXISTS ix_tasks_input_snapshot_gin ON tasks USING GIN (input_snapshot)",
                 "CREATE INDEX IF NOT EXISTS ix_assets_tags_gin ON assets USING GIN (tags)",
                 "CREATE INDEX IF NOT EXISTS ix_assets_category ON assets (category)",
+                "CREATE INDEX IF NOT EXISTS ix_users_org_id ON users (org_id)",
+                "CREATE INDEX IF NOT EXISTS ix_tasks_org_id ON tasks (org_id)",
+                "CREATE INDEX IF NOT EXISTS ix_videos_org_id ON videos (org_id)",
+                "CREATE INDEX IF NOT EXISTS ix_assets_org_id ON assets (org_id)",
+                "CREATE INDEX IF NOT EXISTS ix_products_org_id ON products (org_id)",
+                "CREATE INDEX IF NOT EXISTS ix_audit_logs_org_id ON audit_logs (org_id)",
             ]
             for stmt in gin_statements:
                 conn.execute(text(stmt))

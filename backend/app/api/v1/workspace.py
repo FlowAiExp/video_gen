@@ -4,20 +4,25 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import re
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from app.api.v1.auth import can_access_org, get_current_user, get_optional_user, is_platform_admin
 from app.core.config import get_settings
 from app.core.database import get_db
+from app.core.security import sanitize_user_error, verify_media_token
 from app.core.storage import (
+    ALLOWED_IMAGE_MIMES,
     LocalMediaStore,
     classify_media_mime,
+    clean_image_for_yy,
     download_from_cloud_storage,
     extract_video_poster_bytes,
     fetch_remote_media,
@@ -32,14 +37,17 @@ from app.models.entities import (
     HostProfile,
     LocationProfile,
     ModelTool,
+    Organization,
     PipelineBinding,
     PlatformConfig,
     PlotTemplate,
     Product,
+    Role,
+    User,
     YYModelCatalog,
     new_id,
 )
-from app.pipelines.sofa_replicate import SOFA_MARKET_PLAYBOOK
+from app.pipelines.sofa_replicate import SOFA_MARKET_PLAYBOOK, SOFA_VIRAL_BLUEPRINTS
 
 logger = logging.getLogger(__name__)
 
@@ -67,8 +75,8 @@ def _parse_tags(raw: str | list[str] | None) -> list[str]:
     return [t.strip() for t in text.replace("，", ",").split(",") if t.strip()][:12]
 
 
-def _asset_dto(a: Asset, deduplicated: bool = False) -> dict[str, Any]:
-    return {
+def _asset_dto(a: Asset, deduplicated: bool = False, *, is_platform: bool = False) -> dict[str, Any]:
+    dto: dict[str, Any] = {
         "id": a.id,
         "asset_id": a.id,
         "kind": a.kind,
@@ -82,10 +90,6 @@ def _asset_dto(a: Asset, deduplicated: bool = False) -> dict[str, Any]:
         "sha256": a.sha256,
         "source_type": a.source_type or "upload",
         "source_url": a.source_url or "",
-        "storage_backend": a.storage_backend or "local",
-        "storage_bucket": a.storage_bucket or "",
-        "tos_key": a.tos_key or "",
-        "storage_url": a.storage_url or "",
         "sync_status": a.sync_status or ("synced" if a.tos_key else "local_only"),
         "width": a.width or 0,
         "height": a.height or 0,
@@ -94,9 +98,31 @@ def _asset_dto(a: Asset, deduplicated: bool = False) -> dict[str, Any]:
         "poster_url": f"/api/v1/assets/{a.poster_asset_id}/content" if a.poster_asset_id else "",
         "url": f"/api/v1/assets/{a.id}/content",
         "deduplicated": deduplicated,
-        "meta": dict(a.meta or {}),
         "created_at": a.created_at.isoformat() if a.created_at else None,
     }
+    if is_platform:
+        dto["storage_backend"] = a.storage_backend or "local"
+        dto["storage_bucket"] = a.storage_bucket or ""
+        dto["tos_key"] = a.tos_key or ""
+        dto["storage_url"] = a.storage_url or ""
+        dto["meta"] = dict(a.meta or {})
+    return dto
+
+
+def _enforce_org_storage_quota(db: Session, org_id: str | None, new_bytes: int) -> None:
+    """Prevent unbounded disk exhaustion DoS via per-tenant total storage ceilings."""
+    if not org_id:
+        return
+    org = db.get(Organization, org_id)
+    if not org or org.org_type == "platform":
+        return
+    limit_bytes = (50 if org.org_type == "enterprise" else 2) * 1024 * 1024 * 1024
+    used_bytes = db.scalar(select(func.coalesce(func.sum(Asset.size_bytes), 0)).where(Asset.org_id == org_id)) or 0
+    if int(used_bytes) + int(new_bytes) > limit_bytes:
+        raise HTTPException(
+            status_code=413,
+            detail=f"当前空间云端素材容量已达上限（{limit_bytes // (1024 * 1024 * 1024)}GB），请清理旧素材或联系扩容",
+        )
 
 
 def _persist_media_asset(
@@ -107,6 +133,7 @@ def _persist_media_asset(
     kind: str,
     mime: str,
     ext: str,
+    org_id: str | None = None,
     source_type: str = "upload",
     source_url: str | None = None,
     title: str = "",
@@ -122,18 +149,43 @@ def _persist_media_asset(
     4) Dual-write sync to active Cloud Object Storage (Volcengine TOS / Aliyun OSS / Tencent COS)
     5) Complete metadata ledger saved in PostgreSQL `assets` table
     """
+    # Reference images are normalized once, at ingest: these exact bytes are what the video
+    # model later fetches from TOS, so EXIF/ICC/trailing-junk stripping has to happen before
+    # the content hash is taken. Resolution is preserved (no long-edge cap).
+    normalized_meta: dict[str, Any] = {}
+    if kind == "image":
+        original_mime, original_bytes = mime, len(data)
+        try:
+            cleaned, cleaned_mime, cleaned_reason = clean_image_for_yy(data, min_edge=0)
+        except Exception:  # noqa: BLE001 - an unreadable image cannot be a reference
+            raise HTTPException(status_code=400, detail="上传的图片格式异常或文件已损坏，请换一张 JPG/PNG/WebP 图片重试") from None
+        if cleaned is not data:
+            data = cleaned
+            if cleaned_mime != mime:
+                mime = cleaned_mime
+                new_ext = ALLOWED_IMAGE_MIMES.get(mime)
+                if new_ext:
+                    ext = new_ext
+                    filename = str(Path(filename).with_suffix(new_ext))
+            normalized_meta = {
+                "image_normalized": True,
+                # e.g. "exif+container" or "mode" — why this file had to be rewritten
+                "normalized_reason": cleaned_reason,
+                "normalized_from": {"mime": original_mime, "bytes": original_bytes},
+            }
+
     sha = hashlib.sha256(data).hexdigest()
     clean_title = (title or "").strip()[:180]
     clean_cat = (category or "general").strip()[:48] or "general"
     clean_tags = _parse_tags(tags or [])
 
-    # Instant content-addressed deduplication for user-managed assets
-    existing = db.scalars(
-        select(Asset)
-        .where(Asset.sha256 == sha, Asset.kind == kind)
-        .order_by(Asset.created_at.asc())
-        .limit(1)
-    ).first()
+    # Instant content-addressed deduplication scoped strictly per tenant org_id
+    dedup_stmt = select(Asset).where(Asset.sha256 == sha, Asset.kind == kind)
+    if org_id is not None:
+        dedup_stmt = dedup_stmt.where(Asset.org_id == org_id)
+    else:
+        dedup_stmt = dedup_stmt.where(Asset.org_id.is_(None))
+    existing = db.scalars(dedup_stmt.order_by(Asset.created_at.asc()).limit(1)).first()
     if existing and (Path(existing.file_path).is_file() or existing.tos_key):
         # Ensure local hot cache exists if only cloud key survived
         if not Path(existing.file_path).is_file():
@@ -184,6 +236,7 @@ def _persist_media_asset(
             )
             poster_row = Asset(
                 id=p_aid,
+                org_id=org_id,
                 kind="image",
                 title=f"{clean_title or filename} 封面"[:180],
                 category="poster",
@@ -208,12 +261,13 @@ def _persist_media_asset(
             poster_id = p_aid
 
     cloud = sync_bytes_to_cloud_storage(db, data=data, sha256_hex=sha, filename=filename, mime=mime, kind=kind)
-    meta_dict = dict(extra_meta or {})
+    meta_dict = {**(extra_meta or {}), **normalized_meta}
     if cloud.get("sync_error"):
         meta_dict["last_sync_error"] = cloud["sync_error"]
 
     asset = Asset(
         id=aid,
+        org_id=org_id,
         kind=kind,
         title=clean_title or Path(filename).stem[:180],
         category=clean_cat,
@@ -242,34 +296,105 @@ def _persist_media_asset(
     return asset, False
 
 
+_PUBLIC_TECH_PAREN_RE = re.compile(r"\s*[\(（][^\)）]*(?:seedance|seedream|magi|remotion|ffmpeg|gemini|doubao|deepseek|yingyue|haomao|volces)[^\)）]*[\)）]", re.I)
+_PUBLIC_TECH_WORD_RE = re.compile(r"(?:Remotion\s*\d*|Seedance[\s\d\.-]*|Seedream[\s\d\.-]*|MAGI[\s\d\.-]*|FFmpeg)", re.I)
+
+
+def _clean_public_label(text: Any) -> str:
+    s = str(text or "")
+    s = _PUBLIC_TECH_PAREN_RE.sub("", s)
+    s = _PUBLIC_TECH_WORD_RE.sub("智能渲染", s)
+    return re.sub(r"\s{2,}", " ", s).strip()
+
+
+def _sanitize_specs_for_user(specs: Any) -> Any:
+    if not isinstance(specs, dict):
+        return specs
+    out = dict(specs)
+    if isinstance(out.get("resolutions"), list):
+        out["resolutions"] = [
+            {**r, "label": _clean_public_label(r.get("label"))} if isinstance(r, dict) else r
+            for r in out["resolutions"]
+        ]
+    return out
+
+
 @router.get("/config/live")
-def get_live_workbench_config(db: Session = Depends(get_db)):
-    """Workbench fetches live configuration dynamically published from Admin Console."""
-    yy_avail = db.scalars(
-        select(YYModelCatalog).where(YYModelCatalog.status == "available").order_by(YYModelCatalog.price_yuan.asc())
-    ).all()
-    tools = db.scalars(select(ModelTool).where(ModelTool.enabled.is_(True)).order_by(ModelTool.sort_order.asc())).all()
-    bindings = db.scalars(select(PipelineBinding).order_by(PipelineBinding.pipeline_type, PipelineBinding.step_order)).all()
-    return {
+def get_live_workbench_config(
+    ctx: tuple[User, Role | None] = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Workbench fetches live configuration dynamically published from Admin Console.
+
+    Strictly strips internal model IDs, procurement prices, providers, cloud bucket info,
+    and pipeline step bindings for all non-platform-admin callers.
+    """
+    user, role = ctx
+    is_plat = is_platform_admin(user, role)
+    raw_engines = _get_cfg(db, "engines", [])
+    raw_specs = _get_cfg(db, "specs", {})
+    if is_plat:
+        engines_out = raw_engines
+        specs_out = raw_specs
+    else:
+        engines_out = [
+            {
+                "id": e.get("id"),
+                "name": _clean_public_label(e.get("name")),
+                "tag": _clean_public_label(e.get("tag")),
+                "avgMin": e.get("avgMin"),
+                "credits": e.get("credits"),
+                "enabled": e.get("enabled", True),
+                "allowed_resolutions": e.get("allowed_resolutions") or ["720p"],
+            }
+            for e in (raw_engines if isinstance(raw_engines, list) else [])
+            if isinstance(e, dict)
+        ]
+        specs_out = _sanitize_specs_for_user(raw_specs)
+
+    payload: dict[str, Any] = {
         "modules": _get_cfg(db, "modules", []),
-        "specs": _get_cfg(db, "specs", {}),
-        "engines": _get_cfg(db, "engines", []),
+        "specs": specs_out,
+        "engines": engines_out,
         "limits": _get_cfg(db, "limits", {}),
+        "ui_settings": _get_cfg(db, "ui_settings", {"show_price_in_studio": False}),
         "feedback_tags": _get_cfg(db, "feedback_tags", []),
-        "storage_summary": get_public_storage_summary(db),
         "sofa_markets": [
             {
                 "code": code,
+                "flag": v.get("flag", "🌍"),
                 "name": v["name"],
                 "units": v.get("units", "cm"),
+                "default_language": v.get("default_language", "英文"),
                 "living_room_aesthetic": v.get("living_room_aesthetic", ""),
                 "pain_points": v.get("key_pain_points", []),
-                "cta_style": v.get("cta_style", ""),
-                "avoid": v.get("avoid", ""),
             }
             for code, v in SOFA_MARKET_PLAYBOOK.items()
         ],
-        "available_video_models": [
+        "sofa_blueprints": [
+            {
+                "id": bp["id"],
+                "name": bp["name"],
+                "sofa_types": bp["sofa_types"],
+                "hook_formula": bp["hook_formula"],
+                "default_duration": bp["default_duration"],
+            }
+            for bp in SOFA_VIRAL_BLUEPRINTS.values()
+        ],
+    }
+
+    if is_plat:
+        yy_avail = db.scalars(
+            select(YYModelCatalog).where(YYModelCatalog.status == "available").order_by(YYModelCatalog.price_yuan.asc())
+        ).all()
+        routing = _get_cfg(db, "yy_routing_policy", {}) or {}
+        price_min = float(routing.get("price_min", 1.0))
+        price_max = float(routing.get("price_max", 7.0))
+        yy_avail = [m for m in yy_avail if price_min <= float(m.price_yuan or 0) <= price_max]
+        tools = db.scalars(select(ModelTool).where(ModelTool.enabled.is_(True)).order_by(ModelTool.sort_order.asc())).all()
+        bindings = db.scalars(select(PipelineBinding).order_by(PipelineBinding.pipeline_type, PipelineBinding.step_order)).all()
+        payload["storage_summary"] = get_public_storage_summary(db)
+        payload["available_video_models"] = [
             {
                 "id": m.variant_id,
                 "family": m.family,
@@ -277,15 +402,31 @@ def get_live_workbench_config(db: Session = Depends(get_db)):
                 "resolution": m.resolution,
                 "price_yuan": float(m.price_yuan),
                 "max_prompt_chars": m.max_prompt_chars,
+                "provider": "yingyue",
             }
             for m in yy_avail
-        ],
-        "active_tools_count": len(tools),
-        "pipeline_bindings_summary": [
+        ] + [
+            {
+                "id": t.code,
+                "family": str((t.capabilities or {}).get("family") or "haomao"),
+                "label": t.name,
+                "resolution": str((t.capabilities or {}).get("resolution") or "720p"),
+                "price_yuan": float(t.unit_price_yuan or 0),
+                "max_prompt_chars": int((t.capabilities or {}).get("max_prompt_chars") or 0),
+                "provider": "haomao",
+            }
+            for t in tools
+            if t.category == "video_gen" and (t.provider or "") == "haomao"
+        ]
+        payload["active_tools_count"] = len(tools)
+        payload["pipeline_bindings_summary"] = [
             {"pipeline_type": b.pipeline_type, "step_key": b.step_key, "step_label": b.step_label, "primary_tool": b.primary_tool_code, "queue": b.queue_name}
             for b in bindings
-        ],
-    }
+        ]
+    else:
+        payload["available_video_models"] = []
+
+    return payload
 
 
 # ==============================================================================
@@ -297,20 +438,32 @@ async def upload_media(
     title: str = Form(default=""),
     category: str = Form(default="general"),
     tags: str = Form(default=""),
+    ctx: tuple[User, Role | None] = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    user, role = ctx
     data = await file.read()
     if not data:
         raise HTTPException(status_code=400, detail="上传文件不能为空")
     max_bytes = get_settings().MAX_UPLOAD_MB * 1024 * 1024
     if len(data) > max_bytes:
         raise HTTPException(status_code=400, detail=f"单文件不能超过 {get_settings().MAX_UPLOAD_MB}MB")
+    _enforce_org_storage_quota(db, user.org_id, len(data))
 
     mime = sniff_mime(data, file.filename or "", file.content_type)
     classified = classify_media_mime(mime)
     if not classified:
         raise HTTPException(status_code=400, detail=f"不支持的文件类型：{mime}")
     kind, ext = classified
+    if kind == "image":
+        # Images are normalized here and then shipped to the video model as-is, so the size
+        # ceiling has to be enforced at ingest instead of by a later downscale.
+        image_max = get_settings().MAX_IMAGE_UPLOAD_MB * 1024 * 1024
+        if len(data) > image_max:
+            raise HTTPException(
+                status_code=400,
+                detail=f"参考图片不能超过 {get_settings().MAX_IMAGE_UPLOAD_MB}MB（当前 {len(data) / (1024 * 1024):.1f}MB）",
+            )
     fname = (file.filename or f"upload{ext}")[:200]
 
     asset, dedup = _persist_media_asset(
@@ -320,12 +473,13 @@ async def upload_media(
         kind=kind,
         mime=mime,
         ext=ext,
+        org_id=user.org_id,
         source_type="upload",
         title=title,
         category=category,
         tags=_parse_tags(tags),
     )
-    return _asset_dto(asset, deduplicated=dedup)
+    return _asset_dto(asset, deduplicated=dedup, is_platform=is_platform_admin(user, role))
 
 
 class AssetImportUrlIn(BaseModel):
@@ -343,8 +497,14 @@ class AssetPatchIn(BaseModel):
 
 
 @router.post("/assets/import-url")
-def import_asset_from_url(body: AssetImportUrlIn, db: Session = Depends(get_db)):
+def import_asset_from_url(
+    body: AssetImportUrlIn,
+    ctx: tuple[User, Role | None] = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     """Ingest one or multiple remote image/video/audio URLs safely into Cloud Storage + PostgreSQL."""
+    user, role = ctx
+    is_plat = is_platform_admin(user, role)
     raw_urls = [u.strip() for u in body.urls if u and u.strip()]
     if body.url and body.url.strip():
         raw_urls.insert(0, body.url.strip())
@@ -360,9 +520,14 @@ def import_asset_from_url(body: AssetImportUrlIn, db: Session = Depends(get_db))
     for idx, u in enumerate(url_list):
         try:
             fetched = fetch_remote_media(u, max_bytes=max_bytes)
+            if fetched["kind"] == "image":
+                image_max = get_settings().MAX_IMAGE_UPLOAD_MB * 1024 * 1024
+                if len(fetched["data"]) > image_max:
+                    raise ValueError(f"参考图片不能超过 {get_settings().MAX_IMAGE_UPLOAD_MB}MB")
             item_title = body.title.strip()
             if item_title and len(url_list) > 1:
                 item_title = f"{item_title} #{idx + 1}"
+            _enforce_org_storage_quota(db, user.org_id, len(fetched["data"]))
             asset, dedup = _persist_media_asset(
                 db,
                 data=fetched["data"],
@@ -370,6 +535,7 @@ def import_asset_from_url(body: AssetImportUrlIn, db: Session = Depends(get_db))
                 kind=fetched["kind"],
                 mime=fetched["mime"],
                 ext=fetched["ext"],
+                org_id=user.org_id,
                 source_type="url",
                 source_url=u,
                 title=item_title,
@@ -377,9 +543,9 @@ def import_asset_from_url(body: AssetImportUrlIn, db: Session = Depends(get_db))
                 tags=body.tags,
                 extra_meta={"resolved_url": fetched["final_url"]},
             )
-            imported.append(_asset_dto(asset, deduplicated=dedup))
+            imported.append(_asset_dto(asset, deduplicated=dedup, is_platform=is_plat))
         except Exception as exc:
-            errors.append({"url": u, "error": str(exc)})
+            errors.append({"url": u, "error": sanitize_user_error(str(exc)) or "链接拉取失败，请确认地址可公开访问"})
 
     if not imported and errors:
         raise HTTPException(status_code=400, detail=errors[0]["error"])
@@ -398,9 +564,14 @@ def list_assets(
     q: str | None = None,
     include_posters: bool = False,
     limit: int = 200,
+    ctx: tuple[User, Role | None] = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    user, role = ctx
+    is_super = is_platform_admin(user, role)
     stmt = select(Asset).order_by(Asset.created_at.desc())
+    if not is_super:
+        stmt = stmt.where(or_(Asset.org_id == user.org_id, Asset.org_id.is_(None)))
     if not include_posters:
         stmt = stmt.where(Asset.category != "poster")
     if kind and kind != "all":
@@ -416,7 +587,10 @@ def list_assets(
             if needle in f"{a.title} {a.filename} {a.category} {a.source_url or ''} {' '.join(a.tags or [])}".lower()
         ]
 
-    all_non_poster = db.scalars(select(Asset).where(Asset.category != "poster")).all()
+    cnt_stmt = select(Asset).where(Asset.category != "poster")
+    if not is_super:
+        cnt_stmt = cnt_stmt.where(or_(Asset.org_id == user.org_id, Asset.org_id.is_(None)))
+    all_non_poster = db.scalars(cnt_stmt).all()
     counts = {
         "total": len(all_non_poster),
         "image": sum(1 for a in all_non_poster if a.kind == "image"),
@@ -424,18 +598,28 @@ def list_assets(
         "audio": sum(1 for a in all_non_poster if a.kind == "audio"),
         "synced_cloud": sum(1 for a in all_non_poster if a.sync_status == "synced" and a.tos_key),
     }
-    return {
-        "items": [_asset_dto(a) for a in rows],
+    res_assets: dict[str, Any] = {
+        "items": [_asset_dto(a, is_platform=is_super) for a in rows],
         "counts": counts,
-        "storage_summary": get_public_storage_summary(db),
     }
+    if is_super:
+        res_assets["storage_summary"] = get_public_storage_summary(db)
+    return res_assets
 
 
 @router.patch("/assets/{asset_id}")
-def patch_asset(asset_id: str, body: AssetPatchIn, db: Session = Depends(get_db)):
+def patch_asset(
+    asset_id: str,
+    body: AssetPatchIn,
+    ctx: tuple[User, Role | None] = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    user, role = ctx
     a = db.get(Asset, asset_id)
     if not a:
         raise HTTPException(status_code=404, detail="素材不存在")
+    if not can_access_org(user, role, a.org_id, allow_shared=False):
+        raise HTTPException(status_code=403, detail="无权编辑该素材")
     if body.title is not None:
         a.title = body.title.strip()[:180]
     if body.category is not None:
@@ -444,14 +628,23 @@ def patch_asset(asset_id: str, body: AssetPatchIn, db: Session = Depends(get_db)
         a.tags = _parse_tags(body.tags)
     db.commit()
     db.refresh(a)
-    return _asset_dto(a)
+    return _asset_dto(a, is_platform=is_platform_admin(user, role))
 
 
 @router.post("/assets/{asset_id}/sync-cloud")
-def sync_single_asset_to_cloud(asset_id: str, db: Session = Depends(get_db)):
+def sync_single_asset_to_cloud(
+    asset_id: str,
+    ctx: tuple[User, Role | None] = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    user, role = ctx
+    if not is_platform_admin(user, role):
+        raise HTTPException(status_code=404, detail="Not Found")
     a = db.get(Asset, asset_id)
     if not a:
         raise HTTPException(status_code=404, detail="素材不存在")
+    if not can_access_org(user, role, a.org_id, allow_shared=False):
+        raise HTTPException(status_code=403, detail="无权同步该素材")
     p = Path(a.file_path)
     if not p.is_file():
         raise HTTPException(status_code=404, detail="本地缓存文件不存在，无法补传")
@@ -469,14 +662,21 @@ def sync_single_asset_to_cloud(asset_id: str, db: Session = Depends(get_db)):
     db.refresh(a)
     if a.sync_status != "synced":
         raise HTTPException(status_code=502, detail=cloud.get("sync_error") or "云端同步失败")
-    return _asset_dto(a)
+    return _asset_dto(a, is_platform=True)
 
 
 @router.delete("/assets/{asset_id}")
-def delete_asset(asset_id: str, db: Session = Depends(get_db)):
+def delete_asset(
+    asset_id: str,
+    ctx: tuple[User, Role | None] = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    user, role = ctx
     a = db.get(Asset, asset_id)
     if not a:
         raise HTTPException(status_code=404, detail="素材不存在")
+    if not can_access_org(user, role, a.org_id, allow_shared=False):
+        raise HTTPException(status_code=403, detail="无权删除该素材")
     file_path = a.file_path
     poster_id = a.poster_asset_id
     db.delete(a)
@@ -502,10 +702,21 @@ def delete_asset(asset_id: str, db: Session = Depends(get_db)):
 
 
 @router.get("/assets/{asset_id}/content")
-def get_asset_content(asset_id: str, db: Session = Depends(get_db)):
+def get_asset_content(
+    asset_id: str,
+    sig: str | None = Query(default=None),
+    opt_ctx: tuple[User, Role | None] | None = Depends(get_optional_user),
+    db: Session = Depends(get_db),
+):
     asset = db.get(Asset, asset_id)
     if not asset:
         raise HTTPException(status_code=404, detail="素材不存在")
+    if not verify_media_token(sig, "asset", asset_id):
+        if opt_ctx is None:
+            raise HTTPException(status_code=401, detail="请先登录后查看素材")
+        user, role = opt_ctx
+        if not can_access_org(user, role, asset.org_id, allow_shared=True):
+            raise HTTPException(status_code=403, detail="无权访问其他租户的私有素材")
     p = Path(asset.file_path)
     # Self-healing read-through cache: if local disk file is missing, restore from Cloud Object Storage!
     if not p.is_file() and asset.tos_key and asset.storage_backend != "local":
@@ -515,7 +726,7 @@ def get_asset_content(asset_id: str, db: Session = Depends(get_db)):
             p.write_bytes(restored)
     if not p.is_file():
         raise HTTPException(status_code=404, detail="素材文件不存在且云端回源失败")
-    headers = {"Cache-Control": "public, max-age=31536000, immutable"}
+    headers = {"Cache-Control": "private, max-age=3600"}
     if asset.sha256:
         headers["ETag"] = f'"{asset.sha256}"'
     return FileResponse(str(p), media_type=asset.content_type, headers=headers)
@@ -566,14 +777,27 @@ def _product_dto(db: Session, p: Product) -> dict[str, Any]:
 
 
 @router.get("/products")
-def list_products(db: Session = Depends(get_db)):
-    rows = db.scalars(select(Product).order_by(Product.updated_at.desc())).all()
+def list_products(
+    ctx: tuple[User, Role | None] = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    user, role = ctx
+    stmt = select(Product).order_by(Product.updated_at.desc())
+    if not is_platform_admin(user, role):
+        stmt = stmt.where(Product.org_id == user.org_id)
+    rows = db.scalars(stmt).all()
     return {"items": [_product_dto(db, p) for p in rows]}
 
 
 @router.post("/products")
-def create_product(body: ProductIn, db: Session = Depends(get_db)):
+def create_product(
+    body: ProductIn,
+    ctx: tuple[User, Role | None] = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    user, _ = ctx
     p = Product(
+        org_id=user.org_id,
         name=body.name.strip(),
         category=body.category,
         market=body.market,
@@ -591,10 +815,18 @@ def create_product(body: ProductIn, db: Session = Depends(get_db)):
 
 
 @router.patch("/products/{product_id}")
-def update_product(product_id: str, body: ProductIn, db: Session = Depends(get_db)):
+def update_product(
+    product_id: str,
+    body: ProductIn,
+    ctx: tuple[User, Role | None] = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    user, role = ctx
     p = db.get(Product, product_id)
     if not p:
         raise HTTPException(status_code=404, detail="商品不存在")
+    if not can_access_org(user, role, p.org_id, allow_shared=False):
+        raise HTTPException(status_code=403, detail="无权修改其他租户的商品")
     p.name = body.name.strip()
     p.category = body.category
     p.market = body.market
@@ -610,10 +842,17 @@ def update_product(product_id: str, body: ProductIn, db: Session = Depends(get_d
 
 
 @router.delete("/products/{product_id}")
-def delete_product(product_id: str, db: Session = Depends(get_db)):
+def delete_product(
+    product_id: str,
+    ctx: tuple[User, Role | None] = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    user, role = ctx
     p = db.get(Product, product_id)
     if not p:
         raise HTTPException(status_code=404, detail="商品不存在")
+    if not can_access_org(user, role, p.org_id, allow_shared=False):
+        raise HTTPException(status_code=403, detail="无权删除其他租户的商品")
     db.delete(p)
     db.commit()
     return {"ok": True, "id": product_id}
@@ -697,13 +936,25 @@ def _location_dto(db: Session, l: LocationProfile) -> dict[str, Any]:
 
 
 @router.get("/hosts")
-def list_hosts(db: Session = Depends(get_db)):
-    rows = db.scalars(select(HostProfile).order_by(HostProfile.is_builtin.desc(), HostProfile.created_at.asc())).all()
+def list_hosts(
+    ctx: tuple[User, Role | None] = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    user, role = ctx
+    stmt = select(HostProfile).order_by(HostProfile.is_builtin.desc(), HostProfile.created_at.asc())
+    if not is_platform_admin(user, role):
+        stmt = stmt.where(or_(HostProfile.org_id == user.org_id, HostProfile.org_id.is_(None)))
+    rows = db.scalars(stmt).all()
     return {"items": [_host_dto(db, h) for h in rows]}
 
 
 @router.post("/hosts")
-def create_host(body: HostIn, db: Session = Depends(get_db)):
+def create_host(
+    body: HostIn,
+    ctx: tuple[User, Role | None] = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    user, _ = ctx
     hid = (body.id or new_id("H")).strip()
     img_a = db.get(Asset, body.image_asset_id) if body.image_asset_id else None
     voice_a = db.get(Asset, body.voice_asset_id) if body.voice_asset_id else None
@@ -712,6 +963,7 @@ def create_host(body: HostIn, db: Session = Depends(get_db)):
 
     h = HostProfile(
         id=hid,
+        org_id=user.org_id,
         name=body.name.strip(),
         tag=body.tag.strip(),
         default_outfit=body.default_outfit or "C001",
@@ -731,10 +983,18 @@ def create_host(body: HostIn, db: Session = Depends(get_db)):
 
 
 @router.patch("/hosts/{host_id}")
-def update_host(host_id: str, body: HostIn, db: Session = Depends(get_db)):
+def update_host(
+    host_id: str,
+    body: HostIn,
+    ctx: tuple[User, Role | None] = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    user, role = ctx
     h = db.get(HostProfile, host_id)
     if not h:
         raise HTTPException(status_code=404, detail="主播不存在")
+    if not can_access_org(user, role, h.org_id, allow_shared=False):
+        raise HTTPException(status_code=403, detail="无权修改内置或他方主播档案")
     h.name = body.name.strip()
     h.tag = body.tag.strip()
     h.default_outfit = body.default_outfit or h.default_outfit
@@ -757,25 +1017,44 @@ def update_host(host_id: str, body: HostIn, db: Session = Depends(get_db)):
 
 
 @router.delete("/hosts/{host_id}")
-def delete_host(host_id: str, db: Session = Depends(get_db)):
+def delete_host(
+    host_id: str,
+    ctx: tuple[User, Role | None] = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    user, role = ctx
     h = db.get(HostProfile, host_id)
     if not h:
         raise HTTPException(status_code=404, detail="主播不存在")
     if h.is_builtin:
         raise HTTPException(status_code=400, detail="内置默认主播档案不可删除")
+    if not can_access_org(user, role, h.org_id, allow_shared=False):
+        raise HTTPException(status_code=403, detail="无权删除该主播档案")
     db.delete(h)
     db.commit()
     return {"ok": True, "id": host_id}
 
 
 @router.get("/locations")
-def list_locations(db: Session = Depends(get_db)):
-    rows = db.scalars(select(LocationProfile).order_by(LocationProfile.is_builtin.desc(), LocationProfile.created_at.asc())).all()
+def list_locations(
+    ctx: tuple[User, Role | None] = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    user, role = ctx
+    stmt = select(LocationProfile).order_by(LocationProfile.is_builtin.desc(), LocationProfile.created_at.asc())
+    if not is_platform_admin(user, role):
+        stmt = stmt.where(or_(LocationProfile.org_id == user.org_id, LocationProfile.org_id.is_(None)))
+    rows = db.scalars(stmt).all()
     return {"items": [_location_dto(db, l) for l in rows]}
 
 
 @router.post("/locations")
-def create_location(body: LocationIn, db: Session = Depends(get_db)):
+def create_location(
+    body: LocationIn,
+    ctx: tuple[User, Role | None] = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    user, _ = ctx
     lid = (body.id or new_id("P")).strip()
     img_a = db.get(Asset, body.image_asset_id) if body.image_asset_id else None
     preview_url = f"/api/v1/assets/{img_a.id}/content" if img_a else body.preview_url
@@ -783,6 +1062,7 @@ def create_location(body: LocationIn, db: Session = Depends(get_db)):
 
     loc = LocationProfile(
         id=lid,
+        org_id=user.org_id,
         name=body.name.strip(),
         tag=body.tag.strip(),
         description=body.description.strip(),
@@ -799,10 +1079,18 @@ def create_location(body: LocationIn, db: Session = Depends(get_db)):
 
 
 @router.patch("/locations/{loc_id}")
-def update_location(loc_id: str, body: LocationIn, db: Session = Depends(get_db)):
+def update_location(
+    loc_id: str,
+    body: LocationIn,
+    ctx: tuple[User, Role | None] = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    user, role = ctx
     loc = db.get(LocationProfile, loc_id)
     if not loc:
         raise HTTPException(status_code=404, detail="场地不存在")
+    if not can_access_org(user, role, loc.org_id, allow_shared=False):
+        raise HTTPException(status_code=403, detail="无权修改内置或他方场地档案")
     loc.name = body.name.strip()
     loc.tag = body.tag.strip()
     loc.description = body.description.strip()
@@ -820,44 +1108,83 @@ def update_location(loc_id: str, body: LocationIn, db: Session = Depends(get_db)
 
 
 @router.delete("/locations/{loc_id}")
-def delete_location(loc_id: str, db: Session = Depends(get_db)):
+def delete_location(
+    loc_id: str,
+    ctx: tuple[User, Role | None] = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    user, role = ctx
     loc = db.get(LocationProfile, loc_id)
     if not loc:
         raise HTTPException(status_code=404, detail="场地不存在")
     if loc.is_builtin:
         raise HTTPException(status_code=400, detail="内置默认场地档案不可删除")
+    if not can_access_org(user, role, loc.org_id, allow_shared=False):
+        raise HTTPException(status_code=403, detail="无权删除该场地档案")
     db.delete(loc)
     db.commit()
     return {"ok": True, "id": loc_id}
 
 
 @router.get("/plots")
-def list_plots(db: Session = Depends(get_db)):
-    rows = db.scalars(select(PlotTemplate).order_by(PlotTemplate.created_at.asc())).all()
+def list_plots(
+    ctx: tuple[User, Role | None] = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    user, role = ctx
+    stmt = select(PlotTemplate).order_by(PlotTemplate.created_at.asc())
+    if not is_platform_admin(user, role):
+        stmt = stmt.where(or_(PlotTemplate.org_id == user.org_id, PlotTemplate.org_id.is_(None)))
+    rows = db.scalars(stmt).all()
     return {"items": [{"id": p.id, "title": p.title, "subtitle": p.subtitle, "rhythm": p.rhythm, "category": p.category} for p in rows]}
 
 
 @router.post("/plots")
-def create_plot(body: PlotIn, db: Session = Depends(get_db)):
-    p = PlotTemplate(title=body.title.strip(), subtitle=body.subtitle.strip(), rhythm=body.rhythm.strip(), category=body.category)
+def create_plot(
+    body: PlotIn,
+    ctx: tuple[User, Role | None] = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    user, _ = ctx
+    p = PlotTemplate(
+        org_id=user.org_id,
+        title=body.title.strip(),
+        subtitle=body.subtitle.strip(),
+        rhythm=body.rhythm.strip(),
+        category=body.category,
+    )
     db.add(p)
     db.commit()
     return {"id": p.id, "title": p.title, "subtitle": p.subtitle, "rhythm": p.rhythm}
 
 
 @router.delete("/plots/{plot_id}")
-def delete_plot(plot_id: str, db: Session = Depends(get_db)):
+def delete_plot(
+    plot_id: str,
+    ctx: tuple[User, Role | None] = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    user, role = ctx
     p = db.get(PlotTemplate, plot_id)
     if not p:
         raise HTTPException(status_code=404, detail="剧情模板不存在")
+    if not can_access_org(user, role, p.org_id, allow_shared=False):
+        raise HTTPException(status_code=403, detail="无权删除平台内置或他方剧情模板")
     db.delete(p)
     db.commit()
     return {"ok": True}
 
 
 @router.get("/compliance")
-def list_compliance(db: Session = Depends(get_db)):
-    rows = db.scalars(select(ComplianceTerm).order_by(ComplianceTerm.id.desc())).all()
+def list_compliance(
+    ctx: tuple[User, Role | None] = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    user, role = ctx
+    stmt = select(ComplianceTerm).order_by(ComplianceTerm.id.desc())
+    if not is_platform_admin(user, role):
+        stmt = stmt.where(or_(ComplianceTerm.org_id == user.org_id, ComplianceTerm.org_id.is_(None)))
+    rows = db.scalars(stmt).all()
     return {
         "items": [
             {"id": c.id, "blocked_term": c.blocked_term, "safe_alternative": c.safe_alternative, "platform": c.platform}
@@ -867,24 +1194,36 @@ def list_compliance(db: Session = Depends(get_db)):
 
 
 @router.post("/compliance")
-def add_compliance(body: ComplianceIn, db: Session = Depends(get_db)):
+def add_compliance(
+    body: ComplianceIn,
+    ctx: tuple[User, Role | None] = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    user, _ = ctx
     term = body.blocked_term.strip()
     if not term:
         raise HTTPException(status_code=400, detail="违禁词不能为空")
     existing = db.scalars(select(ComplianceTerm).where(ComplianceTerm.blocked_term == term)).first()
     if existing:
         return {"id": existing.id, "blocked_term": existing.blocked_term, "safe_alternative": existing.safe_alternative}
-    c = ComplianceTerm(blocked_term=term, safe_alternative=body.safe_alternative.strip(), platform=body.platform)
+    c = ComplianceTerm(org_id=user.org_id, blocked_term=term, safe_alternative=body.safe_alternative.strip(), platform=body.platform)
     db.add(c)
     db.commit()
     return {"id": c.id, "blocked_term": c.blocked_term, "safe_alternative": c.safe_alternative}
 
 
 @router.delete("/compliance/{term_id}")
-def delete_compliance(term_id: int, db: Session = Depends(get_db)):
+def delete_compliance(
+    term_id: int,
+    ctx: tuple[User, Role | None] = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    user, role = ctx
     c = db.get(ComplianceTerm, term_id)
     if not c:
         raise HTTPException(status_code=404, detail="词条不存在")
+    if not can_access_org(user, role, c.org_id, allow_shared=False):
+        raise HTTPException(status_code=403, detail="无权删除平台公共或他方合规词条")
     db.delete(c)
     db.commit()
     return {"ok": True}

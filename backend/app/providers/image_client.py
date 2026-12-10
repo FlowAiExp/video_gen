@@ -35,6 +35,18 @@ def _map_openai_size(aspect_ratio: str) -> str:
     return "1024x1536"
 
 
+def _map_ark_seedream_size(aspect_ratio: str) -> str:
+    if aspect_ratio == "16:9":
+        return "2560x1440"
+    if aspect_ratio in {"4:3", "3:2"}:
+        return "2304x1728"
+    if aspect_ratio == "3:4":
+        return "1728x2304"
+    if aspect_ratio == "1:1":
+        return "2048x2048"
+    return "1440x2560"
+
+
 def _normalize_ref(path: Path, idx: int) -> tuple[str, bytes, str]:
     raw = path.read_bytes()
     mime = sniff_mime(raw, path.name)
@@ -201,6 +213,40 @@ def _call_gemini_image(tool: ResolvedTool, ref_paths: list[Path], prompt: str, a
     raise RuntimeError(f"Gemini image ({tool.model_name}) returned no image data")
 
 
+def _call_ark_seedream_image(tool: ResolvedTool, ref_paths: list[Path], prompt: str, aspect_ratio: str) -> tuple[bytes, str]:
+    """Call Volcengine Ark official Doubao Seedream multi-reference image generation/editing API."""
+    base = tool.base_url.rstrip("/")
+    url = base if base.endswith("/images/generations") else f"{base}/images/generations"
+    size = _map_ark_seedream_size(aspect_ratio)
+    ref_uris: list[str] = []
+    for idx, p in enumerate(ref_paths[:4]):
+        _, b, mime = _normalize_ref(p, idx)
+        ref_uris.append(f"data:{mime};base64,{base64.b64encode(b).decode('ascii')}")
+
+    body: dict[str, Any] = {
+        "model": tool.model_name,
+        "prompt": prompt,
+        "size": size,
+        "response_format": "b64_json",
+        "watermark": False,
+    }
+    if ref_uris:
+        body["image"] = ref_uris
+
+    headers = {
+        "Authorization": f"Bearer {tool.api_key}",
+        "Content-Type": "application/json",
+    }
+    with httpx.Client(timeout=180.0, follow_redirects=True) as client:
+        resp = client.post(url, headers=headers, json=body)
+        if resp.status_code >= 400:
+            raise RuntimeError(f"Ark Seedream ({tool.model_name}) HTTP {resp.status_code}: {resp.text[:350]}")
+        raw, mime = _extract_openai_image(client, resp.json())
+        if raw:
+            return raw, mime
+    raise RuntimeError(f"Ark Seedream ({tool.model_name}) returned no image data")
+
+
 def generate_fused_scene_image(
     primary: ResolvedTool,
     fallbacks: list[ResolvedTool] | None = None,
@@ -208,17 +254,25 @@ def generate_fused_scene_image(
     ref_paths: list[Path],
     prompt: str,
     aspect_ratio: str = "9:16",
+    should_cancel: Any = None,
 ) -> dict[str, Any]:
+    from app.pipelines.contracts import TaskCancelledError, is_current_task_cancelled
+
+    cancel_fn = should_cancel if callable(should_cancel) else is_current_task_cancelled
     candidates = [primary, *(fallbacks or [])]
-    last_exc: Exception | None = None
+    errors: list[str] = []
     for tool in candidates:
+        if cancel_fn():
+            raise TaskCancelledError(f"任务已取消，中止生图调用（{tool.code}）")
         if not tool.api_key:
-            last_exc = RuntimeError(f"生图模型「{tool.code}」未配置 API Key")
+            errors.append(f"{tool.code}: 未配置 API Key")
             continue
         started = time.monotonic()
         try:
             low = tool.model_name.lower()
-            if tool.provider == "openai_relay" or low.startswith(("gpt-image", "dall-e", "grok-imagine")):
+            if tool.provider in {"volcengine_ark", "ark"} or "seedream" in low:
+                img_bytes, mime = _call_ark_seedream_image(tool, ref_paths, prompt, aspect_ratio)
+            elif tool.provider == "openai_relay" or low.startswith(("gpt-image", "dall-e", "grok-imagine")):
                 img_bytes, mime = _call_openai_image(tool, ref_paths, prompt, aspect_ratio)
             else:
                 img_bytes, mime = _call_gemini_image(tool, ref_paths, prompt, aspect_ratio)
@@ -234,7 +288,11 @@ def generate_fused_scene_image(
                 "cost_yuan": tool.calc_cost(images=1),
                 "latency_ms": latency_ms,
             }
+        except TaskCancelledError:
+            raise
         except Exception as exc:
-            last_exc = exc
+            errors.append(f"{tool.code}: {exc}")
             logger.warning("Image gen candidate %s failed: %s", tool.code, exc)
-    raise RuntimeError(f"All image generation candidates failed: {last_exc}")
+            if cancel_fn():
+                raise TaskCancelledError("任务已取消，跳过生图备选重试")
+    raise RuntimeError(f"All image generation candidates failed: {' | '.join(errors)}")

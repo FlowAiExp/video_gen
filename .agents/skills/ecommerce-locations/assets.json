@@ -12,6 +12,18 @@
       "sha256": "01ba6366413a43a688bf5db4b9d418ee1ac5010793e7aee2eeab4c6ebb4fd706",
       "bytes": 5827550,
       "tos_key": "ai-for-ads/assets/01ba6366413a43a688bf5db4b9d418ee1ac5010793e7aee2eeab4c6ebb4fd706/room.jpg"
+    },
+    "P003-room-image": {
+      "file": "references/outdoor/french-old-town-cobblestone-street/法国街头_4K.jpeg",
+      "sha256": "ed3cfd4b227c3bfe44321d1ce89bb87b0592cd1e68cfb7b419bd3fe22cd71d7c",
+      "bytes": 3349860,
+      "tos_key": "video-gen/assets/ed3cfd4b227c3bfe44321d1ce89bb87b0592cd1e68cfb7b419bd3fe22cd71d7c/__4K.jpg"
+    },
+    "P004-room-image": {
+      "file": "references/home/japanese-oak-living-room/日式房间_4K.jpg",
+      "sha256": "cea8a484da83c70003b2430513ad0b7b9ba3023e136140de6755c125577fe0b0",
+      "bytes": 856937,
+      "tos_key": ""
     }
   }
 }

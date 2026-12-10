@@ -31,8 +31,30 @@ def new_id(prefix: str) -> str:
 
 
 # ==============================================================================
-# 1. RBAC, Users, Platform Configs & Audit
+# 1. Multi-Tenant Organizations, RBAC, Users, Platform Configs & Audit
 # ==============================================================================
+class Organization(Base):
+    """Multi-tenant workspace: platform (official), enterprise (ToB), or personal (ToC)."""
+    __tablename__ = "organizations"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=lambda: new_id("org"))
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    slug: Mapped[str] = mapped_column(String(96), unique=True, index=True, nullable=False)
+    org_type: Mapped[str] = mapped_column(String(32), index=True, default="enterprise")
+    # platform | enterprise | personal
+    industry: Mapped[str] = mapped_column(String(120), default="跨境电商 / 品牌营销")
+    contact_name: Mapped[str] = mapped_column(String(120), default="")
+    contact_phone: Mapped[str] = mapped_column(String(48), default="")
+    owner_user_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    monthly_quota_credits: Mapped[int] = mapped_column(Integer, default=1000)
+    used_credits: Mapped[int] = mapped_column(Integer, default=0)
+    max_members: Mapped[int] = mapped_column(Integer, default=20)
+    status: Mapped[str] = mapped_column(String(32), default="active")  # active | suspended
+    meta: Mapped[dict[str, Any]] = mapped_column(JsonBType, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
+
+
 class Role(Base):
     __tablename__ = "roles"
 
@@ -49,14 +71,19 @@ class User(Base):
     __tablename__ = "users"
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True, default=lambda: new_id("usr"))
+    org_id: Mapped[str | None] = mapped_column(String(64), ForeignKey("organizations.id"), index=True, nullable=True)
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     email: Mapped[str] = mapped_column(String(180), unique=True, index=True, nullable=False)
+    phone: Mapped[str] = mapped_column(String(48), default="")
     password_hash: Mapped[str] = mapped_column(String(256), nullable=False)
     department: Mapped[str] = mapped_column(String(120), default="跨境电商创意组")
     role_id: Mapped[str] = mapped_column(String(64), ForeignKey("roles.id"), nullable=False, default="creator")
     monthly_quota_credits: Mapped[int] = mapped_column(Integer, default=1000)
     used_credits: Mapped[int] = mapped_column(Integer, default=0)
     status: Mapped[str] = mapped_column(String(32), default="active")  # active | disabled
+    token_version: Mapped[int] = mapped_column(Integer, default=1)
+    failed_login_attempts: Mapped[int] = mapped_column(Integer, default=0)
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_active_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
@@ -77,6 +104,7 @@ class AuditLog(Base):
     __tablename__ = "audit_logs"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    org_id: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)
     actor: Mapped[str] = mapped_column(String(120), nullable=False)
     module: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
     detail: Mapped[str] = mapped_column(Text, nullable=False)
@@ -166,6 +194,7 @@ class Asset(Base):
     __tablename__ = "assets"
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True, default=lambda: new_id("asset"))
+    org_id: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)
     kind: Mapped[str] = mapped_column(String(32), index=True, nullable=False)  # image | video | audio
     title: Mapped[str] = mapped_column(String(200), default="")
     category: Mapped[str] = mapped_column(String(48), index=True, default="general")
@@ -195,6 +224,7 @@ class Product(Base):
     __tablename__ = "products"
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True, default=lambda: new_id("prd"))
+    org_id: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)
     name: Mapped[str] = mapped_column(String(180), index=True, nullable=False)
     category: Mapped[str] = mapped_column(String(64), default="home")
     market: Mapped[str] = mapped_column(String(80), default="US TikTok")
@@ -213,6 +243,7 @@ class HostProfile(Base):
     __tablename__ = "host_profiles"
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)  # e.g. Z001
+    org_id: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     tag: Mapped[str] = mapped_column(String(180), default="")
     default_outfit: Mapped[str] = mapped_column(String(32), default="C002")
@@ -231,6 +262,7 @@ class LocationProfile(Base):
     __tablename__ = "location_profiles"
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)  # e.g. P001, P002
+    org_id: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     tag: Mapped[str] = mapped_column(String(180), default="")
     description: Mapped[str] = mapped_column(Text, default="")
@@ -246,6 +278,7 @@ class PlotTemplate(Base):
     __tablename__ = "plot_templates"
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True, default=lambda: new_id("plot"))
+    org_id: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)
     title: Mapped[str] = mapped_column(String(160), nullable=False)
     subtitle: Mapped[str] = mapped_column(String(300), default="")
     rhythm: Mapped[str] = mapped_column(Text, default="")
@@ -257,6 +290,7 @@ class ComplianceTerm(Base):
     __tablename__ = "compliance_terms"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    org_id: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)
     blocked_term: Mapped[str] = mapped_column(String(180), unique=True, nullable=False)
     safe_alternative: Mapped[str] = mapped_column(String(240), default="")
     platform: Mapped[str] = mapped_column(String(64), default="TikTok / Meta")
@@ -285,6 +319,7 @@ class Task(Base):
     current_step: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
     user_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    org_id: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)
     product_id: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)
     batch_id: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)
     parent_task_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
@@ -395,6 +430,7 @@ class VideoRecord(Base):
     __tablename__ = "videos"
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True, default=lambda: new_id("vid"))
+    org_id: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)
     task_id: Mapped[str] = mapped_column(String(64), ForeignKey("tasks.id", ondelete="SET NULL"), index=True, nullable=True)
     product_id: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)
     name: Mapped[str] = mapped_column(String(240), nullable=False)

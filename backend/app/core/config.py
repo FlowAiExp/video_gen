@@ -46,6 +46,10 @@ class Settings(BaseSettings):
     YINGYUE_API_KEY: str = ""
     YINGYUE_BASE_URL: str = "https://yingyue.video"
 
+    # Haomao (好猫) relay: Volc-compatible /api/v3/contents/generations/tasks video route
+    HAOMAO_API_KEY: str = ""
+    HAOMAO_BASE_URL: str = "https://haomao.pro"
+
     DASHSCOPE_API_KEY: str = ""
     DASHSCOPE_API_BASE_URL: str = "https://ws-n4t6m8fpabxep4qm.cn-beijing.maas.aliyuncs.com/api/v1"
 
@@ -65,8 +69,17 @@ class Settings(BaseSettings):
     # Execution guardrails
     VIDEO_TIMEOUT_SECONDS: int = 900
     VIDEO_POLL_SECONDS: int = 12
-    LLM_TIMEOUT_SECONDS: int = 240
+    LLM_TIMEOUT_SECONDS: int = 240  # per-candidate HTTP timeout
+    LLM_STEP_BUDGET_SECONDS: int = 540  # total wall time for one LLM step across all candidates
+    LLM_MAX_OUTPUT_TOKENS: int = 131072  # requested output ceiling; per-model override via model_tools.extra_config.max_output_tokens
     MAX_UPLOAD_MB: int = 100
+    MAX_IMAGE_UPLOAD_MB: int = 19  # reference images handed to the video model must stay under this
+    YINGYUE_CLEAN_IMAGES: bool = True  # strip EXIF/ICC/trailing junk before TOS upload; off = upload stored bytes as-is
+    YINGYUE_REFERENCE_MAX_EDGE: int = 0
+    YY_MODEL_SYNC_SECONDS: int = 1200
+    # 火山方舟：与 ai_for_ads 复用同一套凭证，用作可切换的文本模型通道
+    ARK_API_KEY: str = ""
+    ARK_BASE_URL: str = "https://ark.cn-beijing.volces.com/api/v3"  # refresh the model catalog from /v1/models; 0 disables  # 0 keeps the original resolution; set e.g. 4096 only if the provider rejects large files
 
     @property
     def root_path(self) -> Path:
