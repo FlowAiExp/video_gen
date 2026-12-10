@@ -337,6 +337,8 @@ def _finish_step_row(
     llm_meta: dict[str, Any] | None = None,
     artifact_ids: list[str] | None = None,
     external_task_id: str | None = None,
+    mark_completed: bool = False,
+    final_video_id: str | None = None,
 ) -> TaskStep:
     step.status = "succeeded"
     step.output_contract = output_contract
@@ -361,6 +363,11 @@ def _finish_step_row(
         step.status = "cancelled"
         step.error_detail = "当次外部调用返回时任务已被用户取消，已中止后续步骤"
         task.status = "cancelled"
+    elif mark_completed:
+        if final_video_id:
+            task.final_video_id = final_video_id
+        task.status = "completed"
+        task.completed_at = utc_now()
     recalc_task_progress(db, task)
     db.commit()
     return step
@@ -809,9 +816,8 @@ def execute_lean_step(db: Session, task_id: str, step_key: str) -> dict[str, Any
                 output_contract=out, tool_code=binding.primary.code, actual_model="",
                 cost_yuan=Decimal("0"), latency_ms=0,
                 validation={"ok": True, "warnings": pool_issues, "prepare_only": True},
+                mark_completed=True,
             )
-            task.status = "completed"
-            task.completed_at = utc_now()
             return out
 
         def _on_sub(yy_tid: str, mod: str) -> None:
@@ -865,9 +871,6 @@ def execute_lean_step(db: Session, task_id: str, step_key: str) -> dict[str, Any
             total_cost_yuan=Decimal(str(task.total_cost_yuan or 0)) + yy_res["cost_yuan"],
         )
         db.add(vid)
-        task.final_video_id = vid_id
-        task.status = "completed"
-        task.completed_at = utc_now()
 
         out = {
             "prompt_set": LEAN_PROMPT_SET,
@@ -891,6 +894,7 @@ def execute_lean_step(db: Session, task_id: str, step_key: str) -> dict[str, Any
             cost_yuan=yy_res["cost_yuan"], latency_ms=yy_res["latency_ms"],
             validation={"ok": not pool_issues, "warnings": pool_issues},
             artifact_ids=[vid_id], external_task_id=yy_res["yy_task_id"],
+            mark_completed=True, final_video_id=vid_id,
         )
         return out
 

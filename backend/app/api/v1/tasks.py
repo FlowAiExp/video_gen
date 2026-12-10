@@ -573,6 +573,7 @@ def create_task(
     video_families = list((engine_row or {}).get("allowed_families") or [])
     video_provider: str | None = None
     video_model_id: str | None = None
+    plan: dict[str, Any] = {}
     effective_resolution = str(body.params.resolution)
     resolution_adjusted_from: str | None = None
     if pipeline_type != "img2vid":
