@@ -193,8 +193,12 @@
       <span class="nav-pill" id="navMembersCnt">0</span>
     </button>
     <button class="nav-btn" data-page="work">
-      <span>🎬 团队视频与任务看板</span>
+      <span>🎬 团队任务与成片看板</span>
       <span class="nav-pill" id="navWorkCnt">0</span>
+    </button>
+    <button class="nav-btn" data-page="assets">
+      <span>📦 企业资产与存储审计</span>
+      <span class="nav-pill" id="navAssetsCnt">0</span>
     </button>
 
     <div class="nav-group">权限与企业治理</div>
@@ -295,8 +299,12 @@
                 <button class="btn btn-gold btn-sm" onclick="openAddMemberModal()">立即分配</button>
               </div>
               <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 14px;border-radius:11px;background:var(--surface-2);border:1px solid var(--border);">
-                <div><b>🎬 检视团队视频产出</b><div style="font-size:11.8px;color:var(--text-muted);">按成员与业务线预览、下载团队成片</div></div>
+                <div><b>🎬 检视团队视频与作图产出</b><div style="font-size:11.8px;color:var(--text-muted);">按成员与业务线预览、下载团队视频、商品套图与 A+ 成图</div></div>
                 <button class="btn btn-secondary btn-sm" onclick="switchPage('work')">查看看板</button>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 14px;border-radius:11px;background:var(--surface-2);border:1px solid var(--border);">
+                <div><b>📦 审计企业共享资产与存储</b><div style="font-size:11.8px;color:var(--text-muted);">按上传成员查看图片/视频/SKU 占用并及时清理冗余素材</div></div>
+                <button class="btn btn-secondary btn-sm" onclick="switchPage('assets')">资产审计</button>
               </div>
               <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 14px;border-radius:11px;background:var(--surface-2);border:1px solid var(--border);">
                 <div><b>🔐 查看 4 种角色职责边界</b><div style="font-size:11.8px;color:var(--text-muted);">确保外包/审片零算力消耗风险</div></div>
@@ -353,8 +361,8 @@
         <div class="card">
           <div class="card-head">
             <div>
-              <div class="card-title">🎬 团队视频产出与任务进度看板</div>
-              <div class="card-sub">集中查看本企业所有成员的视频创作进度、耗时与成品交付，支持在线播片和一键下载</div>
+              <div class="card-title">🎬 团队任务与成片看板（视频 · 商品套图 · 亚马逊 A+）</div>
+              <div class="card-sub">集中查看本企业所有成员的视频与商业作图产出、算力消耗与成品交付，防止资源滥用</div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
               <select id="wkMemberFilter" style="width:auto;" onchange="loadWork()">
@@ -362,6 +370,8 @@
               </select>
               <select id="wkModeFilter" style="width:auto;" onchange="loadWork()">
                 <option value="all">全部业务线</option>
+                <option value="design_product_set">商品套图</option>
+                <option value="design_aplus">亚马逊 A+</option>
                 <option value="sofa_studio">沙发广告生成</option>
                 <option value="sofa_replicate">沙发爆款复刻</option>
                 <option value="anchor_lean">口播带货</option>
@@ -369,15 +379,49 @@
               </select>
               <select id="wkStatusFilter" style="width:auto;" onchange="loadWork()">
                 <option value="all">全部状态</option>
-                <option value="completed">已完成成片</option>
+                <option value="completed">已完成</option>
                 <option value="active">生成中</option>
-                <option value="paused">待确认画面</option>
+                <option value="paused">待确认</option>
                 <option value="failed">未完成</option>
               </select>
               <button class="btn btn-secondary btn-sm" onclick="loadWork()">🔄 刷新</button>
             </div>
           </div>
           <div id="workGridEl" class="work-grid"></div>
+        </div>
+      </section>
+
+      <!-- ==================== 3.5 ENTERPRISE ASSETS & STORAGE AUDIT ==================== -->
+      <section class="page-view" id="page-assets">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <div class="card-title">📦 企业共享资产与存储审计</div>
+              <div class="card-sub" id="eaStorageSub">本企业内所有成员上传的素材与 SKU 均在此集中呈现，便于核查占用与清理冗余资产</div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <select id="eaMemberFilter" style="width:auto;" onchange="loadEnterpriseAssets()">
+                <option value="all">全部上传人</option>
+              </select>
+              <select id="eaKindFilter" style="width:auto;" onchange="loadEnterpriseAssets()">
+                <option value="all">全部素材类型</option>
+                <option value="image">图片与成图</option>
+                <option value="video">参考视频</option>
+                <option value="product">商品 SKU 库</option>
+              </select>
+              <input type="text" id="eaSearch" placeholder="🔍 搜索文件名 / 商品名 / 上传人" style="width:200px;" onkeydown="if(event.key==='Enter')loadEnterpriseAssets()" />
+              <button class="btn btn-secondary btn-sm" onclick="loadEnterpriseAssets()">查询</button>
+            </div>
+          </div>
+          <div id="eaMemberChips" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;"></div>
+          <div style="overflow-x:auto;">
+            <table class="data-table">
+              <thead>
+                <tr><th>预览</th><th>名称 / 类型</th><th>上传人</th><th>体积 / 规格</th><th>创建时间</th><th>操作</th></tr>
+              </thead>
+              <tbody id="eaAssetsBody"></tbody>
+            </table>
+          </div>
         </div>
       </section>
 
@@ -511,6 +555,23 @@
   </div>
 </div>
 
+<!-- MODAL: DESIGN GALLERY PREVIEW -->
+<div class="modal-mask" id="designGalleryModal" onclick="if(event.target===this)this.classList.remove('open')">
+  <div class="modal-box" style="max-width:860px;">
+    <div class="card-head" style="margin-bottom:12px;">
+      <div>
+        <div class="card-title" id="dgTitle">商业作图成图预览</div>
+        <div class="card-sub" id="dgMeta"></div>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <a class="btn btn-primary btn-sm" id="dgZipLink" href="#" target="_blank">⬇️ 打包下载 ZIP</a>
+        <button class="btn btn-secondary btn-sm" onclick="document.getElementById('designGalleryModal').classList.remove('open')">✕</button>
+      </div>
+    </div>
+    <div id="dgGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;"></div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script>
@@ -523,6 +584,8 @@
     maxMembers: 20,
     orgQuota: 1000,
     work: [],
+    entAssets: { storage: {}, by_member: [], assets: [], products: [] },
+    entAssetsLoaded: false,
     roles: [],
     audits: [],
     lastCredText: '',
@@ -575,7 +638,8 @@
   const TITLES = {
     overview: '📊 企业经营概览',
     members: '👥 团队成员与账号分配',
-    work: '🎬 团队视频与任务看板',
+    work: '🎬 团队任务与成片看板',
+    assets: '📦 企业资产与存储审计',
     roles: '🔐 成员角色权限说明',
     settings: '🏢 企业资料与安全审计',
   };
@@ -586,6 +650,7 @@
     document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.page === p));
     document.getElementById('topbarTitle').textContent = TITLES[p] || '企业管理中心';
     renderAll();
+    if (p === 'assets' && !S.entAssetsLoaded) loadEnterpriseAssets();
   };
   document.querySelectorAll('.nav-btn').forEach(b => b.addEventListener('click', () => switchPage(b.dataset.page)));
 
@@ -635,6 +700,11 @@
       S.work = work.items || [];
       S.roles = roles.items || [];
       S.audits = audits.items || [];
+      if (S.page === 'assets') {
+        await loadEnterpriseAssets();
+      } else {
+        S.entAssetsLoaded = false;
+      }
 
       if (ov && ov.organization) {
         document.getElementById('entBrandName').textContent = ov.organization.name || '企业管理中心';
@@ -650,6 +720,11 @@
         const cur = wkMem.value || 'all';
         wkMem.innerHTML = '<option value="all">全部成员</option>' + S.members.map(m => `<option value="${m.id}" ${m.id===cur?'selected':''}>${esc(m.name)} (${esc(m.department)})</option>`).join('');
       }
+      const eaMem = document.getElementById('eaMemberFilter');
+      if (eaMem) {
+        const cur2 = eaMem.value || 'all';
+        eaMem.innerHTML = '<option value="all">全部上传人</option>' + S.members.map(m => `<option value="${m.id}" ${m.id===cur2?'selected':''}>${esc(m.name)} (${esc(m.department)})</option>`).join('');
+      }
 
       renderAll();
     } catch (e) {
@@ -660,10 +735,13 @@
   function renderAll() {
     document.getElementById('navMembersCnt').textContent = S.members.length;
     document.getElementById('navWorkCnt').textContent = S.work.length;
+    const ac = document.getElementById('navAssetsCnt');
+    if (ac) ac.textContent = (S.entAssets.storage && S.entAssets.storage.total_assets != null) ? S.entAssets.storage.total_assets : ((S.overview && S.overview.kpis && S.overview.kpis.assets_count) || 0);
     document.getElementById('navAuditCnt').textContent = S.audits.length;
     renderOverview();
     renderMembers();
     renderWork();
+    if (S.page === 'assets' && S.entAssetsLoaded) renderEnterpriseAssets();
     renderRoles();
     renderAudits();
   }
@@ -681,18 +759,24 @@
     document.getElementById('kpiCreditsSub').textContent = `已用 ${o.used_credits} / 总额度 ${o.monthly_quota_credits} 点 (${pct}%)`;
 
     const modeTags = Object.entries(k.mode_breakdown || {}).map(([n, c]) => `${n} ${c}`).join(' · ');
-    document.getElementById('kpiVideos').textContent = `${k.videos_count} 条`;
-    document.getElementById('kpiVideosSub').textContent = modeTags || `成功率 ${k.success_rate}% · 沉淀 SKU ${k.products_count} 款`;
+    document.getElementById('kpiVideos').textContent = `${k.videos_count} 视频 · ${k.design_images_count || 0} 成图`;
+    document.getElementById('kpiVideosSub').textContent = `资产 ${k.assets_count || 0} 项 (${k.storage_mb || 0} MB) · SKU ${k.products_count} 款` + (modeTags ? ' · ' + modeTags : '');
 
     document.getElementById('kpiRunning').textContent = `${k.running_tasks} 运行中`;
-    document.getElementById('kpiRunningSub').textContent = `待确认画面 ${k.paused_tasks} · 历史累计提交 ${k.total_tasks} 次`;
+    document.getElementById('kpiRunningSub').textContent = `待确认 ${k.paused_tasks} · 视频 ${k.video_tasks || 0} / 作图 ${k.design_tasks || 0} 次`;
 
     document.getElementById('ovLeaderboardBody').innerHTML = (S.overview.member_leaderboard || []).map(m => `
       <tr>
         <td><b>${esc(m.name)}</b><div style="font-size:11.5px;color:var(--text-muted);">${esc(m.email)}</div></td>
         <td><div>${esc(m.department)}</div><div style="font-size:11px;color:var(--text-muted);">${esc(m.role_name)}</div></td>
-        <td><b style="color:var(--green);">${m.tasks_completed}</b> <span style="color:var(--text-muted);">/ ${m.tasks_total}</span></td>
-        <td><b>${m.used_credits}</b> / ${m.quota_credits} 点</td>
+        <td>
+          <b style="color:var(--green);">${m.tasks_completed}</b> <span style="color:var(--text-muted);">/ ${m.tasks_total}</span>
+          <div style="font-size:11px;color:var(--text-muted);">视频 ${m.video_tasks || 0} · 作图 ${m.design_tasks || 0} · ${m.storage_mb || 0} MB</div>
+        </td>
+        <td>
+          <b style="${m.abuse_alert ? 'color:#b45309;' : ''}">${m.used_credits}</b> / ${m.quota_credits} 点
+          ${m.abuse_alert ? `<div style="font-size:11px;color:#b45309;">配额已用 ${m.quota_pct || 0}%</div>` : ''}
+        </td>
         <td>${m.status === 'active' ? '<span class="badge b-green">启用</span>' : '<span class="badge b-rose">已禁用</span>'}</td>
       </tr>`).join('') || '<tr><td colspan="5" style="text-align:center;color:var(--text-muted);padding:20px;">暂无成员数据</td></tr>';
   }
@@ -724,9 +808,10 @@
         <td><b>${esc(m.name)}</b> ${m.is_self ? '<span class="badge b-primary" style="font-size:10px;">本人</span>' : ''}<div style="font-size:11.5px;color:var(--text-muted);">${esc(m.email)}</div></td>
         <td>${esc(m.department)}</td>
         <td>${roleCell}</td>
-        <td style="min-width:140px;">
-          <div style="font-size:12.2px;"><b>${m.used}</b> / ${m.quota} 点 <span style="color:var(--text-muted);">(余 ${m.remaining})</span></div>
-          <div class="bar-track" style="height:5px;margin-top:4px;"><div class="bar-fill" style="width:${pct}%"></div></div>
+        <td style="min-width:170px;">
+          <div style="font-size:12.2px;"><b style="${m.abuse_alert ? 'color:#b45309;' : ''}">${m.used}</b> / ${m.quota} 点 <span style="color:var(--text-muted);">(余 ${m.remaining})</span></div>
+          <div class="bar-track" style="height:5px;margin-top:4px;"><div class="bar-fill" style="width:${pct}%${m.abuse_alert ? ';background:#d97706' : ''}"></div></div>
+          <div style="font-size:11px;color:var(--text-muted);margin-top:3px;">视频 ${m.video_tasks || 0} · 作图 ${m.design_tasks || 0} · 素材 ${m.assets_count || 0} (${m.storage_mb || 0} MB)</div>
         </td>
         <td style="font-size:12px;color:var(--text-muted);">${esc(m.last_active)}</td>
         <td>${m.status === 'active' ? '<span class="badge b-green">启用</span>' : '<span class="badge b-rose">已禁用</span>'}</td>
@@ -845,11 +930,14 @@
       const [stTxt, stCls] = stMap[it.status] || [it.status, 'b-gray'];
       const cover = (it.video && it.video.poster_url) || it.cover_url;
       const dur = fmtDur(it.duration_sec);
+      const isDesign = it.kind === 'design';
+      const dCount = it.design_images_count || (it.design_images ? it.design_images.length : 0);
       return `
       <div class="work-card">
         <div class="work-cover">
-          ${cover ? `<img src="${esc(cover)}" alt="" />` : '<span>🎬</span>'}
+          ${cover ? `<img src="${esc(cover)}" alt="" />` : `<span>${isDesign ? '🖼️' : '🎬'}</span>`}
           ${it.video ? `<div class="work-play" onclick="openVidModal('${esc(it.video.url)}','${esc(it.name)}','${esc(it.mode_label)} · ${esc(it.spec_summary)}')">▶</div>` : ''}
+          ${isDesign && dCount ? `<div class="work-play" style="font-size:14px;font-weight:700;" onclick="openDesignGallery('${esc(it.id)}')">查看 ${dCount} 张成图</div>` : ''}
           <span class="badge ${stCls}" style="position:absolute;top:10px;right:10px;">${stTxt}${it.status==='running' ? ' ' + it.progress + '%' : ''}</span>
         </div>
         <div class="work-body">
@@ -864,11 +952,121 @@
             <div style="display:flex;gap:6px;margin-top:auto;padding-top:6px;">
               <button class="btn btn-primary btn-sm" style="flex:1;" onclick="openVidModal('${esc(it.video.url)}','${esc(it.name)}','${esc(it.mode_label)} · ${esc(it.spec_summary)}')">▶ 播放成片</button>
               <a class="btn btn-secondary btn-sm" href="${esc(it.video.url)}" download>⬇️ 下载</a>
-            </div>` : ''}
+            </div>` : (isDesign && dCount ? `
+            <div style="display:flex;gap:6px;margin-top:auto;padding-top:6px;">
+              <button class="btn btn-primary btn-sm" style="flex:1;" onclick="openDesignGallery('${esc(it.id)}')">🖼️ 预览 ${dCount} 张成图</button>
+              <a class="btn btn-secondary btn-sm" href="/api/v1/design/tasks/${encodeURIComponent(it.id)}/export-zip" target="_blank">⬇️ ZIP</a>
+            </div>` : '')}
         </div>
       </div>`;
     }).join('');
   }
+
+  window.openDesignGallery = (taskId) => {
+    const it = S.work.find(x => x.id === taskId);
+    if (!it) return;
+    document.getElementById('dgTitle').textContent = it.name;
+    document.getElementById('dgMeta').textContent = `${it.mode_label} · ${it.owner_name} · ${it.spec_summary || ''}`;
+    document.getElementById('dgZipLink').href = `/api/v1/design/tasks/${encodeURIComponent(it.id)}/export-zip`;
+    const imgs = (it.design_images || []).filter(im => !im.excluded);
+    document.getElementById('dgGrid').innerHTML = imgs.map(im => `
+      <div style="border:1px solid var(--border);border-radius:10px;overflow:hidden;background:#fafbfd;">
+        <a href="${esc(im.url)}" target="_blank" style="display:block;aspect-ratio:4/3;background:#f3f5f8;overflow:hidden;">
+          <img src="${esc(im.url)}" style="width:100%;height:100%;object-fit:contain;display:block;" alt="" />
+        </a>
+        <div style="padding:8px 10px;display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:var(--text-sub);">
+          <span>${esc(im.slot_label || '成图')}</span>
+          <span style="color:var(--text-muted);">${im.width && im.height ? im.width + '×' + im.height : ''}</span>
+        </div>
+      </div>`).join('') || '<div style="grid-column:1/-1;text-align:center;color:var(--text-muted);padding:24px;">暂无可预览成图</div>';
+    document.getElementById('designGalleryModal').classList.add('open');
+  };
+
+  window.loadEnterpriseAssets = async () => {
+    try {
+      const m = document.getElementById('eaMemberFilter')?.value || 'all';
+      const k = document.getElementById('eaKindFilter')?.value || 'all';
+      const q = (document.getElementById('eaSearch')?.value || '').trim();
+      const qs = new URLSearchParams({ member_id: m, kind: k, limit: '150' });
+      if (q) qs.set('q', q);
+      if (PREVIEW_ORG_ID) qs.set('org_id', PREVIEW_ORG_ID);
+      const res = await api(`/api/v1/enterprise/assets?${qs.toString()}`);
+      S.entAssets = res || { storage: {}, by_member: [], assets: [], products: [] };
+      S.entAssetsLoaded = true;
+      const ac = document.getElementById('navAssetsCnt');
+      if (ac) ac.textContent = (S.entAssets.storage && S.entAssets.storage.total_assets) || 0;
+      renderEnterpriseAssets();
+    } catch (e) { toast('❌ 加载企业资产失败：' + e.message); }
+  };
+
+  function renderEnterpriseAssets() {
+    const st = S.entAssets.storage || {};
+    const sub = document.getElementById('eaStorageSub');
+    if (sub) {
+      sub.textContent = `云端素材共 ${st.total_assets || 0} 项 · 商品 SKU ${st.total_products || 0} 款 · 已占存储 ${st.used_mb || 0} MB / ${Math.round((st.limit_mb || 51200) / 1024)} GB (${st.used_pct || 0}%)`;
+    }
+    const curM = document.getElementById('eaMemberFilter')?.value || 'all';
+    const chips = document.getElementById('eaMemberChips');
+    if (chips) {
+      chips.innerHTML = (S.entAssets.by_member || []).map(m => `
+        <button type="button" class="btn ${curM === m.id ? 'btn-primary' : 'btn-secondary'} btn-sm" onclick="document.getElementById('eaMemberFilter').value='${curM === m.id ? 'all' : esc(m.id)}';loadEnterpriseAssets();">
+          ${esc(m.name)} · ${m.assets_count} 素材 / ${m.storage_mb} MB
+        </button>`).join('');
+    }
+    const kind = document.getElementById('eaKindFilter')?.value || 'all';
+    const tbody = document.getElementById('eaAssetsBody');
+    if (!tbody) return;
+    if (kind === 'product') {
+      const prods = S.entAssets.products || [];
+      tbody.innerHTML = prods.map(p => `
+        <tr>
+          <td>${p.cover_url ? `<img loading="lazy" src="${esc(p.cover_url)}" style="width:48px;height:48px;object-fit:cover;border-radius:8px;display:block;" alt="" />` : '<div style="width:48px;height:48px;border-radius:8px;background:#f3f5f8;display:grid;place-items:center;">📦</div>'}</td>
+          <td><b>${esc(p.name)}</b><div style="font-size:11px;color:var(--text-muted);">${esc(p.category || '')} · ${esc(p.market || '')}</div></td>
+          <td>${esc(p.creator_name || '团队成员')}</td>
+          <td>${p.image_count || 0} 张关联图</td>
+          <td style="font-size:12px;color:var(--text-muted);">${esc(p.created_at)}</td>
+          <td><button class="btn btn-danger btn-sm" onclick="deleteEntProduct('${esc(p.id)}','${esc(p.name)}')">清理</button></td>
+        </tr>`).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:24px;">暂无商品 SKU</td></tr>';
+      return;
+    }
+    const rows = S.entAssets.assets || [];
+    tbody.innerHTML = rows.map(a => `
+      <tr>
+        <td>
+          <a href="${esc(a.url)}" target="_blank" style="display:block;width:48px;height:48px;border-radius:8px;overflow:hidden;background:#f3f5f8;">
+            ${a.kind === 'image' ? `<img loading="lazy" src="${esc(a.url)}" style="width:100%;height:100%;object-fit:cover;display:block;" alt="" />` : (a.poster_url ? `<img loading="lazy" src="${esc(a.poster_url)}" style="width:100%;height:100%;object-fit:cover;display:block;" alt="" />` : '<div style="width:100%;height:100%;display:grid;place-items:center;">🎬</div>')}
+          </a>
+        </td>
+        <td>
+          <b>${esc(a.title || a.filename)}</b>
+          <div style="font-size:11px;color:var(--text-muted);">${esc(a.kind)} · ${esc(a.category || 'general')} · ${esc(a.source_type || 'upload')}</div>
+        </td>
+        <td><div>${esc(a.creator_name || '团队成员')}</div><div style="font-size:11px;color:var(--text-muted);">${esc(a.creator_department || '')}</div></td>
+        <td><div>${a.size_mb || 0} MB</div><div style="font-size:11px;color:var(--text-muted);">${a.width && a.height ? a.width + '×' + a.height : ''}</div></td>
+        <td style="font-size:12px;color:var(--text-muted);">${esc(a.created_at)}</td>
+        <td style="white-space:nowrap;">
+          <a class="btn btn-secondary btn-sm" href="${esc(a.url)}" target="_blank">查看</a>
+          <button class="btn btn-danger btn-sm" onclick="deleteEntAsset('${esc(a.id)}','${esc(a.title || a.filename)}')">清理</button>
+        </td>
+      </tr>`).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:24px;">暂无符合条件的企业素材</td></tr>';
+  }
+
+  window.deleteEntAsset = async (aid, name) => {
+    if (!confirm(`确认从企业空间清理素材「${name}」？此操作会记入企业审计日志。`)) return;
+    try {
+      await api(withOrgQuery(`/api/v1/enterprise/assets/${encodeURIComponent(aid)}`), { method: 'DELETE' });
+      toast('✓ 素材已清理并写入审计日志');
+      await loadEnterpriseAssets();
+    } catch (e) { toast('❌ 清理失败：' + e.message); }
+  };
+  window.deleteEntProduct = async (pid, name) => {
+    if (!confirm(`确认从企业空间清理商品 SKU「${name}」？`)) return;
+    try {
+      await api(withOrgQuery(`/api/v1/enterprise/products/${encodeURIComponent(pid)}`), { method: 'DELETE' });
+      toast('✓ 商品 SKU 已清理');
+      await loadEnterpriseAssets();
+    } catch (e) { toast('❌ 清理失败：' + e.message); }
+  };
 
   window.openVidModal = (url, title, meta) => {
     document.getElementById('vmTitle').textContent = title;

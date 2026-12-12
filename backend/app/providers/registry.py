@@ -130,7 +130,7 @@ def resolve_step_binding(
     for aux_code in binding.aux_tool_codes or []:
         t = get_tool(db, aux_code)
         if t:
-            aux[t.category] = t
+            aux.setdefault(t.category, t)
             aux[t.code] = t
 
     return ResolvedStepBinding(

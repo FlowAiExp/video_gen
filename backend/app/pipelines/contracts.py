@@ -75,7 +75,7 @@ PIPELINE_STEPS: dict[str, list[dict[str, Any]]] = {
     "img2vid": [
         {"key": "i2v_scene_fusion", "label": "场景融图", "order": 1, "queue": "image_queue"},
         {"key": "i2v_storyboard_tts", "label": "分镜配音", "order": 2, "queue": "llm_queue"},
-        {"key": "i2v_video_gen", "label": "视频合成 (Remotion 4)", "order": 3, "queue": "render_queue"},
+        {"key": "i2v_video_gen", "label": "视频合成交付", "order": 3, "queue": "render_queue"},
     ],
     # Pipeline C: 视频复刻 (沙发成品 + 定制专属 TikTok 6 步复刻引擎)
     "sofa_replicate": [
@@ -86,6 +86,15 @@ PIPELINE_STEPS: dict[str, list[dict[str, Any]]] = {
         {"key": "rep_step4_shot_video_tts", "label": "分镜视频与原生配音", "order": 5, "queue": "video_queue"},
         {"key": "rep_step5_edit_pack", "label": "卡点剪辑与转化包装", "order": 6, "queue": "render_queue"},
     ],
+    # Pipeline C2: 商业视频 · 全品类通用视频复刻 (不限品类 · 爆款拉片 + 防穿帮重构 + 原生音画)
+    "video_replicate": [
+        {"key": "rep_step0_deconstruct", "label": "爆款拉片与留人/促单归因", "order": 1, "queue": "llm_queue"},
+        {"key": "rep_step1_sofa_market", "label": "商品档案与区域场景适配", "order": 2, "queue": "llm_queue"},
+        {"key": "rep_step2_script", "label": "复刻分镜与本土口播", "order": 3, "queue": "llm_queue"},
+        {"key": "rep_step3_keyframe_fusion", "label": "场景参考融图锁形", "order": 4, "queue": "image_queue"},
+        {"key": "rep_step4_shot_video_tts", "label": "分镜视频与原生配音", "order": 5, "queue": "video_queue"},
+        {"key": "rep_step5_edit_pack", "label": "卡点剪辑与转化包装", "order": 6, "queue": "render_queue"},
+    ],
     # Pipeline D: 沙发商业广告视频原创生成工作台 (成品 + 定制 · 8大区域人文 · 多模型智能路由)
     "sofa_studio": [
         {"key": "sofa_step1_brief_diagnose", "label": "多模态资产去污与商业转化诊断", "order": 1, "queue": "llm_queue"},
@@ -93,6 +102,30 @@ PIPELINE_STEPS: dict[str, list[dict[str, Any]]] = {
         {"key": "sofa_step3_scene_anchors", "label": "客厅锁形母版与定制首帧融图", "order": 3, "queue": "image_queue"},
         {"key": "sofa_step4_video_gen", "label": "多模型智能编译与动态视频生成", "order": 4, "queue": "video_queue"},
         {"key": "sofa_step5_master_pack", "label": "剪辑精修与TikTok安全区交付封装", "order": 5, "queue": "render_queue"},
+    ],
+    # Pipeline E: 商业作图 · 商品套图 (亚马逊主图白底/卖点/场景/特写 3 步流水线)
+    "design_product_set": [
+        {"key": "ds_step1_understand", "label": "产品理解与卖点拆解", "order": 1, "queue": "llm_queue"},
+        {"key": "ds_step2_prompts", "label": "套图版式与提示词编排", "order": 2, "queue": "llm_queue"},
+        {"key": "ds_step3_generate", "label": "锁形生图与高清交付", "order": 3, "queue": "image_queue"},
+    ],
+    # Pipeline F: 商业作图 · 亚马逊 A+ 详情图 (3层15模块 · 精准像素 3 步流水线)
+    "design_aplus": [
+        {"key": "aplus_step1_understand", "label": "产品理解与A+架构诊断", "order": 1, "queue": "llm_queue"},
+        {"key": "aplus_step2_prompts", "label": "A+模块版式与提示词编排", "order": 2, "queue": "llm_queue"},
+        {"key": "aplus_step3_generate", "label": "A+规定像素出图与质检", "order": 3, "queue": "image_queue"},
+    ],
+    # Pipeline G: 商业视频 · 30s 剧情带货 (极速 3 步链路 · 1×30s 原生音画直出 · 极低成本)
+    "drama_commerce": [
+        {"key": "drama_step1_script", "label": "商品诊断与 30s 剧情编剧", "order": 1, "queue": "llm_queue"},
+        {"key": "drama_step2_video_gen", "label": "30s 原生音画剧情生成", "order": 2, "queue": "video_queue"},
+        {"key": "drama_step3_master_pack", "label": "卡点剪辑与转化字幕交付", "order": 3, "queue": "render_queue"},
+    ],
+    # Pipeline H: 商业视频 · UGC 种草 (反广告感手机实拍 · 极速 3 步链路 · 极致跑量矩阵)
+    "ugc_seeding": [
+        {"key": "ugc_step1_script", "label": "反广告感 UGC 种草编导", "order": 1, "queue": "llm_queue"},
+        {"key": "ugc_step2_video_gen", "label": "手机实拍原生音画直出", "order": 2, "queue": "video_queue"},
+        {"key": "ugc_step3_master_pack", "label": "原生字幕与成片交付", "order": 3, "queue": "render_queue"},
     ],
 }
 

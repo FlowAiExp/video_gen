@@ -109,6 +109,13 @@ def init_db() -> None:
         ("compliance_terms", "org_id", "VARCHAR(64)"),
         ("tasks", "org_id", "VARCHAR(64)"),
         ("videos", "org_id", "VARCHAR(64)"),
+        ("assets", "created_by", "VARCHAR(64)"),
+        ("products", "created_by", "VARCHAR(64)"),
+        ("host_profiles", "created_by", "VARCHAR(64)"),
+        ("location_profiles", "created_by", "VARCHAR(64)"),
+        ("plot_templates", "created_by", "VARCHAR(64)"),
+        ("compliance_terms", "created_by", "VARCHAR(64)"),
+        ("videos", "created_by", "VARCHAR(64)"),
     ]
     with engine.begin() as conn:
         for table, col, ddl in migrations:
@@ -131,6 +138,9 @@ def init_db() -> None:
                 "CREATE INDEX IF NOT EXISTS ix_assets_org_id ON assets (org_id)",
                 "CREATE INDEX IF NOT EXISTS ix_products_org_id ON products (org_id)",
                 "CREATE INDEX IF NOT EXISTS ix_audit_logs_org_id ON audit_logs (org_id)",
+                "CREATE INDEX IF NOT EXISTS ix_assets_created_by ON assets (created_by)",
+                "CREATE INDEX IF NOT EXISTS ix_products_created_by ON products (created_by)",
+                "CREATE INDEX IF NOT EXISTS ix_videos_created_by ON videos (created_by)",
             ]
             for stmt in gin_statements:
                 conn.execute(text(stmt))

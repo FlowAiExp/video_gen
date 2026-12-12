@@ -31,7 +31,7 @@ from app.providers.local_tools import (
     remove_background,
     try_remotion_render,
 )
-from app.providers.registry import get_default_tool_by_category, resolve_step_binding
+from app.providers.registry import get_default_tool_by_category, get_tool, resolve_step_binding
 from app.providers.tts_client import synthesize_tts
 
 logger = logging.getLogger(__name__)
@@ -498,18 +498,21 @@ def _save_generated_asset(db: Session, *, kind: str, filename: str, content_type
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_bytes(data)
     resolved_org_id = org_id
-    if resolved_org_id is None:
-        from app.pipelines.contracts import get_current_task_id
+    resolved_creator_id: str | None = None
+    from app.pipelines.contracts import get_current_task_id
 
-        _tid = (meta or {}).get("task_id") if isinstance(meta, dict) else None
-        _tid = _tid or get_current_task_id()
-        if _tid:
-            _t = db.get(Task, _tid)
-            if _t:
+    _tid = (meta or {}).get("task_id") if isinstance(meta, dict) else None
+    _tid = _tid or get_current_task_id()
+    if _tid:
+        _t = db.get(Task, _tid)
+        if _t:
+            if resolved_org_id is None:
                 resolved_org_id = _t.org_id
+            resolved_creator_id = _t.user_id
     asset = Asset(
         id=aid,
         org_id=resolved_org_id,
+        created_by=resolved_creator_id,
         kind=kind,
         filename=filename,
         content_type=content_type,
@@ -583,9 +586,26 @@ def execute_img2vid_step(db: Session, task_id: str, step_key: str) -> dict[str, 
         db.commit()
 
         started = time.monotonic()
-        vision_tool = binding.aux_tools.get("llm_multimodal") or get_default_tool_by_category(db, "llm_multimodal")
-        if not vision_tool:
+        vision_pool = []
+        seen_vis: set[str] = set()
+        for t in binding.aux_tools.values():
+            if t.category == "llm_multimodal" and t.enabled and t.code not in seen_vis:
+                vision_pool.append(t)
+                seen_vis.add(t.code)
+        for fb_code in ("gemini-4-hydrogen", "gemini-3.8-flash-high", "gemini-3.8-flash"):
+            if fb_code not in seen_vis:
+                t = get_tool(db, fb_code)
+                if t and t.enabled and t.api_key:
+                    vision_pool.append(t)
+                    seen_vis.add(t.code)
+        if not vision_pool:
+            default_vis = get_default_tool_by_category(db, "llm_multimodal")
+            if default_vis:
+                vision_pool.append(default_vis)
+        if not vision_pool:
             raise RuntimeError("未配置多模态理解模型")
+        vision_tool = vision_pool[0]
+        vision_fallbacks = vision_pool[1:]
 
         # 1a. Cutout primary image via rembg / Pillow
         primary_bytes = Path(raw_assets[0].file_path).read_bytes()
@@ -603,6 +623,7 @@ def execute_img2vid_step(db: Session, task_id: str, step_key: str) -> dict[str, 
         # 1b. Vision analysis & target_scenes (1-3 scenes as requested)
         vis_res = invoke_llm(
             vision_tool,
+            vision_fallbacks,
             system_instruction=I2V_VISION_PROMPT,
             user_text=json.dumps(inp, ensure_ascii=False, indent=2),
             images=[(f"商品图{i + 1}", Path(a.file_path)) for i, a in enumerate(raw_assets[:4])],

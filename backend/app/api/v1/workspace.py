@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from app.api.v1.auth import can_access_org, get_current_user, get_optional_user, is_platform_admin
 from app.core.config import get_settings
 from app.core.database import get_db
-from app.core.security import sanitize_user_error, verify_media_token
+from app.core.security import clean_public_tags, clean_public_text, sanitize_user_error, verify_media_token
 from app.core.storage import (
     ALLOWED_IMAGE_MIMES,
     LocalMediaStore,
@@ -33,6 +33,7 @@ from app.core.storage import (
 )
 from app.models.entities import (
     Asset,
+    AuditLog,
     ComplianceTerm,
     HostProfile,
     LocationProfile,
@@ -44,10 +45,17 @@ from app.models.entities import (
     Product,
     Role,
     User,
+    VideoRecord,
     YYModelCatalog,
     new_id,
 )
-from app.pipelines.sofa_replicate import SOFA_MARKET_PLAYBOOK, SOFA_VIRAL_BLUEPRINTS
+from app.pipelines.drama_commerce import DRAMA_TEMPLATES
+from app.pipelines.sofa_replicate import (
+    GENERIC_VIRAL_BLUEPRINTS,
+    SOFA_MARKET_PLAYBOOK,
+    SOFA_VIRAL_BLUEPRINTS,
+)
+from app.pipelines.ugc_seeding import UGC_FORMATS, UGC_PERSONAS
 
 logger = logging.getLogger(__name__)
 
@@ -75,16 +83,43 @@ def _parse_tags(raw: str | list[str] | None) -> list[str]:
     return [t.strip() for t in text.replace("，", ",").split(",") if t.strip()][:12]
 
 
-def _asset_dto(a: Asset, deduplicated: bool = False, *, is_platform: bool = False) -> dict[str, Any]:
+def _user_name_map(db: Session, user_ids: set[str | None]) -> dict[str, str]:
+    clean = [uid for uid in user_ids if uid]
+    if not clean:
+        return {}
+    rows = db.scalars(select(User).where(User.id.in_(clean))).all()
+    return {u.id: u.name for u in rows}
+
+
+def _asset_dto(
+    a: Asset,
+    deduplicated: bool = False,
+    *,
+    is_platform: bool = False,
+    user_map: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    creator_name = (
+        (user_map or {}).get(a.created_by or "", "")
+        if a.created_by
+        else ("平台内置" if a.org_id is None else "")
+    )
+    raw_title = a.title or a.filename
+    pub_title = raw_title if is_platform else clean_public_text(raw_title)
+    pub_filename = a.filename if is_platform else clean_public_text(a.filename)
     dto: dict[str, Any] = {
         "id": a.id,
         "asset_id": a.id,
+        "org_id": a.org_id,
+        "created_by": a.created_by,
+        "creator_name": creator_name,
         "kind": a.kind,
-        "title": a.title or a.filename,
-        "name": a.title or a.filename,
-        "filename": a.filename,
+        "title": pub_title,
+        "name": pub_title,
+        "filename": pub_filename,
         "category": a.category or "general",
-        "tags": list(a.tags or []),
+        "tags": list(a.tags or []) if is_platform else clean_public_tags(a.tags),
+        "is_viral": bool("爆款" in (a.tags or []) or (a.meta or {}).get("viral_hit")),
+        "from_video_id": str((a.meta or {}).get("from_video_id") or ""),
         "content_type": a.content_type,
         "size_bytes": a.size_bytes,
         "sha256": a.sha256,
@@ -134,6 +169,7 @@ def _persist_media_asset(
     mime: str,
     ext: str,
     org_id: str | None = None,
+    created_by: str | None = None,
     source_type: str = "upload",
     source_url: str | None = None,
     title: str = "",
@@ -213,6 +249,8 @@ def _persist_media_asset(
             existing.tags = merged_tags
         if source_url and not existing.source_url:
             existing.source_url = source_url[:1024]
+        if created_by and not existing.created_by:
+            existing.created_by = created_by
         db.commit()
         db.refresh(existing)
         return existing, True
@@ -237,6 +275,7 @@ def _persist_media_asset(
             poster_row = Asset(
                 id=p_aid,
                 org_id=org_id,
+                created_by=created_by,
                 kind="image",
                 title=f"{clean_title or filename} 封面"[:180],
                 category="poster",
@@ -268,6 +307,7 @@ def _persist_media_asset(
     asset = Asset(
         id=aid,
         org_id=org_id,
+        created_by=created_by,
         kind=kind,
         title=clean_title or Path(filename).stem[:180],
         category=clean_cat,
@@ -381,6 +421,46 @@ def get_live_workbench_config(
             }
             for bp in SOFA_VIRAL_BLUEPRINTS.values()
         ],
+        "generic_blueprints": [
+            {
+                "id": bp["id"],
+                "name": bp["name"],
+                "tag": bp.get("tag", ""),
+                "hook_formula": bp["hook_formula"],
+                "default_duration": bp["default_duration"],
+            }
+            for bp in GENERIC_VIRAL_BLUEPRINTS.values()
+        ],
+        "drama_templates": [
+            {
+                "id": tpl["id"],
+                "name": tpl["name"],
+                "tag": tpl.get("tag", ""),
+                "cast_hint": tpl.get("cast_hint", "dual_actor"),
+                "hook_formula": tpl["hook_formula"],
+                "beats_preview": tpl.get("beats_preview", []),
+            }
+            for tpl in DRAMA_TEMPLATES.values()
+        ],
+        "ugc_formats": [
+            {
+                "id": fmt["id"],
+                "name": fmt["name"],
+                "tag": fmt.get("tag", ""),
+                "hands_only": bool(fmt.get("hands_only")),
+                "hook_formula": fmt["hook_formula"],
+                "beats_preview": fmt.get("beats_preview", []),
+            }
+            for fmt in UGC_FORMATS.values()
+        ],
+        "ugc_personas": [
+            {
+                "id": p["id"],
+                "name": p["name"],
+                "tag": p.get("tag", ""),
+            }
+            for p in UGC_PERSONAS.values()
+        ],
     }
 
     if is_plat:
@@ -413,10 +493,12 @@ def get_live_workbench_config(
                 "resolution": str((t.capabilities or {}).get("resolution") or "720p"),
                 "price_yuan": float(t.unit_price_yuan or 0),
                 "max_prompt_chars": int((t.capabilities or {}).get("max_prompt_chars") or 0),
-                "provider": "haomao",
+                # 显式可选：sand 只出现在下拉里，不进自动候选池（_collect_live_video_models 仍只收 haomao）。
+                "provider": (t.provider or "haomao"),
+                "billing_mode": t.billing_mode,
             }
             for t in tools
-            if t.category == "video_gen" and (t.provider or "") == "haomao"
+            if t.category == "video_gen" and (t.provider or "") in {"haomao", "sand"}
         ]
         payload["active_tools_count"] = len(tools)
         payload["pipeline_bindings_summary"] = [
@@ -474,12 +556,14 @@ async def upload_media(
         mime=mime,
         ext=ext,
         org_id=user.org_id,
+        created_by=user.id,
         source_type="upload",
         title=title,
         category=category,
         tags=_parse_tags(tags),
     )
-    return _asset_dto(asset, deduplicated=dedup, is_platform=is_platform_admin(user, role))
+    umap = _user_name_map(db, {asset.created_by})
+    return _asset_dto(asset, deduplicated=dedup, is_platform=is_platform_admin(user, role), user_map=umap)
 
 
 class AssetImportUrlIn(BaseModel):
@@ -536,6 +620,7 @@ def import_asset_from_url(
                 mime=fetched["mime"],
                 ext=fetched["ext"],
                 org_id=user.org_id,
+                created_by=user.id,
                 source_type="url",
                 source_url=u,
                 title=item_title,
@@ -543,7 +628,8 @@ def import_asset_from_url(
                 tags=body.tags,
                 extra_meta={"resolved_url": fetched["final_url"]},
             )
-            imported.append(_asset_dto(asset, deduplicated=dedup, is_platform=is_plat))
+            umap = _user_name_map(db, {asset.created_by})
+            imported.append(_asset_dto(asset, deduplicated=dedup, is_platform=is_plat, user_map=umap))
         except Exception as exc:
             errors.append({"url": u, "error": sanitize_user_error(str(exc)) or "链接拉取失败，请确认地址可公开访问"})
 
@@ -563,23 +649,35 @@ def list_assets(
     category: str | None = None,
     q: str | None = None,
     include_posters: bool = False,
+    viral_only: bool = False,
+    mine_only: bool = False,
     limit: int = 200,
     ctx: tuple[User, Role | None] = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    """Studio workspace assets: ALWAYS scoped to caller's own space (+ official shared templates).
+    Platform super-admin manages cross-tenant assets in /admin, never polluting /studio.
+    """
     user, role = ctx
     is_super = is_platform_admin(user, role)
     stmt = select(Asset).order_by(Asset.created_at.desc())
-    if not is_super:
+    if mine_only:
+        stmt = stmt.where(Asset.org_id == user.org_id, Asset.created_by == user.id)
+    else:
         stmt = stmt.where(or_(Asset.org_id == user.org_id, Asset.org_id.is_(None)))
     if not include_posters:
-        stmt = stmt.where(Asset.category != "poster")
+        stmt = stmt.where(Asset.category != "poster", ~Asset.filename.ilike("%_poster%"))
     if kind and kind != "all":
         stmt = stmt.where(Asset.kind == kind)
     if category and category != "all":
         stmt = stmt.where(Asset.category == category)
     rows = db.scalars(stmt.limit(min(limit, 500))).all()
 
+    if viral_only:
+        rows = [
+            a for a in rows
+            if "爆款" in (a.tags or []) or bool((a.meta or {}).get("viral_hit"))
+        ]
     if q and q.strip():
         needle = q.strip().lower()
         rows = [
@@ -587,19 +685,23 @@ def list_assets(
             if needle in f"{a.title} {a.filename} {a.category} {a.source_url or ''} {' '.join(a.tags or [])}".lower()
         ]
 
-    cnt_stmt = select(Asset).where(Asset.category != "poster")
-    if not is_super:
-        cnt_stmt = cnt_stmt.where(or_(Asset.org_id == user.org_id, Asset.org_id.is_(None)))
+    cnt_stmt = select(Asset).where(
+        Asset.category != "poster",
+        ~Asset.filename.ilike("%_poster%"),
+        or_(Asset.org_id == user.org_id, Asset.org_id.is_(None)),
+    )
     all_non_poster = db.scalars(cnt_stmt).all()
     counts = {
         "total": len(all_non_poster),
         "image": sum(1 for a in all_non_poster if a.kind == "image"),
         "video": sum(1 for a in all_non_poster if a.kind == "video"),
         "audio": sum(1 for a in all_non_poster if a.kind == "audio"),
+        "viral": sum(1 for a in all_non_poster if "爆款" in (a.tags or []) or bool((a.meta or {}).get("viral_hit"))),
         "synced_cloud": sum(1 for a in all_non_poster if a.sync_status == "synced" and a.tos_key),
     }
+    umap = _user_name_map(db, {a.created_by for a in rows})
     res_assets: dict[str, Any] = {
-        "items": [_asset_dto(a, is_platform=is_super) for a in rows],
+        "items": [_asset_dto(a, is_platform=is_super, user_map=umap) for a in rows],
         "counts": counts,
     }
     if is_super:
@@ -679,25 +781,37 @@ def delete_asset(
         raise HTTPException(status_code=403, detail="无权删除该素材")
     file_path = a.file_path
     poster_id = a.poster_asset_id
+    asset_org_id = a.org_id or user.org_id
+    asset_label = a.title or a.filename
     db.delete(a)
+    db.add(AuditLog(
+        org_id=asset_org_id,
+        actor=user.name,
+        module="资产管理",
+        detail=f"删除素材「{asset_label}」（{asset_id}）",
+    ))
     db.commit()
-    # Clean up unreferenced local hot cache file safely
-    still_used = db.scalar(select(func.count(Asset.id)).where(Asset.file_path == file_path)) or 0
-    if still_used == 0 and file_path and Path(file_path).is_file():
+    # Clean up unreferenced local hot cache file safely (never unlink files still owned by finished VideoRecords!)
+    still_used_assets = db.scalar(select(func.count(Asset.id)).where(Asset.file_path == file_path)) or 0
+    still_used_videos = db.scalar(select(func.count(VideoRecord.id)).where(VideoRecord.file_path == file_path)) or 0
+    if still_used_assets == 0 and still_used_videos == 0 and file_path and Path(file_path).is_file():
         try:
             Path(file_path).unlink(missing_ok=True)
         except Exception:
             pass
     if poster_id:
-        poster = db.get(Asset, poster_id)
-        if poster:
-            p_path = poster.file_path
-            db.delete(poster)
-            db.commit()
-            try:
-                Path(p_path).unlink(missing_ok=True)
-            except Exception:
-                pass
+        poster_used_assets = db.scalar(select(func.count(Asset.id)).where(Asset.poster_asset_id == poster_id)) or 0
+        poster_used_videos = db.scalar(select(func.count(VideoRecord.id)).where(VideoRecord.poster_asset_id == poster_id)) or 0
+        if poster_used_assets == 0 and poster_used_videos == 0:
+            poster = db.get(Asset, poster_id)
+            if poster:
+                p_path = poster.file_path
+                db.delete(poster)
+                db.commit()
+                try:
+                    Path(p_path).unlink(missing_ok=True)
+                except Exception:
+                    pass
     return {"ok": True, "id": asset_id}
 
 
@@ -747,19 +861,26 @@ class ProductIn(BaseModel):
     extra_specs: dict[str, Any] = Field(default_factory=dict)
 
 
-def _product_dto(db: Session, p: Product) -> dict[str, Any]:
+def _product_dto(db: Session, p: Product, *, user_map: dict[str, str] | None = None) -> dict[str, Any]:
     imgs = []
     for aid in p.image_asset_ids or []:
         a = db.get(Asset, aid)
         if a:
-            imgs.append(_asset_dto(a))
+            imgs.append(_asset_dto(a, user_map=user_map))
     vids = []
     for vid in p.video_asset_ids or []:
         a = db.get(Asset, vid)
         if a:
-            vids.append(_asset_dto(a))
+            vids.append(_asset_dto(a, user_map=user_map))
+    creator_name = (user_map or {}).get(p.created_by or "", "") if p.created_by else ""
+    if p.created_by and not creator_name and user_map is None:
+        u = db.get(User, p.created_by)
+        creator_name = u.name if u else ""
     return {
         "id": p.id,
+        "org_id": p.org_id,
+        "created_by": p.created_by,
+        "creator_name": creator_name,
         "name": p.name,
         "category": p.category,
         "market": p.market,
@@ -778,15 +899,48 @@ def _product_dto(db: Session, p: Product) -> dict[str, Any]:
 
 @router.get("/products")
 def list_products(
+    mine_only: bool = False,
     ctx: tuple[User, Role | None] = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    user, role = ctx
-    stmt = select(Product).order_by(Product.updated_at.desc())
-    if not is_platform_admin(user, role):
-        stmt = stmt.where(Product.org_id == user.org_id)
+    user, _ = ctx
+    stmt = select(Product).where(Product.org_id == user.org_id).order_by(Product.updated_at.desc())
+    if mine_only:
+        stmt = stmt.where(Product.created_by == user.id)
     rows = db.scalars(stmt).all()
-    return {"items": [_product_dto(db, p) for p in rows]}
+    umap = _user_name_map(db, {p.created_by for p in rows})
+    return {"items": [_product_dto(db, p, user_map=umap) for p in rows]}
+
+
+def _validate_safe_preview_url(raw: str | None) -> str:
+    s = (raw or "").strip()
+    if not s:
+        return ""
+    if s.startswith("/") and not s.startswith("//"):
+        return s[:512]
+    low = s.lower()
+    if low.startswith(("https://", "http://")):
+        return s[:512]
+    raise HTTPException(status_code=400, detail="预览链接协议不合法，仅允许站内路径或 http(s) 链接")
+
+
+def _resolve_tenant_asset(
+    db: Session,
+    asset_id: str | None,
+    user: User,
+    role: Role | None,
+    *,
+    allow_shared: bool = True,
+) -> Asset | None:
+    aid = (asset_id or "").strip()
+    if not aid:
+        return None
+    a = db.get(Asset, aid)
+    if not a:
+        raise HTTPException(status_code=400, detail=f"引用的素材不存在：{aid}")
+    if not can_access_org(user, role, a.org_id, allow_shared=allow_shared):
+        raise HTTPException(status_code=403, detail="无权引用其他租户的私有素材")
+    return a
 
 
 @router.post("/products")
@@ -795,23 +949,28 @@ def create_product(
     ctx: tuple[User, Role | None] = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    user, _ = ctx
+    user, role = ctx
+    img_ids = list(dict.fromkeys(body.image_asset_ids))
+    vid_ids = list(dict.fromkeys(body.video_asset_ids))
+    for aid in [*img_ids, *vid_ids]:
+        _resolve_tenant_asset(db, aid, user, role, allow_shared=True)
     p = Product(
         org_id=user.org_id,
+        created_by=user.id,
         name=body.name.strip(),
         category=body.category,
         market=body.market,
         price_display=body.price_display,
         detail=body.detail.strip(),
         selling_points=body.selling_points or [s.strip() for s in body.detail.replace("\n", "；").split("；") if s.strip()][:5],
-        image_asset_ids=list(dict.fromkeys(body.image_asset_ids)),
-        video_asset_ids=list(dict.fromkeys(body.video_asset_ids)),
+        image_asset_ids=img_ids,
+        video_asset_ids=vid_ids,
         extra_specs=body.extra_specs,
     )
     db.add(p)
     db.commit()
     db.refresh(p)
-    return _product_dto(db, p)
+    return _product_dto(db, p, user_map={user.id: user.name})
 
 
 @router.patch("/products/{product_id}")
@@ -827,14 +986,18 @@ def update_product(
         raise HTTPException(status_code=404, detail="商品不存在")
     if not can_access_org(user, role, p.org_id, allow_shared=False):
         raise HTTPException(status_code=403, detail="无权修改其他租户的商品")
+    img_ids = list(dict.fromkeys(body.image_asset_ids))
+    vid_ids = list(dict.fromkeys(body.video_asset_ids))
+    for aid in [*img_ids, *vid_ids]:
+        _resolve_tenant_asset(db, aid, user, role, allow_shared=True)
     p.name = body.name.strip()
     p.category = body.category
     p.market = body.market
     p.price_display = body.price_display
     p.detail = body.detail.strip()
     p.selling_points = body.selling_points or [s.strip() for s in body.detail.replace("\n", "；").split("；") if s.strip()][:5]
-    p.image_asset_ids = list(dict.fromkeys(body.image_asset_ids))
-    p.video_asset_ids = list(dict.fromkeys(body.video_asset_ids))
+    p.image_asset_ids = img_ids
+    p.video_asset_ids = vid_ids
     p.extra_specs = body.extra_specs
     db.commit()
     db.refresh(p)
@@ -853,7 +1016,15 @@ def delete_product(
         raise HTTPException(status_code=404, detail="商品不存在")
     if not can_access_org(user, role, p.org_id, allow_shared=False):
         raise HTTPException(status_code=403, detail="无权删除其他租户的商品")
+    prod_org_id = p.org_id or user.org_id
+    prod_name = p.name
     db.delete(p)
+    db.add(AuditLog(
+        org_id=prod_org_id,
+        actor=user.name,
+        module="资产管理",
+        detail=f"删除商品 SKU「{prod_name}」（{product_id}）",
+    ))
     db.commit()
     return {"ok": True, "id": product_id}
 
@@ -898,11 +1069,27 @@ class ComplianceIn(BaseModel):
     platform: str = "TikTok / Meta"
 
 
-def _host_dto(db: Session, h: HostProfile) -> dict[str, Any]:
+def _host_dto(
+    db: Session,
+    h: HostProfile,
+    *,
+    is_platform: bool = False,
+    user_map: dict[str, str] | None = None,
+) -> dict[str, Any]:
     img_a = db.get(Asset, h.image_asset_id) if h.image_asset_id else None
     voice_a = db.get(Asset, h.voice_asset_id) if h.voice_asset_id else None
-    return {
+    creator_name = (
+        (user_map or {}).get(h.created_by or "", "")
+        if h.created_by
+        else ("平台内置" if h.org_id is None else "")
+    )
+    # Security (anti-cloning): NEVER expose internal built-in skill markdown/file paths via workbench API
+    safe_md = "" if h.is_builtin else (h.profile_markdown or "")
+    dto: dict[str, Any] = {
         "id": h.id,
+        "org_id": h.org_id,
+        "created_by": h.created_by,
+        "creator_name": creator_name,
         "name": h.name,
         "tag": h.tag,
         "default_outfit": h.default_outfit,
@@ -913,26 +1100,46 @@ def _host_dto(db: Session, h: HostProfile) -> dict[str, Any]:
         "preview_url": f"/api/v1/assets/{img_a.id}/content" if img_a else h.preview_url,
         "voice_url": f"/api/v1/assets/{voice_a.id}/content" if voice_a else "",
         "sync_status": img_a.sync_status if img_a else ("synced" if h.is_builtin else "local_only"),
-        "storage_backend": img_a.storage_backend if img_a else ("tos" if h.is_builtin else "local"),
-        "profile_markdown": h.profile_markdown,
+        "profile_markdown": safe_md,
         "is_builtin": h.is_builtin,
     }
+    if is_platform:
+        dto["storage_backend"] = img_a.storage_backend if img_a else ("tos" if h.is_builtin else "local")
+    return dto
 
 
-def _location_dto(db: Session, l: LocationProfile) -> dict[str, Any]:
+def _location_dto(
+    db: Session,
+    l: LocationProfile,
+    *,
+    is_platform: bool = False,
+    user_map: dict[str, str] | None = None,
+) -> dict[str, Any]:
     img_a = db.get(Asset, l.image_asset_id) if l.image_asset_id else None
-    return {
+    creator_name = (
+        (user_map or {}).get(l.created_by or "", "")
+        if l.created_by
+        else ("平台内置" if l.org_id is None else "")
+    )
+    # Security (anti-cloning): NEVER expose internal built-in skill markdown/file paths via workbench API
+    safe_md = "" if l.is_builtin else (l.profile_markdown or "")
+    dto: dict[str, Any] = {
         "id": l.id,
+        "org_id": l.org_id,
+        "created_by": l.created_by,
+        "creator_name": creator_name,
         "name": l.name,
         "tag": l.tag,
         "description": l.description,
         "image_asset_id": l.image_asset_id,
         "preview_url": f"/api/v1/assets/{img_a.id}/content" if img_a else l.preview_url,
         "sync_status": img_a.sync_status if img_a else ("synced" if l.is_builtin else "local_only"),
-        "storage_backend": img_a.storage_backend if img_a else ("tos" if l.is_builtin else "local"),
-        "profile_markdown": l.profile_markdown,
+        "profile_markdown": safe_md,
         "is_builtin": l.is_builtin,
     }
+    if is_platform:
+        dto["storage_backend"] = img_a.storage_backend if img_a else ("tos" if l.is_builtin else "local")
+    return dto
 
 
 @router.get("/hosts")
@@ -941,11 +1148,15 @@ def list_hosts(
     db: Session = Depends(get_db),
 ):
     user, role = ctx
-    stmt = select(HostProfile).order_by(HostProfile.is_builtin.desc(), HostProfile.created_at.asc())
-    if not is_platform_admin(user, role):
-        stmt = stmt.where(or_(HostProfile.org_id == user.org_id, HostProfile.org_id.is_(None)))
+    is_plat = is_platform_admin(user, role)
+    stmt = (
+        select(HostProfile)
+        .where(or_(HostProfile.org_id == user.org_id, HostProfile.org_id.is_(None)))
+        .order_by(HostProfile.is_builtin.desc(), HostProfile.created_at.asc())
+    )
     rows = db.scalars(stmt).all()
-    return {"items": [_host_dto(db, h) for h in rows]}
+    umap = _user_name_map(db, {h.created_by for h in rows})
+    return {"items": [_host_dto(db, h, is_platform=is_plat, user_map=umap) for h in rows]}
 
 
 @router.post("/hosts")
@@ -954,16 +1165,18 @@ def create_host(
     ctx: tuple[User, Role | None] = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    user, _ = ctx
-    hid = (body.id or new_id("H")).strip()
-    img_a = db.get(Asset, body.image_asset_id) if body.image_asset_id else None
-    voice_a = db.get(Asset, body.voice_asset_id) if body.voice_asset_id else None
-    preview_url = f"/api/v1/assets/{img_a.id}/content" if img_a else body.preview_url
-    voice_path = voice_a.file_path if voice_a else body.voice_asset_path
+    user, role = ctx
+    hid = new_id("H")
+    img_a = _resolve_tenant_asset(db, body.image_asset_id, user, role, allow_shared=True)
+    voice_a = _resolve_tenant_asset(db, body.voice_asset_id, user, role, allow_shared=True)
+    preview_url = f"/api/v1/assets/{img_a.id}/content" if img_a else _validate_safe_preview_url(body.preview_url)
+    # Security: NEVER accept arbitrary server file paths from client body.voice_asset_path
+    voice_path = voice_a.file_path if voice_a else ""
 
     h = HostProfile(
         id=hid,
         org_id=user.org_id,
+        created_by=user.id,
         name=body.name.strip(),
         tag=body.tag.strip(),
         default_outfit=body.default_outfit or "C001",
@@ -979,7 +1192,7 @@ def create_host(
     db.add(h)
     db.commit()
     db.refresh(h)
-    return _host_dto(db, h)
+    return _host_dto(db, h, user_map={user.id: user.name})
 
 
 @router.patch("/hosts/{host_id}")
@@ -1000,12 +1213,12 @@ def update_host(
     h.default_outfit = body.default_outfit or h.default_outfit
     h.default_location = body.default_location or h.default_location
     if body.image_asset_id:
-        img_a = db.get(Asset, body.image_asset_id)
+        img_a = _resolve_tenant_asset(db, body.image_asset_id, user, role, allow_shared=True)
         if img_a:
             h.image_asset_id = img_a.id
             h.preview_url = f"/api/v1/assets/{img_a.id}/content"
     if body.voice_asset_id:
-        va = db.get(Asset, body.voice_asset_id)
+        va = _resolve_tenant_asset(db, body.voice_asset_id, user, role, allow_shared=True)
         if va:
             h.voice_asset_id = va.id
             h.voice_asset_path = va.file_path
@@ -1041,11 +1254,15 @@ def list_locations(
     db: Session = Depends(get_db),
 ):
     user, role = ctx
-    stmt = select(LocationProfile).order_by(LocationProfile.is_builtin.desc(), LocationProfile.created_at.asc())
-    if not is_platform_admin(user, role):
-        stmt = stmt.where(or_(LocationProfile.org_id == user.org_id, LocationProfile.org_id.is_(None)))
+    is_plat = is_platform_admin(user, role)
+    stmt = (
+        select(LocationProfile)
+        .where(or_(LocationProfile.org_id == user.org_id, LocationProfile.org_id.is_(None)))
+        .order_by(LocationProfile.is_builtin.desc(), LocationProfile.created_at.asc())
+    )
     rows = db.scalars(stmt).all()
-    return {"items": [_location_dto(db, l) for l in rows]}
+    umap = _user_name_map(db, {l.created_by for l in rows})
+    return {"items": [_location_dto(db, l, is_platform=is_plat, user_map=umap) for l in rows]}
 
 
 @router.post("/locations")
@@ -1054,15 +1271,17 @@ def create_location(
     ctx: tuple[User, Role | None] = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    user, _ = ctx
-    lid = (body.id or new_id("P")).strip()
-    img_a = db.get(Asset, body.image_asset_id) if body.image_asset_id else None
-    preview_url = f"/api/v1/assets/{img_a.id}/content" if img_a else body.preview_url
-    img_path = img_a.file_path if img_a else (body.image_path or body.preview_url)
+    user, role = ctx
+    lid = new_id("P")
+    img_a = _resolve_tenant_asset(db, body.image_asset_id, user, role, allow_shared=True)
+    preview_url = f"/api/v1/assets/{img_a.id}/content" if img_a else _validate_safe_preview_url(body.preview_url)
+    # Security: NEVER accept arbitrary server file paths from client body.image_path
+    img_path = img_a.file_path if img_a else ""
 
     loc = LocationProfile(
         id=lid,
         org_id=user.org_id,
+        created_by=user.id,
         name=body.name.strip(),
         tag=body.tag.strip(),
         description=body.description.strip(),
@@ -1075,7 +1294,7 @@ def create_location(
     db.add(loc)
     db.commit()
     db.refresh(loc)
-    return _location_dto(db, loc)
+    return _location_dto(db, loc, user_map={user.id: user.name})
 
 
 @router.patch("/locations/{loc_id}")
@@ -1095,7 +1314,7 @@ def update_location(
     loc.tag = body.tag.strip()
     loc.description = body.description.strip()
     if body.image_asset_id:
-        img_a = db.get(Asset, body.image_asset_id)
+        img_a = _resolve_tenant_asset(db, body.image_asset_id, user, role, allow_shared=True)
         if img_a:
             loc.image_asset_id = img_a.id
             loc.preview_url = f"/api/v1/assets/{img_a.id}/content"
@@ -1131,12 +1350,29 @@ def list_plots(
     ctx: tuple[User, Role | None] = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    user, role = ctx
-    stmt = select(PlotTemplate).order_by(PlotTemplate.created_at.asc())
-    if not is_platform_admin(user, role):
-        stmt = stmt.where(or_(PlotTemplate.org_id == user.org_id, PlotTemplate.org_id.is_(None)))
+    user, _ = ctx
+    stmt = (
+        select(PlotTemplate)
+        .where(or_(PlotTemplate.org_id == user.org_id, PlotTemplate.org_id.is_(None)))
+        .order_by(PlotTemplate.created_at.asc())
+    )
     rows = db.scalars(stmt).all()
-    return {"items": [{"id": p.id, "title": p.title, "subtitle": p.subtitle, "rhythm": p.rhythm, "category": p.category} for p in rows]}
+    umap = _user_name_map(db, {p.created_by for p in rows})
+    return {
+        "items": [
+            {
+                "id": p.id,
+                "org_id": p.org_id,
+                "created_by": p.created_by,
+                "creator_name": umap.get(p.created_by or "", "") if p.created_by else ("平台内置" if p.org_id is None else ""),
+                "title": p.title,
+                "subtitle": p.subtitle,
+                "rhythm": p.rhythm,
+                "category": p.category,
+            }
+            for p in rows
+        ]
+    }
 
 
 @router.post("/plots")
@@ -1148,6 +1384,7 @@ def create_plot(
     user, _ = ctx
     p = PlotTemplate(
         org_id=user.org_id,
+        created_by=user.id,
         title=body.title.strip(),
         subtitle=body.subtitle.strip(),
         rhythm=body.rhythm.strip(),
@@ -1155,7 +1392,7 @@ def create_plot(
     )
     db.add(p)
     db.commit()
-    return {"id": p.id, "title": p.title, "subtitle": p.subtitle, "rhythm": p.rhythm}
+    return {"id": p.id, "title": p.title, "subtitle": p.subtitle, "rhythm": p.rhythm, "created_by": user.id, "creator_name": user.name}
 
 
 @router.delete("/plots/{plot_id}")
@@ -1180,14 +1417,25 @@ def list_compliance(
     ctx: tuple[User, Role | None] = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    user, role = ctx
-    stmt = select(ComplianceTerm).order_by(ComplianceTerm.id.desc())
-    if not is_platform_admin(user, role):
-        stmt = stmt.where(or_(ComplianceTerm.org_id == user.org_id, ComplianceTerm.org_id.is_(None)))
+    user, _ = ctx
+    stmt = (
+        select(ComplianceTerm)
+        .where(or_(ComplianceTerm.org_id == user.org_id, ComplianceTerm.org_id.is_(None)))
+        .order_by(ComplianceTerm.id.desc())
+    )
     rows = db.scalars(stmt).all()
+    umap = _user_name_map(db, {c.created_by for c in rows})
     return {
         "items": [
-            {"id": c.id, "blocked_term": c.blocked_term, "safe_alternative": c.safe_alternative, "platform": c.platform}
+            {
+                "id": c.id,
+                "org_id": c.org_id,
+                "created_by": c.created_by,
+                "creator_name": umap.get(c.created_by or "", "") if c.created_by else ("平台内置" if c.org_id is None else ""),
+                "blocked_term": c.blocked_term,
+                "safe_alternative": c.safe_alternative,
+                "platform": c.platform,
+            }
             for c in rows
         ]
     }
@@ -1205,8 +1453,16 @@ def add_compliance(
         raise HTTPException(status_code=400, detail="违禁词不能为空")
     existing = db.scalars(select(ComplianceTerm).where(ComplianceTerm.blocked_term == term)).first()
     if existing:
-        return {"id": existing.id, "blocked_term": existing.blocked_term, "safe_alternative": existing.safe_alternative}
-    c = ComplianceTerm(org_id=user.org_id, blocked_term=term, safe_alternative=body.safe_alternative.strip(), platform=body.platform)
+        if existing.org_id in {user.org_id, None}:
+            return {"id": existing.id, "blocked_term": existing.blocked_term, "safe_alternative": existing.safe_alternative}
+        raise HTTPException(status_code=409, detail="该违禁词条已存在")
+    c = ComplianceTerm(
+        org_id=user.org_id,
+        created_by=user.id,
+        blocked_term=term,
+        safe_alternative=body.safe_alternative.strip(),
+        platform=body.platform,
+    )
     db.add(c)
     db.commit()
     return {"id": c.id, "blocked_term": c.blocked_term, "safe_alternative": c.safe_alternative}

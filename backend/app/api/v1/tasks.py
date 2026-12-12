@@ -1,6 +1,7 @@
 """Tasks, Standardized Step Contracts, AI Quality Diagnosis (2.2), Versioned Redo (2.1/2.3/2.4) & Video Library APIs."""
 from __future__ import annotations
 
+import hashlib
 import io
 import re
 import zipfile
@@ -11,7 +12,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.api.v1.auth import (
@@ -24,10 +25,12 @@ from app.api.v1.auth import (
 from app.core.database import get_db
 from app.core.security import (
     check_rate_limit,
+    clean_public_text,
     safe_download_filename,
     sanitize_user_error,
     verify_media_token,
 )
+from app.core.storage import _validate_public_url, sync_bytes_to_cloud_storage
 from app.core.video_tiers import (
     get_engine_row,
     pick_resolution,
@@ -37,6 +40,9 @@ from app.core.video_tiers import (
 )
 from app.models.entities import (
     Asset,
+    AuditLog,
+    HostProfile,
+    LocationProfile,
     Organization,
     PlatformConfig,
     Product,
@@ -52,10 +58,13 @@ from app.models.entities import (
 from app.pipelines.skill_loader import default_outfit_for
 from app.pipelines.contracts import PIPELINE_STEPS, get_latest_step, init_task_steps, recalc_task_progress
 from app.pipelines.diagnosis import diagnose_task_contracts
+from app.pipelines.drama_commerce import DRAMA_HOOK_VARIANTS
 from app.pipelines.sofa_replicate import (
+    GENERIC_HOOK_VARIANTS,
     SOFA_HOOK_VARIANTS,
     redraw_single_sofa_keyframe,
 )
+from app.pipelines.ugc_seeding import UGC_MATRIX_VARIANTS
 from app.worker.tasks import dispatch_next_pending_step
 
 router = APIRouter(tags=["tasks"])
@@ -64,9 +73,13 @@ MODE_TO_PIPELINE = {
     "avatar": ("anchor_lean", "口播带货"),
     "anchor": ("anchor_lean", "口播带货"),
     "anchor_lean": ("anchor_lean", "口播带货"),
-    "drama": ("anchor_lean", "剧情带货"),
-    "ugc": ("anchor_lean", "UGC种草"),
+    "drama": ("drama_commerce", "剧情带货"),
+    "drama_commerce": ("drama_commerce", "剧情带货"),
+    "ugc": ("ugc_seeding", "UGC种草"),
+    "ugc_seeding": ("ugc_seeding", "UGC种草"),
     "img2vid": ("img2vid", "图生视频"),
+    "replicate": ("video_replicate", "视频复刻"),
+    "video_replicate": ("video_replicate", "视频复刻"),
     "clone": ("sofa_replicate", "沙发视频复刻"),
     "sofa_replicate": ("sofa_replicate", "沙发视频复刻"),
 }
@@ -113,7 +126,11 @@ class TaskCreate(BaseModel):
     custom_options: str = ""
     target_region: str = "US"
     human_presence: str = "auto_match_ref"  # auto_match_ref | hands_only | local_talent | none
+    scene_strategy: str = "follow_ref_vibe"  # follow_ref_vibe | regional_localize | studio_clean
+    audio_strategy: str = "auto"  # auto | native_vo_and_foley | native_asmr_foley
+    overlay_style: str = "minimal_editorial"  # none | minimal_editorial | tiktok_high_impact
     generation_mode: str = "single_pass"  # single_pass | script_direct | per_shot
+    review_mode: str | None = None  # smart | always | never (optional; overrides pause_before_render)
     pause_before_render: bool = False
     prepare_only: bool = False  # stop after the final prompt is built; never submit video
     show_hook_text: bool = True
@@ -121,6 +138,18 @@ class TaskCreate(BaseModel):
     show_cta_card: bool = True
     voiceover_enabled: bool | None = None
     mounted_shot_clips: dict[str, str] = Field(default_factory=dict)
+    # 30s Commercial Drama fields
+    drama_template_id: str = "drama_bestie_slap"
+    drama_cast_mode: str = "dual_actor"  # dual_actor | solo_pov
+    drama_quality_tier: str = "cost_opt"  # cost_opt (720p Seedance 2.5) | cinema_1080p (1080p MAGI-2)
+    drama_host_explicit: bool = False
+    drama_location_explicit: bool = False
+    # UGC Seeding fields
+    ugc_format_id: str = "ugc_honest_review"
+    ugc_persona_id: str = "everyday_friend"
+    ugc_cost_tier: str = "pro_s25"  # volume_s20 (¥1.30 Seedance 2.0) | pro_s25 (¥3.30 Seedance 2.5)
+    ugc_host_explicit: bool = False
+    ugc_location_explicit: bool = False
     # Optional batch hook remix
     batch_hooks: int = 1
 
@@ -175,6 +204,7 @@ class VideoPatch(BaseModel):
     note: str | None = None
     starred: bool | None = None
     publish_status: str | None = None
+    sync_to_assets: bool = True
 
 
 class BatchVideoIds(BaseModel):
@@ -304,6 +334,53 @@ def _sanitize_step_output_for_user(step_key: str, oc: dict[str, Any] | None) -> 
                 if isinstance(c, dict)
             ]
         }
+    if step_key == "drama_step1_script":
+        return {
+            "drama_concept": oc.get("drama_concept") or {},
+            "cast_lock": oc.get("cast_lock") or {},
+            "story_arc": oc.get("story_arc") or {},
+            "template_used": oc.get("template_used") or "",
+            "direct_ref_assets": list(oc.get("direct_ref_assets") or []),
+            "beats": [
+                {
+                    "beat_no": b.get("beat_no"),
+                    "start_sec": b.get("start_sec"),
+                    "end_sec": b.get("end_sec"),
+                    "duration_sec": b.get("duration_sec"),
+                    "beat_role": b.get("beat_role") or "",
+                    "speaker": b.get("speaker") or "",
+                    "speaker_name": b.get("speaker_name") or "",
+                    "product_visible": bool(b.get("product_visible")),
+                    "dialogue_line": b.get("dialogue_line") or "",
+                    "on_screen_hook_text": b.get("on_screen_hook_text") or "",
+                }
+                for b in (oc.get("beats") or [])
+                if isinstance(b, dict)
+            ],
+        }
+    if step_key == "ugc_step1_script":
+        return {
+            "ugc_angle": oc.get("ugc_angle") or {},
+            "creator_and_setting": oc.get("creator_and_setting") or {},
+            "format_used": oc.get("format_used") or "",
+            "persona_used": oc.get("persona_used") or "",
+            "direct_ref_assets": list(oc.get("direct_ref_assets") or []),
+            "beats": [
+                {
+                    "beat_no": b.get("beat_no"),
+                    "start_sec": b.get("start_sec"),
+                    "end_sec": b.get("end_sec"),
+                    "duration_sec": b.get("duration_sec"),
+                    "beat_role": b.get("beat_role") or "",
+                    "product_visible": bool(b.get("product_visible")),
+                    "spoken_line": b.get("spoken_line") or "",
+                    "native_caption": b.get("native_caption") or "",
+                    "foley_cue": b.get("foley_cue") or "",
+                }
+                for b in (oc.get("beats") or [])
+                if isinstance(b, dict)
+            ],
+        }
     return {}
 
 
@@ -319,7 +396,7 @@ def _step_dto(
     data: dict[str, Any] = {
         "id": s.id,
         "step_key": s.step_key,
-        "step_label": s.step_label,
+        "step_label": s.step_label if is_platform else clean_public_text(s.step_label),
         "step_order": s.step_order,
         "attempt_no": s.attempt_no,
         "status": s.status,
@@ -356,19 +433,38 @@ def _step_dto(
     return data
 
 
-def _video_dto(v: VideoRecord, *, is_platform: bool = False) -> dict[str, Any]:
+def _user_name_map(db: Session, user_ids: set[str | None]) -> dict[str, str]:
+    clean = [uid for uid in user_ids if uid]
+    if not clean:
+        return {}
+    rows = db.scalars(select(User).where(User.id.in_(clean))).all()
+    return {u.id: u.name for u in rows}
+
+
+def _video_dto(
+    v: VideoRecord,
+    *,
+    is_platform: bool = False,
+    creator_id: str | None = None,
+    creator_name: str = "",
+) -> dict[str, Any]:
+    eff_creator_id = v.created_by or creator_id
     dto: dict[str, Any] = {
         "id": v.id,
+        "org_id": v.org_id,
+        "created_by": eff_creator_id,
+        "creator_name": creator_name,
         "task_id": v.task_id,
         "product_id": v.product_id,
-        "name": v.name,
+        "name": v.name if is_platform else clean_public_text(v.name),
         "pipeline_type": v.pipeline_type,
         "mode_label": v.mode_label,
         "spec_summary": v.spec_summary if is_platform else _clean_spec_for_user(v.spec_summary),
         "version": v.version,
-        "revision_summary": v.revision_summary,
+        "revision_summary": v.revision_summary if is_platform else clean_public_text(v.revision_summary),
         "note": v.note,
-        "starred": v.starred,
+        "starred": bool(v.starred),
+        "is_viral": bool(v.starred),
         "publish_status": v.publish_status,
         "utm_name": v.utm_name,
         "url": f"/api/v1/videos/{v.id}/content",
@@ -392,6 +488,7 @@ def _task_dto(
     include_contracts: bool = False,
     *,
     is_platform: bool = False,
+    user_map: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     rows = db.scalars(
         select(TaskStep)
@@ -418,10 +515,17 @@ def _task_dto(
     if not cover_aid and vid and vid.poster_asset_id:
         cover_aid = vid.poster_asset_id
     timing_summary, step_timing = compute_task_timing(t, ordered_steps)
+    creator_name = (user_map or {}).get(t.user_id or "", "") if t.user_id else ""
+    if t.user_id and not creator_name and user_map is None:
+        u_obj = db.get(User, t.user_id)
+        creator_name = u_obj.name if u_obj else ""
     dto: dict[str, Any] = {
         "id": t.id,
         "task_id": t.id,
-        "name": t.name,
+        "org_id": t.org_id,
+        "created_by": t.user_id,
+        "creator_name": creator_name,
+        "name": t.name if is_platform else clean_public_text(t.name),
         "pipeline_type": t.pipeline_type,
         "mode_label": t.mode_label,
         "status": t.status,
@@ -433,8 +537,8 @@ def _task_dto(
         "batch_id": t.batch_id,
         "parent_task_id": t.parent_task_id,
         "version": t.version,
-        "revision_feedback": t.revision_feedback,
-        "revision_summary": t.revision_summary,
+        "revision_feedback": t.revision_feedback if is_platform else clean_public_text(t.revision_feedback),
+        "revision_summary": t.revision_summary if is_platform else clean_public_text(t.revision_summary),
         "spec_summary": t.spec_summary if is_platform else _clean_spec_for_user(t.spec_summary),
         "credits_cost": t.credits_cost,
         "error_message": t.error_message if is_platform else (sanitize_user_error(t.error_message) if t.error_message else None),
@@ -443,12 +547,36 @@ def _task_dto(
             _step_dto(s, include_contracts=include_contracts, step_timing=step_timing.get(s.id), is_platform=is_platform)
             for s in ordered_steps
         ],
-        "video": _video_dto(vid, is_platform=is_platform) if vid else None,
+        "video": _video_dto(vid, is_platform=is_platform, creator_id=t.user_id, creator_name=creator_name) if vid else None,
+        "auto_approved_by_ai": bool(snap.get("auto_approved_by_ai")),
         "diagnoses_count": len(diags),
         "created_at": t.created_at.isoformat() if t.created_at else None,
         "updated_at": t.updated_at.isoformat() if t.updated_at else None,
         "completed_at": t.completed_at.isoformat() if t.completed_at else None,
     }
+    if include_contracts:
+        dto["input_snapshot"] = {
+            "product_name": snap.get("product_name") or "",
+            "product_detail": snap.get("product_detail") or "",
+            "image_asset_ids": list(snap.get("image_asset_ids") or []),
+            "reference_video_asset_id": snap.get("reference_video_asset_id"),
+            "blueprint_id": snap.get("blueprint_id") or "",
+            "drama_template_id": snap.get("drama_template_id") or "",
+            "drama_cast_mode": snap.get("drama_cast_mode") or "dual_actor",
+            "drama_quality_tier": snap.get("drama_quality_tier") or "cost_opt",
+            "ugc_format_id": snap.get("ugc_format_id") or "",
+            "ugc_persona_id": snap.get("ugc_persona_id") or "everyday_friend",
+            "ugc_cost_tier": snap.get("ugc_cost_tier") or "pro_s25",
+            "target_region": snap.get("target_region") or "US",
+            "human_presence": snap.get("human_presence") or "auto_match_ref",
+            "scene_strategy": snap.get("scene_strategy") or "follow_ref_vibe",
+            "generation_mode": snap.get("generation_mode") or "script_direct",
+            "review_mode": snap.get("review_mode") or ("always" if snap.get("pause_before_render") else "smart"),
+            "show_hook_text": bool(snap.get("show_hook_text", True)),
+            "show_subtitles": bool(snap.get("show_subtitles", True)),
+            "show_cta_card": bool(snap.get("show_cta_card", True)),
+            "params": snap.get("params") or {},
+        }
     if is_platform:
         dto["rerun_from_step"] = t.rerun_from_step
         dto["engine_tier"] = t.engine_tier
@@ -461,7 +589,13 @@ def _check_module_enabled(db: Session, mode: str, role: Role | None) -> None:
     cfg = db.get(PlatformConfig, "modules")
     modules = cfg.value if cfg and isinstance(cfg.value, list) else []
     mod_map = {m.get("id"): m.get("status") for m in modules if isinstance(m, dict)}
-    norm = "clone" if mode in {"clone", "sofa_replicate"} else ("avatar" if mode in {"anchor", "anchor_lean"} else mode)
+    norm = (
+        "clone" if mode in {"clone", "sofa_replicate"}
+        else ("replicate" if mode in {"replicate", "video_replicate"}
+        else ("drama" if mode in {"drama", "drama_commerce"}
+        else ("ugc" if mode in {"ugc", "ugc_seeding"}
+        else ("avatar" if mode in {"anchor", "anchor_lean"} else mode))))
+    )
     st = mod_map.get(norm, "live")
     if st in {"coming", "hidden"}:
         raise HTTPException(status_code=403, detail=f"模块「{norm}」当前在管理后台设为「待开放/已隐藏」，请先在管理后台开启")
@@ -482,16 +616,21 @@ def _assert_video_access(video: VideoRecord, user: User, role: Role | None) -> N
 @router.get("/tasks")
 def list_tasks(
     limit: int = 100,
+    mine_only: bool = False,
     ctx: tuple[User, Role | None] = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    """Studio task queue: ALWAYS scoped to caller's own org workspace (including platform super-admin).
+    Cross-tenant global inspection lives in /admin.
+    """
     user, role = ctx
     is_plat = is_platform_admin(user, role)
-    stmt = select(Task).order_by(Task.created_at.desc())
-    if not is_plat:
-        stmt = stmt.where(Task.org_id == user.org_id)
+    stmt = select(Task).where(Task.org_id == user.org_id).order_by(Task.created_at.desc())
+    if mine_only:
+        stmt = stmt.where(Task.user_id == user.id)
     rows = db.scalars(stmt.limit(min(limit, 300))).all()
-    return {"items": [_task_dto(db, t, include_contracts=False, is_platform=is_plat) for t in rows]}
+    umap = _user_name_map(db, {t.user_id for t in rows})
+    return {"items": [_task_dto(db, t, include_contracts=False, is_platform=is_plat, user_map=umap) for t in rows]}
 
 
 @router.post("/tasks")
@@ -517,12 +656,18 @@ def create_task(
     if body.mode not in MODE_TO_PIPELINE:
         raise HTTPException(status_code=400, detail=f"不支持的模式：{body.mode}")
     # Lookup engine tier credits before enforcing access & quota
+    pipeline_type, mode_label = MODE_TO_PIPELINE[body.mode]
     engines_cfg_pre = db.get(PlatformConfig, "engines")
     eng_pre = next(
         (e for e in (engines_cfg_pre.value if engines_cfg_pre and isinstance(engines_cfg_pre.value, list) else []) if e.get("id") == body.engine_tier),
         None,
     )
-    est_credits = int((eng_pre or {}).get("credits") or 10) * max(1, int(body.batch_hooks or 1))
+    unit_est_credits = int((eng_pre or {}).get("credits") or 10)
+    if pipeline_type == "drama_commerce":
+        unit_est_credits = 12 if body.drama_quality_tier == "cinema_1080p" else 10
+    elif pipeline_type == "ugc_seeding":
+        unit_est_credits = 6 if (body.ugc_cost_tier == "volume_s20" and int(body.params.duration or 15) <= 15) else 8
+    est_credits = unit_est_credits * max(1, min(3, int(body.batch_hooks or 1)))
     enforce_studio_access(
         db,
         mode=body.mode,
@@ -531,7 +676,6 @@ def create_task(
         batch_hooks=int(body.batch_hooks or 1),
         credits_needed=est_credits,
     )
-    pipeline_type, mode_label = MODE_TO_PIPELINE[body.mode]
 
     # Resolve product & image pool (enforce org isolation)
     prod = db.get(Product, body.product_id) if body.product_id else None
@@ -547,6 +691,50 @@ def create_task(
         if not can_access_org(user, role, a_obj.org_id, allow_shared=True):
             raise HTTPException(status_code=403, detail=f"无权引用素材：{aid}")
 
+    # Security: enforce org isolation on reference video, host, location & mounted clips
+    is_plat = is_platform_admin(user, role)
+    if body.reference_video_asset_id:
+        ref_a = db.get(Asset, body.reference_video_asset_id)
+        if not ref_a:
+            raise HTTPException(status_code=400, detail="参考视频素材不存在")
+        if not can_access_org(user, role, ref_a.org_id, allow_shared=True):
+            raise HTTPException(status_code=403, detail="无权引用其他租户的参考视频素材")
+    if (body.reference_video_url or "").strip():
+        try:
+            _validate_public_url(body.reference_video_url.strip())
+        except ValueError as exc:
+            msg = str(exc) if is_plat else sanitize_user_error(str(exc))
+            raise HTTPException(status_code=400, detail=msg) from exc
+    if body.host_id:
+        h_obj = db.get(HostProfile, body.host_id)
+        if h_obj and not can_access_org(user, role, h_obj.org_id, allow_shared=True):
+            raise HTTPException(status_code=403, detail="无权引用其他租户的主播档案")
+    if body.location_id:
+        l_obj = db.get(LocationProfile, body.location_id)
+        if l_obj and not can_access_org(user, role, l_obj.org_id, allow_shared=True):
+            raise HTTPException(status_code=403, detail="无权引用其他租户的拍摄场景")
+    safe_mounted_clips: dict[str, Any] = {}
+    for k_clip, v_aid in (body.mounted_shot_clips or {}).items():
+        if v_aid:
+            ca = db.get(Asset, str(v_aid))
+            if not ca or not can_access_org(user, role, ca.org_id, allow_shared=True):
+                raise HTTPException(status_code=403, detail="无权挂载其他租户的实拍素材")
+            safe_mounted_clips[str(k_clip)] = str(v_aid)
+
+    # Security (anti-arbitrage): non-platform users CANNOT override internal video/LLM model or provider
+    req_video_model_id = body.video_model_id if is_plat else None
+    req_video_provider = body.video_provider if is_plat else None
+    req_llm_preset = (body.llm_preset or "").strip() or None if is_plat else None
+    _FORBIDDEN_OVERRIDE_KEYS = {
+        "video_model", "video_model_id", "video_provider", "llm_model", "override_llm_tool",
+        "image_model", "image_model_code", "tool_code", "model_code", "provider", "credits_cost",
+    }
+    safe_overrides = (
+        dict(body.production_overrides or {})
+        if is_plat
+        else {k: v for k, v in (body.production_overrides or {}).items() if str(k).lower() not in _FORBIDDEN_OVERRIDE_KEYS}
+    )
+
     prod_name = (body.product_name or (prod.name if prod else "")).strip() or "未命名商品"
     prod_detail = (body.product_detail or (prod.detail if prod else "")).strip()
     # 口播链路把商品名称作为独立入参传给 step0/step1（v20261206 必填字段），
@@ -561,11 +749,15 @@ def create_task(
         None,
     )
     credits_cost = int((engine_row or {}).get("credits") or 10)
-    if pipeline_type == "sofa_replicate":
+    if pipeline_type in {"sofa_replicate", "video_replicate"}:
         if body.generation_mode == "per_shot":
             credits_cost = max(credits_cost * 3, 36)
         elif body.generation_mode == "script_direct":
             credits_cost = max(8, credits_cost - 2)
+    elif pipeline_type == "drama_commerce":
+        credits_cost = 12 if body.drama_quality_tier == "cinema_1080p" else 10
+    elif pipeline_type == "ugc_seeding":
+        credits_cost = 6 if (body.ugc_cost_tier == "volume_s20" and int(body.params.duration or 15) <= 15) else 8
 
     # 供应商与档位默认模型：同一档位在影跃/好猫上可以指向不同模型和清晰度，
     # 创建任务时解析一次并冻结进快照（后续后台改配置不会影响在途任务）。
@@ -581,15 +773,19 @@ def create_task(
             db,
             pipeline_type=pipeline_type,
             engine_row=engine_row,
-            video_model_id=body.video_model_id,
-            explicit_provider=body.video_provider,
+            video_model_id=req_video_model_id,
+            explicit_provider=req_video_provider,
         )
         plan = tier_plan(engine_row, video_provider, resolution=str(body.params.resolution))
         video_model_id = (
-            body.video_model_id or pick_tier_model(db, plan) or (engine_row or {}).get("video_model")
+            req_video_model_id or pick_tier_model(db, plan) or (engine_row or {}).get("video_model")
         )
         allowed_res = plan.get("resolutions") or allowed_res
         video_families = plan.get("families") or video_families
+        if pipeline_type == "ugc_seeding" and not req_video_model_id:
+            # Let ugc_seeding._pick_ugc_model choose volume_s20 (yy-v-s72d ¥1.30) vs pro_s25 (yy-v-t25a ¥3.30)
+            video_model_id = None
+            video_families = []
         effective_resolution, resolution_adjusted_from = pick_resolution(
             str(body.params.resolution), plan, engine_row
         )
@@ -610,6 +806,10 @@ def create_task(
     hook_variants = (
         SOFA_HOOK_VARIANTS
         if pipeline_type == "sofa_replicate"
+        else GENERIC_HOOK_VARIANTS
+        if pipeline_type == "video_replicate"
+        else DRAMA_HOOK_VARIANTS
+        if pipeline_type == "drama_commerce"
         else [
             ("痛点直击开头", "前 3 秒用强痛点反问+视觉反差留住观众"),
             ("实测结果开头", "前 3 秒直接给完成态实测高光结果，立刻建立信任"),
@@ -623,8 +823,23 @@ def create_task(
     for k in range(n_batch):
         suffix = f"_{hook_variants[k][0]}" if n_batch > 1 else ""
         extra_req = body.creative_requirements.strip()
+        row_ugc_persona = body.ugc_persona_id.strip() or "everyday_friend"
         if n_batch > 1:
-            extra_req = (extra_req + f"\n开头变体要求：{hook_variants[k][1]}").strip()
+            if pipeline_type == "ugc_seeding":
+                u_label, u_persona, u_instr = UGC_MATRIX_VARIANTS[k % len(UGC_MATRIX_VARIANTS)]
+                suffix = f"_{u_label}"
+                row_ugc_persona = u_persona
+                extra_req = (extra_req + f"\n素人矩阵变体要求：{u_instr}").strip()
+            else:
+                extra_req = (extra_req + f"\n开头变体要求：{hook_variants[k][1]}").strip()
+
+        eff_show_hook = bool(body.show_hook_text)
+        eff_show_cta = bool(body.show_cta_card)
+        if pipeline_type == "ugc_seeding":
+            if "show_hook_text" not in body.model_fields_set:
+                eff_show_hook = False
+            if "show_cta_card" not in body.model_fields_set:
+                eff_show_cta = False
 
         snap: dict[str, Any] = {
             "product_id": prod.id if prod else body.product_id,
@@ -633,7 +848,7 @@ def create_task(
             "creative_requirements": extra_req,
             "matching_requirements": body.matching_requirements.strip(),
             "face_mask": bool(body.face_mask),
-            "production_overrides": dict(body.production_overrides or {}),
+            "production_overrides": safe_overrides,
             "scene_style": body.scene_style.strip(),
             "scene_count": body.scene_count,
             "caption_style": body.caption_style,
@@ -644,7 +859,7 @@ def create_task(
             "location_id": body.location_id or "P001",
             "params": {**body.params.model_dump(), "resolution": effective_resolution},
             "override_llm_tool": override_llm,
-            "llm_preset": (body.llm_preset or "").strip() or None,
+            "llm_preset": req_llm_preset,
             "video_model_id": video_model_id,
             # Families this engine may use; frozen into the task so later config edits
             # cannot silently move an in-flight task to a different model pool.
@@ -662,14 +877,32 @@ def create_task(
             "custom_options": body.custom_options.strip(),
             "target_region": body.target_region.upper(),
             "human_presence": body.human_presence,
+            "scene_strategy": body.scene_strategy or "follow_ref_vibe",
+            "audio_strategy": body.audio_strategy or "auto",
+            "overlay_style": body.overlay_style or "minimal_editorial",
             "generation_mode": body.generation_mode,
-            "pause_before_render": bool(body.pause_before_render),
+            "review_mode": (
+                body.review_mode
+                if body.review_mode in {"smart", "always", "never"}
+                else ("always" if body.pause_before_render else ("smart" if pipeline_type in {"video_replicate", "drama_commerce", "ugc_seeding"} else "never"))
+            ),
+            "pause_before_render": bool(body.pause_before_render or body.review_mode == "always"),
+            "drama_template_id": body.drama_template_id.strip() or "drama_bestie_slap",
+            "drama_cast_mode": body.drama_cast_mode or "dual_actor",
+            "drama_quality_tier": body.drama_quality_tier or "cost_opt",
+            "drama_host_explicit": bool(body.drama_host_explicit),
+            "drama_location_explicit": bool(body.drama_location_explicit),
+            "ugc_format_id": body.ugc_format_id.strip() or "ugc_honest_review",
+            "ugc_persona_id": row_ugc_persona,
+            "ugc_cost_tier": body.ugc_cost_tier or "pro_s25",
+            "ugc_host_explicit": bool(body.ugc_host_explicit),
+            "ugc_location_explicit": bool(body.ugc_location_explicit),
             "prepare_only": bool(body.prepare_only),
             "keyframes_approved": False,
-            "show_hook_text": bool(body.show_hook_text),
+            "show_hook_text": eff_show_hook,
             "show_subtitles": bool(body.show_subtitles),
-            "show_cta_card": bool(body.show_cta_card),
-            "mounted_shot_clips": dict(body.mounted_shot_clips or {}),
+            "show_cta_card": eff_show_cta,
+            "mounted_shot_clips": safe_mounted_clips,
             **({"voiceover_enabled": body.voiceover_enabled} if body.voiceover_enabled is not None else {}),
         }
         task = Task(
@@ -771,7 +1004,8 @@ def diagnose_task(
             issue_tags=body.issue_tags,
         )
     except ValueError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+        msg = str(exc) if is_platform_admin(user, role) else sanitize_user_error(str(exc))
+        raise HTTPException(status_code=404, detail=msg) from exc
     is_plat = is_platform_admin(user, role)
     diag_out: dict[str, Any] = {
         "id": diag.id,
@@ -826,6 +1060,10 @@ def redo_task(
             rerun_step = "step5"
         elif parent.pipeline_type == "img2vid":
             rerun_step = "i2v_storyboard_tts"
+        elif parent.pipeline_type == "drama_commerce":
+            rerun_step = "drama_step1_script"
+        elif parent.pipeline_type == "ugc_seeding":
+            rerun_step = "ugc_step1_script"
         else:
             rerun_step = "rep_step2_script"
 
@@ -952,9 +1190,79 @@ def approve_sofa_keyframes(
     """Approve paused Sofa Replication keyframes (saving inline script/hybrid clip edits) and dispatch Step 4 -> 5."""
     user, role = ctx
     task = db.get(Task, task_id)
-    if not task or task.pipeline_type != "sofa_replicate":
-        raise HTTPException(status_code=404, detail="沙发复刻任务不存在")
+    if not task or task.pipeline_type not in {"sofa_replicate", "video_replicate", "drama_commerce", "ugc_seeding"}:
+        raise HTTPException(status_code=404, detail="视频复刻/剧情/UGC 任务不存在")
     _assert_task_access(task, user, role)
+
+    if task.pipeline_type == "ugc_seeding":
+        s1 = get_latest_step(db, task_id, "ugc_step1_script")
+        override_by_no = {item.shot_no: item for item in body.shots}
+        if s1 and s1.output_contract and override_by_no:
+            out1 = dict(s1.output_contract)
+            new_beats = []
+            for b in out1.get("beats") or []:
+                bc = dict(b)
+                ov = override_by_no.get(int(bc.get("beat_no") or 0))
+                if ov:
+                    if ov.voiceover_line is not None:
+                        bc["spoken_line"] = ov.voiceover_line.strip()
+                    if ov.on_screen_hook_text is not None:
+                        bc["native_caption"] = ov.on_screen_hook_text.strip()
+                    if ov.video_motion_prompt and ov.video_motion_prompt.strip():
+                        bc["camera_and_action_en"] = ov.video_motion_prompt.strip()
+                new_beats.append(bc)
+            out1["beats"] = new_beats
+            s1.output_contract = out1
+        snap = dict(task.input_snapshot or {})
+        snap["keyframes_approved"] = True
+        snap["pause_before_render"] = False
+        if body.show_hook_text is not None:
+            snap["show_hook_text"] = body.show_hook_text
+        if body.show_subtitles is not None:
+            snap["show_subtitles"] = body.show_subtitles
+        if body.show_cta_card is not None:
+            snap["show_cta_card"] = body.show_cta_card
+        task.input_snapshot = snap
+        task.status = "queued"
+        recalc_task_progress(db, task)
+        db.commit()
+        dispatch_next_pending_step(task.id)
+        return _task_dto(db, task, include_contracts=True)
+
+    if task.pipeline_type == "drama_commerce":
+        s1 = get_latest_step(db, task_id, "drama_step1_script")
+        override_by_no = {item.shot_no: item for item in body.shots}
+        if s1 and s1.output_contract and override_by_no:
+            out1 = dict(s1.output_contract)
+            new_beats = []
+            for b in out1.get("beats") or []:
+                bc = dict(b)
+                ov = override_by_no.get(int(bc.get("beat_no") or 0))
+                if ov:
+                    if ov.voiceover_line is not None:
+                        bc["dialogue_line"] = ov.voiceover_line.strip()
+                    if ov.on_screen_hook_text is not None:
+                        bc["on_screen_hook_text"] = ov.on_screen_hook_text.strip()
+                    if ov.video_motion_prompt and ov.video_motion_prompt.strip():
+                        bc["camera_and_action_en"] = ov.video_motion_prompt.strip()
+                new_beats.append(bc)
+            out1["beats"] = new_beats
+            s1.output_contract = out1
+        snap = dict(task.input_snapshot or {})
+        snap["keyframes_approved"] = True
+        snap["pause_before_render"] = False
+        if body.show_hook_text is not None:
+            snap["show_hook_text"] = body.show_hook_text
+        if body.show_subtitles is not None:
+            snap["show_subtitles"] = body.show_subtitles
+        if body.show_cta_card is not None:
+            snap["show_cta_card"] = body.show_cta_card
+        task.input_snapshot = snap
+        task.status = "queued"
+        recalc_task_progress(db, task)
+        db.commit()
+        dispatch_next_pending_step(task.id)
+        return _task_dto(db, task, include_contracts=True)
 
     s2 = get_latest_step(db, task_id, "rep_step2_script")
     s3 = get_latest_step(db, task_id, "rep_step3_keyframe_fusion")
@@ -971,7 +1279,7 @@ def approve_sofa_keyframes(
                     sh_copy["voiceover_line"] = ov.voiceover_line.strip()
                 if ov.on_screen_hook_text is not None:
                     sh_copy["on_screen_hook_text"] = ov.on_screen_hook_text.strip()
-                if ov.video_motion_prompt is not None:
+                if ov.video_motion_prompt and ov.video_motion_prompt.strip():
                     sh_copy["video_motion_prompt"] = ov.video_motion_prompt.strip()
             new_shots.append(sh_copy)
         out2["shots"] = new_shots
@@ -985,6 +1293,10 @@ def approve_sofa_keyframes(
             kf_copy = dict(kf)
             ov = override_by_no.get(int(kf_copy.get("shot_no") or 0))
             if ov and ov.override_clip_asset_id is not None:
+                if ov.override_clip_asset_id:
+                    clip_a = db.get(Asset, str(ov.override_clip_asset_id))
+                    if not clip_a or not can_access_org(user, role, clip_a.org_id, allow_shared=True):
+                        raise HTTPException(status_code=403, detail="无权挂载其他租户的实拍素材")
                 kf_copy["override_clip_asset_id"] = ov.override_clip_asset_id or None
             new_kfs.append(kf_copy)
         out3["fused_keyframes"] = new_kfs
@@ -993,7 +1305,7 @@ def approve_sofa_keyframes(
     snap = dict(task.input_snapshot or {})
     snap["keyframes_approved"] = True
     snap["pause_before_render"] = False
-    if body.generation_mode in {"per_shot", "single_pass"}:
+    if body.generation_mode in {"per_shot", "single_pass", "script_direct"}:
         snap["generation_mode"] = body.generation_mode
     if body.show_hook_text is not None:
         snap["show_hook_text"] = body.show_hook_text
@@ -1029,7 +1341,8 @@ def api_redraw_sofa_keyframe(
             db, task_id=task_id, shot_no=shot_no, custom_prompt_note=body.prompt_note
         )
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        msg = str(exc) if is_platform_admin(user, role) else sanitize_user_error(str(exc))
+        raise HTTPException(status_code=400, detail=msg) from exc
     return {"ok": True, "keyframe": kf}
 
 
@@ -1044,8 +1357,8 @@ def api_regenerate_single_shot_video(
     """Surgical single-shot video regeneration: reuses step0..step3 + ALL other shots at ¥0 cost!"""
     user, role = ctx
     parent = db.get(Task, task_id)
-    if not parent or parent.pipeline_type != "sofa_replicate":
-        raise HTTPException(status_code=404, detail="沙发复刻任务不存在")
+    if not parent or parent.pipeline_type not in {"sofa_replicate", "video_replicate"}:
+        raise HTTPException(status_code=404, detail="视频复刻任务不存在")
     _assert_task_access(parent, user, role)
 
     p4 = get_latest_step(db, parent.id, "rep_step4_shot_video_tts")
@@ -1066,7 +1379,7 @@ def api_regenerate_single_shot_video(
     child = Task(
         id=new_id("task"),
         name=f"{base_name}_镜{shot_no}重抽_v{next_ver}",
-        pipeline_type="sofa_replicate",
+        pipeline_type=parent.pipeline_type,
         mode_label=parent.mode_label,
         status="queued",
         progress=65,
@@ -1131,17 +1444,123 @@ def api_remix_sofa_hooks(
     """Low-cost Hook Remix: reuses shots 2..N video & audio clips at ¥0, regenerating ONLY Shot #1 (0-3s Hook)!"""
     user, role = ctx
     parent = db.get(Task, task_id)
-    if not parent or parent.pipeline_type != "sofa_replicate":
-        raise HTTPException(status_code=404, detail="仅支持基于已完成的沙发复刻任务裂变前 3 秒开头")
+    if not parent or parent.pipeline_type not in {"sofa_replicate", "video_replicate", "drama_commerce", "ugc_seeding"}:
+        raise HTTPException(status_code=404, detail="仅支持基于已完成的复刻、剧情带货或 UGC 种草任务裂变")
     _assert_task_access(parent, user, role)
+
+    if parent.pipeline_type == "ugc_seeding":
+        default_variants = [
+            {"title": label, "persona_id": persona_id, "hook_instruction": desc}
+            for label, persona_id, desc in UGC_MATRIX_VARIANTS[: body.count]
+        ]
+        variants = body.variants[:3] if body.variants else default_variants
+        batch_id = new_id("batch")
+        base_name = parent.name.rsplit("_v", 1)[0]
+        p_snap = parent.input_snapshot or {}
+        p_dur = int(((p_snap.get("params") or {}).get("duration")) or 15)
+        u_cost = 6 if (p_snap.get("ugc_cost_tier") == "volume_s20" and p_dur <= 15) else 8
+        created: list[Task] = []
+        for idx, var in enumerate(variants, 1):
+            title = str(var.get("title") or f"素人矩阵{idx}")
+            persona_id = str(var.get("persona_id") or UGC_MATRIX_VARIANTS[(idx - 1) % len(UGC_MATRIX_VARIANTS)][1])
+            instr = str(var.get("hook_instruction") or "切换全新真实素人视角与前 3 秒反广告感切入点")
+            new_snap = dict(p_snap)
+            new_snap["ugc_persona_id"] = persona_id
+            new_snap["pause_before_render"] = False
+            new_snap["review_mode"] = "smart"
+            new_snap["keyframes_approved"] = False
+            new_snap["diagnosis_fix_prompt"] = f"保留商品锁形与核心卖点，切换素人画像并重构前 3 秒真实口语切入点：{instr}"
+            child = Task(
+                id=new_id("task"),
+                name=f"{base_name}_矩阵_{title}",
+                pipeline_type="ugc_seeding",
+                mode_label=parent.mode_label,
+                status="queued",
+                progress=5,
+                user_id=user.id,
+                org_id=parent.org_id or user.org_id,
+                product_id=parent.product_id,
+                batch_id=batch_id,
+                parent_task_id=parent.id,
+                version=(parent.version or 1) + 1,
+                revision_feedback=instr,
+                revision_summary=f"UGC 素人矩阵裂变｜{title}",
+                input_snapshot=new_snap,
+                spec_summary=parent.spec_summary,
+                engine_tier=parent.engine_tier,
+                credits_cost=u_cost,
+            )
+            db.add(child)
+            db.flush()
+            init_task_steps(db, child)
+            recalc_task_progress(db, child)
+            user.used_credits += child.credits_cost
+            if user.org_id:
+                org_obj = db.get(Organization, user.org_id)
+                if org_obj:
+                    org_obj.used_credits = int(org_obj.used_credits or 0) + child.credits_cost
+            created.append(child)
+        db.commit()
+        for c in created:
+            dispatch_next_pending_step(c.id)
+        return {"batch_id": batch_id, "count": len(created), "items": [_task_dto(db, c, include_contracts=False) for c in created]}
+
+    if parent.pipeline_type == "drama_commerce":
+        default_variants = [
+            {"title": label, "hook_instruction": desc}
+            for label, desc in DRAMA_HOOK_VARIANTS[: body.count]
+        ]
+        variants = body.variants[:3] if body.variants else default_variants
+        batch_id = new_id("batch")
+        base_name = parent.name.rsplit("_v", 1)[0]
+        created: list[Task] = []
+        for idx, var in enumerate(variants, 1):
+            title = str(var.get("title") or f"冲突开头{idx}")
+            instr = str(var.get("hook_instruction") or "重构前 4 秒强情绪冲突开头")
+            new_snap = dict(parent.input_snapshot or {})
+            new_snap["pause_before_render"] = False
+            new_snap["review_mode"] = "smart"
+            new_snap["keyframes_approved"] = False
+            new_snap["diagnosis_fix_prompt"] = f"保留商品卖点、角色穿搭与反转结局，重点重构第 1 幕（0–4 秒冲突钩子）：{instr}"
+            child = Task(
+                id=new_id("task"),
+                name=f"{base_name}_裂变_{title}",
+                pipeline_type="drama_commerce",
+                mode_label=parent.mode_label,
+                status="queued",
+                progress=5,
+                user_id=user.id,
+                org_id=parent.org_id or user.org_id,
+                product_id=parent.product_id,
+                batch_id=batch_id,
+                parent_task_id=parent.id,
+                version=(parent.version or 1) + 1,
+                revision_feedback=instr,
+                revision_summary=f"剧情前 4 秒冲突钩子裂变｜{title}",
+                input_snapshot=new_snap,
+                spec_summary=parent.spec_summary,
+                engine_tier=parent.engine_tier,
+                credits_cost=10,
+            )
+            db.add(child)
+            db.flush()
+            init_task_steps(db, child)
+            recalc_task_progress(db, child)
+            user.used_credits += child.credits_cost
+            created.append(child)
+        db.commit()
+        for c in created:
+            dispatch_next_pending_step(c.id)
+        return {"batch_id": batch_id, "count": len(created), "items": [_task_dto(db, c, include_contracts=False) for c in created]}
 
     p4 = get_latest_step(db, parent.id, "rep_step4_shot_video_tts")
     parent_clips = list(((p4.output_contract or {}).get("shot_clips") or []) if p4 else [])
     reusable_tail_clips = [c for c in parent_clips if int(c.get("shot_no") or 0) > 1]
 
+    hook_pool = GENERIC_HOOK_VARIANTS if parent.pipeline_type == "video_replicate" else SOFA_HOOK_VARIANTS
     default_variants = [
         {"title": label, "hook_instruction": desc}
-        for label, desc in SOFA_HOOK_VARIANTS[: body.count]
+        for label, desc in hook_pool[: body.count]
     ]
     variants = body.variants[:3] if body.variants else default_variants
     batch_id = new_id("batch")
@@ -1161,7 +1580,7 @@ def api_remix_sofa_hooks(
         child = Task(
             id=new_id("task"),
             name=f"{base_name}_裂变_{title}",
-            pipeline_type="sofa_replicate",
+            pipeline_type=parent.pipeline_type,
             mode_label=parent.mode_label,
             status="queued",
             progress=40,
@@ -1228,7 +1647,14 @@ def cancel_task(
     task.cancel_requested = True
     if task.status in {"queued", "running", "paused", "failed"}:
         task.status = "cancelled"
-        user.used_credits = max(0, user.used_credits - (task.credits_cost or 0))
+        refund_credits = int(task.credits_cost or 0)
+        owner = db.get(User, task.user_id) if task.user_id else user
+        if owner:
+            owner.used_credits = max(0, int(owner.used_credits or 0) - refund_credits)
+        if task.org_id:
+            org_obj = db.get(Organization, task.org_id)
+            if org_obj:
+                org_obj.used_credits = max(0, int(org_obj.used_credits or 0) - refund_credits)
 
     steps = db.scalars(
         select(TaskStep)
@@ -1264,16 +1690,36 @@ def cancel_task(
 # ==============================================================================
 @router.get("/videos")
 def list_videos(
+    mine_only: bool = False,
     ctx: tuple[User, Role | None] = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    """Studio video library: ALWAYS scoped to caller's own org workspace."""
     user, role = ctx
     is_plat = is_platform_admin(user, role)
-    stmt = select(VideoRecord).order_by(VideoRecord.created_at.desc())
-    if not is_plat:
-        stmt = stmt.where(VideoRecord.org_id == user.org_id)
+    stmt = select(VideoRecord).where(VideoRecord.org_id == user.org_id).order_by(VideoRecord.created_at.desc())
+    if mine_only:
+        my_task_ids = select(Task.id).where(Task.org_id == user.org_id, Task.user_id == user.id)
+        stmt = stmt.where(or_(VideoRecord.created_by == user.id, VideoRecord.task_id.in_(my_task_ids)))
     rows = db.scalars(stmt.limit(200)).all()
-    return {"items": [_video_dto(v, is_platform=is_plat) for v in rows]}
+    tids = [v.task_id for v in rows if v.task_id and not v.created_by]
+    task_owner_map: dict[str, str | None] = {}
+    if tids:
+        for tid, uid in db.execute(select(Task.id, Task.user_id).where(Task.id.in_(tids))).all():
+            task_owner_map[tid] = uid
+    creator_ids = {(v.created_by or task_owner_map.get(v.task_id or "")) for v in rows}
+    umap = _user_name_map(db, creator_ids)
+    return {
+        "items": [
+            _video_dto(
+                v,
+                is_platform=is_plat,
+                creator_id=v.created_by or task_owner_map.get(v.task_id or ""),
+                creator_name=umap.get((v.created_by or task_owner_map.get(v.task_id or "")) or "", ""),
+            )
+            for v in rows
+        ]
+    }
 
 
 @router.get("/videos/{video_id}/content")
@@ -1299,6 +1745,103 @@ def stream_video(
     )
 
 
+def _sync_viral_video_to_asset(db: Session, v: VideoRecord, actor: User) -> Asset | None:
+    """Promote a finished viral video into the Enterprise/Personal Asset Library (zero duplicate disk copies)."""
+    fp = Path(v.file_path or "")
+    target_org = v.org_id or actor.org_id
+    sha = (v.sha256 or "").strip()
+    if not sha and fp.is_file():
+        sha = hashlib.sha256(fp.read_bytes()).hexdigest()
+        v.sha256 = sha
+
+    # Deduplicate cleanly within the same org space by sha256 or file_path
+    existing: Asset | None = None
+    if sha:
+        stmt = select(Asset).where(Asset.kind == "video", Asset.sha256 == sha)
+        stmt = stmt.where(Asset.org_id == target_org) if target_org else stmt.where(Asset.org_id.is_(None))
+        existing = db.scalars(stmt.limit(1)).first()
+    if not existing and v.file_path:
+        stmt = select(Asset).where(Asset.kind == "video", Asset.file_path == v.file_path)
+        stmt = stmt.where(Asset.org_id == target_org) if target_org else stmt.where(Asset.org_id.is_(None))
+        existing = db.scalars(stmt.limit(1)).first()
+
+    base_tags = [t for t in ["爆款", v.mode_label] if t]
+    if existing:
+        existing.category = "reference_video"
+        existing.tags = list(dict.fromkeys([*base_tags, *(existing.tags or [])]))[:12]
+        if not existing.poster_asset_id and v.poster_asset_id:
+            existing.poster_asset_id = v.poster_asset_id
+        existing.meta = {
+            **(existing.meta or {}),
+            "viral_hit": True,
+            "from_video_id": v.id,
+            "pipeline_type": v.pipeline_type,
+            "mode_label": v.mode_label,
+        }
+        return existing
+
+    if not fp.is_file():
+        return None
+
+    data = fp.read_bytes()
+    fname = safe_download_filename(v.name, ".mp4")
+    cloud = sync_bytes_to_cloud_storage(
+        db, data=data, sha256_hex=sha, filename=fname, mime="video/mp4", kind="video"
+    )
+    asset = Asset(
+        id=new_id("asset"),
+        org_id=target_org,
+        created_by=actor.id,
+        kind="video",
+        title=(v.name or fname)[:180],
+        category="reference_video",
+        tags=list(dict.fromkeys(base_tags))[:12],
+        filename=fname[:255],
+        content_type="video/mp4",
+        size_bytes=v.size_bytes or len(data),
+        sha256=sha,
+        file_path=str(fp),
+        source_type="library",
+        storage_backend=cloud["storage_backend"],
+        storage_bucket=cloud["storage_bucket"],
+        tos_key=cloud["tos_key"],
+        storage_url=cloud["storage_url"],
+        sync_status=cloud["sync_status"],
+        width=v.width or 0,
+        height=v.height or 0,
+        duration_ms=v.duration_ms or 0,
+        poster_asset_id=v.poster_asset_id,
+        meta={
+            "viral_hit": True,
+            "from_video_id": v.id,
+            "pipeline_type": v.pipeline_type,
+            "mode_label": v.mode_label,
+        },
+    )
+    db.add(asset)
+    db.add(AuditLog(
+        org_id=target_org,
+        actor=actor.name,
+        module="成品管理",
+        detail=f"标记爆款成片「{v.name}」并同步沉淀至素材库（{asset.id}）",
+    ))
+    return asset
+
+
+def _unmark_viral_asset_tag(db: Session, v: VideoRecord) -> None:
+    target_org = v.org_id
+    stmt = select(Asset).where(Asset.kind == "video")
+    stmt = stmt.where(Asset.org_id == target_org) if target_org else stmt.where(Asset.org_id.is_(None))
+    if v.sha256:
+        stmt = stmt.where(or_(Asset.sha256 == v.sha256, Asset.file_path == v.file_path))
+    else:
+        stmt = stmt.where(Asset.file_path == v.file_path)
+    for a in db.scalars(stmt).all():
+        a.tags = [t for t in (a.tags or []) if t != "爆款"]
+        if isinstance(a.meta, dict) and a.meta.get("viral_hit"):
+            a.meta = {**a.meta, "viral_hit": False}
+
+
 @router.patch("/videos/{video_id}")
 def patch_video(
     video_id: str,
@@ -1313,12 +1856,46 @@ def patch_video(
     _assert_video_access(v, user, role)
     if body.note is not None:
         v.note = body.note.strip()[:300]
+    synced_asset: Asset | None = None
     if body.starred is not None:
         v.starred = body.starred
+        if body.starred and body.sync_to_assets:
+            synced_asset = _sync_viral_video_to_asset(db, v, user)
+        elif not body.starred:
+            _unmark_viral_asset_tag(db, v)
     if body.publish_status in {"ready", "published"}:
         v.publish_status = body.publish_status
     db.commit()
-    return _video_dto(v, is_platform=is_platform_admin(user, role))
+    dto = _video_dto(v, is_platform=is_platform_admin(user, role))
+    if synced_asset:
+        dto["viral_asset_id"] = synced_asset.id
+        dto["synced_to_assets"] = True
+    return dto
+
+
+@router.post("/videos/batch-viral")
+def batch_mark_viral_videos(
+    body: BatchVideoIds,
+    ctx: tuple[User, Role | None] = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Batch mark finished videos as viral hits and archive them into the Asset Library for reuse."""
+    user, role = ctx
+    marked = 0
+    synced_ids: list[str] = []
+    for vid_id in body.video_ids[:30]:
+        v = db.get(VideoRecord, vid_id)
+        if not v or not can_access_org(user, role, v.org_id, allow_shared=False):
+            continue
+        v.starred = True
+        asset = _sync_viral_video_to_asset(db, v, user)
+        if asset:
+            synced_ids.append(asset.id)
+        marked += 1
+    if marked == 0:
+        raise HTTPException(status_code=404, detail="未找到可标记的成片")
+    db.commit()
+    return {"ok": True, "marked": marked, "synced_asset_ids": synced_ids}
 
 
 @router.delete("/videos/{video_id}")
@@ -1332,7 +1909,15 @@ def delete_video(
     if not v:
         raise HTTPException(status_code=404, detail="视频不存在")
     _assert_video_access(v, user, role)
+    vid_org_id = v.org_id or user.org_id
+    vid_name = v.name
     db.delete(v)
+    db.add(AuditLog(
+        org_id=vid_org_id,
+        actor=user.name,
+        module="成品管理",
+        detail=f"删除成片「{vid_name}」（{video_id}）",
+    ))
     db.commit()
     return {"ok": True, "id": video_id}
 

@@ -29,8 +29,16 @@ DIAGNOSIS_SYSTEM_PROMPT = """你是企业级 AI 视频生产平台的「全链�
   - 融图比例/抠图/背景氛围不搭 → 推荐 `i2v_scene_fusion`；
   - 文案/卖点/节奏/配音问题 → 推荐 `i2v_storyboard_tts`；
   - 融图与配音满意但字幕/安全区/Remotion 运镜渲染需重合成 → 推荐 `i2v_video_gen`（¥0 AI 视频费）。
-- 对于 `sofa_replicate`（沙发复刻）：
-  - 节奏拆解偏差 → `rep_step0_deconstruct`；人文卖点偏差 → `rep_step1_sofa_market`；台词/Hook 弱 → `rep_step2_script`；客厅融图沙发形变 → `rep_step3_keyframe_fusion`；动态生成/某单镜动作穿帮 → `rep_step4_shot_video_tts`（若仅单个镜头问题，务必在 `fix_instructions` 里标明 `recommended_shot_no` 整数镜头号，支持 0 浪费单镜重抽！）。
+- 对于 `sofa_replicate`（沙发复刻）或 `video_replicate`（全品类通用视频复刻）：
+  - 节奏拆解偏差 → `rep_step0_deconstruct`；商品档案/场景适配偏差 → `rep_step1_sofa_market`；台词/Hook 弱 → `rep_step2_script`；场景融图形变 → `rep_step3_keyframe_fusion`；动态生成/某单镜动作穿帮 → `rep_step4_shot_video_tts`（若仅单个镜头问题，务必在 `fix_instructions` 里标明 `recommended_shot_no` 整数镜头号，支持 0 浪费单镜重抽！）。
+- 对于 `drama_commerce`（30s 剧情带货）：
+  - 冲突不够抓人、反转生硬、台词太长或商品出现时机不对 → 推荐 `drama_step1_script`；
+  - 剧本满意但人物表情/口型/动作/商品稳定性有瑕疵 → 推荐 `drama_step2_video_gen`；
+  - 画面配音均满意仅需重做字幕/CTA 包装 → 推荐 `drama_step3_master_pack`（¥0 AI 视频费）。
+- 对于 `ugc_seeding`（UGC 种草）：
+  - 广告感太重、语气像硬广、体裁或素人人设不够贴合 → 推荐 `ugc_step1_script`；
+  - 口语脚本满意但手机实拍质感、手持稳定度、口型或商品锁形有瑕疵 → 推荐 `ugc_step2_video_gen`；
+  - 原片满意仅需调整原生字幕或片尾包装 → 推荐 `ugc_step3_master_pack`（¥0 AI 视频费）。
 
 【严格输出 JSON 结构】：
 {

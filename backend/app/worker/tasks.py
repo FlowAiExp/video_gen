@@ -7,6 +7,7 @@ from typing import Any
 
 from sqlalchemy import select
 
+from app.core.config import get_settings
 from app.core.database import session_scope
 from app.models.entities import Task, TaskStep, utc_now
 from app.pipelines.anchor_lean import execute_lean_step
@@ -18,9 +19,13 @@ from app.pipelines.contracts import (
     reset_current_task_id,
     set_current_task_id,
 )
+from app.pipelines.design_studio import execute_design_step
+from app.pipelines.drama_commerce import execute_drama_commerce_step
 from app.pipelines.img2vid import execute_img2vid_step
 from app.pipelines.sofa_replicate import execute_sofa_replicate_step
 from app.pipelines.sofa_studio import execute_sofa_studio_step
+from app.pipelines.ugc_seeding import execute_ugc_seeding_step
+from app.providers.sand_batch import SandBatchClient, sync_due_batches
 from app.providers.yy_client import sync_yy_plaza_to_db
 from app.worker.celery_app import celery_app
 
@@ -108,10 +113,16 @@ def _execute_step_core(task_id: str, step_key: str) -> dict[str, Any]:
                     out = execute_lean_step(db, task_id, step_key)
                 elif ptype == "img2vid":
                     out = execute_img2vid_step(db, task_id, step_key)
-                elif ptype == "sofa_replicate":
+                elif ptype in {"sofa_replicate", "video_replicate"}:
                     out = execute_sofa_replicate_step(db, task_id, step_key)
                 elif ptype == "sofa_studio":
                     out = execute_sofa_studio_step(db, task_id, step_key)
+                elif ptype in {"design_product_set", "design_aplus"}:
+                    out = execute_design_step(db, task_id, step_key)
+                elif ptype == "drama_commerce":
+                    out = execute_drama_commerce_step(db, task_id, step_key)
+                elif ptype == "ugc_seeding":
+                    out = execute_ugc_seeding_step(db, task_id, step_key)
                 else:
                     raise RuntimeError(f"Unknown pipeline_type: {ptype}")
             except TaskCancelledError as exc:
@@ -252,3 +263,36 @@ def recover_stalled_tasks() -> dict[str, Any]:
                 recalc_task_progress(db, task)
             recovered += 1
     return {"recovered": recovered}
+
+
+@celery_app.task(name="flowai.maintenance.sync_sand_batches", queue="llm_queue")
+def periodic_sync_sand_batches() -> dict[str, Any]:
+    """Reconcile Sand offline batches without holding a worker slot.
+
+    Batches run on Sand's off-peak capacity with no SLA, so a slow cadence is the point:
+    the beat schedule fires every `SAND_BATCH_POLL_SECONDS`, and each run only touches
+    batches whose `last_synced_at` is older than that interval. Finished batches have
+    their manifest downloaded and are marked `collected`.
+    """
+    settings = get_settings()
+    if not settings.SAND_API_KEY:
+        return {"ok": True, "skipped": "SAND_API_KEY 未配置"}
+    interval = int(settings.SAND_BATCH_POLL_SECONDS or 0)
+    if interval <= 0:
+        return {"ok": True, "skipped": "SAND_BATCH_POLL_SECONDS<=0，已关闭自动同步"}
+
+    client = SandBatchClient(settings.SAND_API_KEY, settings.SAND_BASE_URL)
+    with session_scope() as db:
+        try:
+            result = sync_due_batches(
+                db,
+                client,
+                interval_seconds=interval,
+                download_dir=settings.media_path / "batches",
+            )
+        except Exception as exc:
+            logger.warning("Sand batch sync failed: %s", exc)
+            return {"ok": False, "error": str(exc)}
+        if result.get("errors"):
+            logger.warning("Sand batch sync errors: %s", result["errors"])
+        return {"ok": True, **result}

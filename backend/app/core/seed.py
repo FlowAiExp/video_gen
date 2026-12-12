@@ -32,6 +32,54 @@ from app.models.entities import (
 
 logger = logging.getLogger(__name__)
 
+# Builtin outfit previews are code-owned: the studio shows one image per outfit, so a
+# deployment seeded before outfits carried a preview image must pick these up on restart
+# instead of falling back to the host photo (which made every outfit look identical).
+BUILTIN_OUTFIT_PREVIEWS: dict[str, dict[str, str]] = {
+    "Z001": {
+        "C001": "/assets/ui-previews/lulu-c001-body.jpg",
+        "C002": "/assets/ui-previews/lulu-c002-body.jpg",
+        "C003": "/assets/ui-previews/lulu-c003-body.jpg",
+    },
+    "Z002": {"C004": "/assets/ui-previews/alber-c004-body.jpg"},
+    "Z003": {"C005": "/assets/ui-previews/bella-c005-body.jpg"},
+}
+
+
+def _builtin_outfits(host_id: str, specs: list[tuple[str, str]]) -> list[dict[str, str]]:
+    """Build an outfit list that carries the code-owned preview image per outfit."""
+    previews = BUILTIN_OUTFIT_PREVIEWS.get(host_id, {})
+    outfits: list[dict[str, str]] = []
+    for outfit_id, label in specs:
+        entry = {"id": outfit_id, "label": label}
+        if previews.get(outfit_id):
+            entry["preview_url"] = previews[outfit_id]
+        outfits.append(entry)
+    return outfits
+
+
+def _sync_builtin_outfit_previews(db: Session) -> None:
+    """Fill the code-owned preview_url into already-seeded builtin outfits.
+
+    Only the preview_url field is touched: labels, ordering and admin-edited outfits stay
+    exactly as stored, so this is safe to run on every startup.
+    """
+    for host_id, previews in BUILTIN_OUTFIT_PREVIEWS.items():
+        row = db.get(HostProfile, host_id)
+        if row is None or not row.is_builtin or not isinstance(row.outfits, list):
+            continue
+        changed = False
+        updated: list[object] = []
+        for entry in row.outfits:
+            if isinstance(entry, dict):
+                wanted = previews.get(str(entry.get("id") or ""))
+                if wanted and entry.get("preview_url") != wanted:
+                    entry = {**entry, "preview_url": wanted}
+                    changed = True
+            updated.append(entry)
+        if changed:
+            row.outfits = updated
+
 
 def _seed_roles_and_users(db: Session) -> None:
     s = get_settings()
@@ -61,7 +109,7 @@ def _seed_roles_and_users(db: Session) -> None:
             "is_system": True,
             "description": "开发/平台方最高权限：可管理全平台 ToB 企业与 ToC 租户、底层模型与密钥、链路编排、全局开关与审计",
             "permissions": [
-                "studio.sofa_studio", "studio.avatar", "studio.img2vid", "studio.sofa_replicate", "studio.drama", "studio.ugc",
+                "studio.sofa_studio", "studio.avatar", "studio.img2vid", "studio.video_replicate", "studio.sofa_replicate", "studio.drama", "studio.ugc",
                 "studio.batch", "studio.vip_engine",
                 "video.view_own", "video.view_team", "video.regen", "video.download", "video.delete",
                 "asset.view", "asset.sku_edit", "asset.host_edit", "asset.plot_edit", "asset.compliance",
@@ -75,7 +123,7 @@ def _seed_roles_and_users(db: Session) -> None:
             "is_system": True,
             "description": "ToB 企业租户管理员：可在本企业内分配/管理员工账号、角色与配额，并拥有全部创作与资产权限（严禁越权访问平台底层模型与密钥）",
             "permissions": [
-                "studio.sofa_studio", "studio.avatar", "studio.img2vid", "studio.sofa_replicate", "studio.drama", "studio.ugc",
+                "studio.sofa_studio", "studio.avatar", "studio.img2vid", "studio.video_replicate", "studio.sofa_replicate", "studio.drama", "studio.ugc",
                 "studio.batch", "studio.vip_engine",
                 "video.view_own", "video.view_team", "video.regen", "video.download", "video.delete",
                 "asset.view", "asset.sku_edit", "asset.host_edit", "asset.plot_edit", "asset.compliance",
@@ -89,7 +137,7 @@ def _seed_roles_and_users(db: Session) -> None:
             "is_system": True,
             "description": "ToC 个人自助注册账号：拥有独立私有工作空间、素材库与视频创作能力",
             "permissions": [
-                "studio.sofa_studio", "studio.avatar", "studio.img2vid", "studio.sofa_replicate", "studio.drama", "studio.ugc",
+                "studio.sofa_studio", "studio.avatar", "studio.img2vid", "studio.video_replicate", "studio.sofa_replicate", "studio.drama", "studio.ugc",
                 "video.view_own", "video.regen", "video.download", "video.delete",
                 "asset.view", "asset.sku_edit", "asset.host_edit", "asset.plot_edit",
             ],
@@ -100,7 +148,7 @@ def _seed_roles_and_users(db: Session) -> None:
             "is_system": True,
             "description": "负责团队素材质量、资产库维护、批量裂变、AI 诊断改版与投放推流",
             "permissions": [
-                "studio.sofa_studio", "studio.avatar", "studio.img2vid", "studio.sofa_replicate", "studio.drama", "studio.ugc",
+                "studio.sofa_studio", "studio.avatar", "studio.img2vid", "studio.video_replicate", "studio.sofa_replicate", "studio.drama", "studio.ugc",
                 "studio.batch", "studio.vip_engine",
                 "video.view_own", "video.view_team", "video.regen", "video.download", "video.delete",
                 "asset.view", "asset.sku_edit", "asset.host_edit", "asset.plot_edit", "asset.compliance",
@@ -113,7 +161,7 @@ def _seed_roles_and_users(db: Session) -> None:
             "is_system": True,
             "description": "专注日常视频生成、不满意改一版优化与资产库引用",
             "permissions": [
-                "studio.sofa_studio", "studio.avatar", "studio.img2vid", "studio.sofa_replicate", "studio.drama", "studio.ugc",
+                "studio.sofa_studio", "studio.avatar", "studio.img2vid", "studio.video_replicate", "studio.sofa_replicate", "studio.drama", "studio.ugc",
                 "video.view_own", "video.regen", "video.download", "asset.view",
             ],
         },
@@ -139,13 +187,17 @@ def _seed_roles_and_users(db: Session) -> None:
         existing_role = db.get(Role, r["id"])
         if not existing_role:
             db.add(Role(**r))
-        elif r["id"] == "super_admin":
+        else:
             cur_perms = list(existing_role.permissions or [])
             changed = False
-            for req_p in ("admin.orgs", "admin.org_users", "studio.sofa_studio"):
-                if req_p not in cur_perms:
-                    cur_perms.append(req_p)
-                    changed = True
+            if r["id"] == "super_admin":
+                for req_p in ("admin.orgs", "admin.org_users", "studio.sofa_studio", "studio.video_replicate"):
+                    if req_p not in cur_perms:
+                        cur_perms.append(req_p)
+                        changed = True
+            elif "studio.img2vid" in cur_perms and "studio.video_replicate" not in cur_perms:
+                cur_perms.append("studio.video_replicate")
+                changed = True
             if changed:
                 existing_role.permissions = cur_perms
 
@@ -261,10 +313,44 @@ def _seed_model_tools(db: Session) -> None:
     dash_url = s.DASHSCOPE_API_BASE_URL or "https://ws-n4t6m8fpabxep4qm.cn-beijing.maas.aliyuncs.com/api/v1"
 
     tools = [
-        # 1. 文本与多模态理解 (0.06 元/次)
+        # 1. 文本与多模态理解 (主: gemini-4-hydrogen / 备1: gemini-3.8-flash-high / 备2: gemini-3.8-flash)
+        {
+            "code": "gemini-4-hydrogen",
+            "name": "Gemini 4 Hydrogen (旗舰多模态理解/编剧/导演)",
+            "category": "llm_multimodal",
+            "provider": "gemini_relay",
+            "model_name": "gemini-4-hydrogen",
+            "is_local": False,
+            "base_url": gemini_url,
+            "api_key_encrypted": gemini_key,
+            "billing_mode": "per_call",
+            "unit_price_yuan": Decimal("0.0600"),
+            "price_note": "0.06 元/次（旗舰多模态，原生支持多图与严格 JSON）",
+            "capabilities": {"vision": True, "json_mode": True, "max_output_tokens": 131072},
+            "enabled": True,
+            "is_default": True,
+            "sort_order": 8,
+        },
+        {
+            "code": "gemini-3.8-flash-high",
+            "name": "Gemini 3.8 Flash High (高思考多模态/备选1)",
+            "category": "llm_multimodal",
+            "provider": "gemini_relay",
+            "model_name": "gemini-3.8-flash-high",
+            "is_local": False,
+            "base_url": gemini_url,
+            "api_key_encrypted": gemini_key,
+            "billing_mode": "per_call",
+            "unit_price_yuan": Decimal("0.0300"),
+            "price_note": "0.03 元/次（高思考多模态备选，支持多图）",
+            "capabilities": {"vision": True, "json_mode": True, "max_output_tokens": 131072},
+            "enabled": True,
+            "is_default": False,
+            "sort_order": 9,
+        },
         {
             "code": "gemini-3.1-pro-preview",
-            "name": "Gemini 3.1 Pro Preview (多模态理解/编剧/导演)",
+            "name": "Gemini 3.1 Pro Preview (旧版兼容)",
             "category": "llm_multimodal",
             "provider": "gemini_relay",
             "model_name": "gemini-3.1-pro-preview",
@@ -273,11 +359,11 @@ def _seed_model_tools(db: Session) -> None:
             "api_key_encrypted": gemini_key,
             "billing_mode": "per_call",
             "unit_price_yuan": Decimal("0.0600"),
-            "price_note": "0.06 元/次（支持在后台切换为按 token 计价）",
+            "price_note": "0.06 元/次（旧版兼容）",
             "capabilities": {"vision": True, "json_mode": True, "max_output_tokens": 131072},
             "enabled": True,
-            "is_default": True,
-            "sort_order": 10,
+            "is_default": False,
+            "sort_order": 12,
         },
         {
             "code": "gemini-3.8-flash",
@@ -718,24 +804,39 @@ def _seed_pipeline_bindings(db: Session) -> None:
         # ---- 口播带货 (lean/v20261208 PE；默认文本通道优先方舟) ----
         *_anchor_default_bindings(),
         # ---- 图生视频 (场景融图 -> 分镜配音 -> Remotion 4 运镜合成，零商品变形) ----
-        ("img2vid", "i2v_scene_fusion", "阶段1 · 场景融图 (视觉分析+抠图+AI融图)", 1, "image_queue", "gpt-image-2.6", ["gemini-3.1-flash-image"], ["gemini-3.1-pro-preview", "local-rembg", "local-pillow"], {"scene_count": 2}),
-        ("img2vid", "i2v_storyboard_tts", "阶段2 · 分镜编导与配音 (LLM+CosyVoice)", 2, "llm_queue", "gemini-3.8-flash", ["gemini-3.1-pro-preview"], ["cosyvoice-v3-flash", "local-ffmpeg"], {"voice": "longanyang"}),
+        ("img2vid", "i2v_scene_fusion", "阶段1 · 场景融图 (视觉分析+抠图+AI融图)", 1, "image_queue", "gpt-image-2.6", ["gemini-3.1-flash-image"], ["gemini-4-hydrogen", "gemini-3.8-flash-high", "gemini-3.8-flash", "local-rembg", "local-pillow"], {"scene_count": 2}),
+        ("img2vid", "i2v_storyboard_tts", "阶段2 · 分镜编导与配音 (LLM+CosyVoice)", 2, "llm_queue", "gemini-4-hydrogen", ["gemini-3.8-flash-high", "gemini-3.8-flash"], ["cosyvoice-v3-flash", "local-ffmpeg"], {"voice": "longanyang"}),
         ("img2vid", "i2v_video_gen", "阶段3 · 图生视频合成 (Remotion 4 + FFmpeg)", 3, "render_queue", "local-remotion", ["local-ffmpeg"], ["local-ffmpeg"], {"render_with_remotion": True, "motion_mode": "photo_motion", "fps": 30}),
         # ---- 视频复刻 (沙发成品+定制 6 步引擎) ----
-        ("sofa_replicate", "rep_step0_deconstruct", "步骤0 · 爆款拉片与留人/促单归因", 1, "llm_queue", "gemini-3.1-pro-preview", ["gemini-3.8-flash"], ["local-ffmpeg"], {"max_keyframes": 12}),
-        ("sofa_replicate", "rep_step1_sofa_market", "步骤1 · 沙发档案(成品/定制)与人文适配", 2, "llm_queue", "gemini-3.1-pro-preview", ["gemini-3.8-flash"], ["local-pillow"], {}),
-        ("sofa_replicate", "rep_step2_script", "步骤2 · 复刻分镜与本土促单口播", 3, "llm_queue", "gemini-3.1-pro-preview", ["gemini-3.8-flash"], [], {}),
+        ("sofa_replicate", "rep_step0_deconstruct", "步骤0 · 爆款拉片与留人/促单归因", 1, "llm_queue", "gemini-4-hydrogen", ["gemini-3.8-flash-high", "gemini-3.8-flash"], ["local-ffmpeg"], {"max_keyframes": 12}),
+        ("sofa_replicate", "rep_step1_sofa_market", "步骤1 · 沙发档案(成品/定制)与人文适配", 2, "llm_queue", "gemini-4-hydrogen", ["gemini-3.8-flash-high", "gemini-3.8-flash"], ["local-pillow"], {}),
+        ("sofa_replicate", "rep_step2_script", "步骤2 · 复刻分镜与本土促单口播", 3, "llm_queue", "gemini-4-hydrogen", ["gemini-3.8-flash-high", "gemini-3.8-flash"], [], {}),
         ("sofa_replicate", "rep_step3_keyframe_fusion", "步骤3 · 客厅空间融图与沙发锁形", 4, "image_queue", "gpt-image-2.6", ["gemini-3.1-flash-image"], ["local-rembg", "local-pillow"], {}),
         ("sofa_replicate", "rep_step4_shot_video_tts", "步骤4 · 逐镜动态视频与本土配音", 5, "video_queue", "yy-v-z02g", ["yy-v-n93c"], ["cosyvoice-v3-flash"], {"use_plaza_router": True, "shot_routing": {"macro_proof": "yy-v-z02g", "human_interaction": "yy-v-z02g", "space_dolly": "yy-v-z02g", "ugc_talking": "yy-v-z02g"}}),
         ("sofa_replicate", "rep_step5_edit_pack", "步骤5 · 卡点剪辑与TikTok安全区包装", 6, "render_queue", "local-ffmpeg", [], ["local-remotion"], {}),
+        # ---- 商业视频 · 全品类通用视频复刻 (不限品类 6 步引擎) ----
+        ("video_replicate", "rep_step0_deconstruct", "步骤0 · 爆款拉片与留人/促单归因", 1, "llm_queue", "gemini-4-hydrogen", ["gemini-3.8-flash-high", "gemini-3.8-flash"], ["local-ffmpeg"], {"max_keyframes": 12}),
+        ("video_replicate", "rep_step1_sofa_market", "步骤1 · 商品视觉档案与区域场景适配", 2, "llm_queue", "gemini-4-hydrogen", ["gemini-3.8-flash-high", "gemini-3.8-flash"], ["local-pillow"], {}),
+        ("video_replicate", "rep_step2_script", "步骤2 · 复刻分镜与本土促单口播", 3, "llm_queue", "gemini-4-hydrogen", ["gemini-3.8-flash-high", "gemini-3.8-flash"], [], {}),
+        ("video_replicate", "rep_step3_keyframe_fusion", "步骤3 · 场景参考融图与商品锁形", 4, "image_queue", "gpt-image-2.6", ["gemini-3.1-flash-image"], ["local-rembg", "local-pillow"], {}),
+        ("video_replicate", "rep_step4_shot_video_tts", "步骤4 · 分镜动态视频与原生配音", 5, "video_queue", "yy-v-z02g", ["yy-v-n93c"], ["cosyvoice-v3-flash"], {"use_plaza_router": True, "shot_routing": {"macro_proof": "yy-v-z02g", "human_interaction": "yy-v-z02g", "space_dolly": "yy-v-z02g", "ugc_talking": "yy-v-z02g"}}),
+        ("video_replicate", "rep_step5_edit_pack", "步骤5 · 卡点剪辑与安全区交付包装", 6, "render_queue", "local-ffmpeg", [], ["local-remotion"], {}),
+        # ---- 商业视频 · 30s 剧情带货 (极速 3 步引擎 · 1×30s 原生音画直出) ----
+        ("drama_commerce", "drama_step1_script", "阶段1 · 商品视觉诊断与 30s 6 幕剧情编剧", 1, "llm_queue", "gemini-4-hydrogen", ["gemini-3.8-flash-high", "gemini-3.8-flash"], [], {"temperature": 0.4}),
+        ("drama_commerce", "drama_step2_video_gen", "阶段2 · 30s 原生音画剧情直出 (Seedance 2.5 / MAGI-2)", 2, "video_queue", "yy-v-z02g", ["yy-v-t25a", "yy-v-l28m"], ["cosyvoice-v3-flash"], {"use_plaza_router": True}),
+        ("drama_commerce", "drama_step3_master_pack", "阶段3 · 卡点剪辑与转化字幕交付", 3, "render_queue", "local-ffmpeg", [], [], {}),
+        # ---- 商业视频 · UGC 种草 (反广告感手机实拍 · 极速 3 步链路 · 极致跑量矩阵) ----
+        ("ugc_seeding", "ugc_step1_script", "阶段1 · 反广告感 UGC 种草编导与锁形", 1, "llm_queue", "gemini-4-hydrogen", ["gemini-3.8-flash-high", "gemini-3.8-flash"], [], {"temperature": 0.45}),
+        ("ugc_seeding", "ugc_step2_video_gen", "阶段2 · 手机实拍原生音画直出 (Seedance 2.0/2.5)", 2, "video_queue", "yy-v-z02g", ["yy-v-n93c"], ["cosyvoice-v3-flash"], {"use_plaza_router": True}),
+        ("ugc_seeding", "ugc_step3_master_pack", "阶段3 · 原生字幕与安全区成片交付", 3, "render_queue", "local-ffmpeg", [], [], {}),
         # ---- 沙发广告视频生成工作台 (成品+定制原创引擎) ----
-        ("sofa_studio", "sofa_step1_brief_diagnose", "步骤1 · 多模态资产去污与商业转化诊断", 1, "llm_queue", "gemini-3.1-pro-preview", ["gemini-3.8-flash", "ark-doubao-seed-2-1-pro"], ["local-pillow"], {"temperature": 0.3}),
-        ("sofa_studio", "sofa_step2_director_script", "步骤2 · 导演分镜与防穿帮物理终检", 2, "llm_queue", "gemini-3.1-pro-preview", ["gemini-3.8-flash", "ark-doubao-seed-2-1-pro"], [], {"temperature": 0.35}),
+        ("sofa_studio", "sofa_step1_brief_diagnose", "步骤1 · 多模态资产去污与商业转化诊断", 1, "llm_queue", "gemini-4-hydrogen", ["gemini-3.8-flash-high", "gemini-3.8-flash", "ark-doubao-seed-2-1-pro"], ["local-pillow"], {"temperature": 0.3}),
+        ("sofa_studio", "sofa_step2_director_script", "步骤2 · 导演分镜与防穿帮物理终检", 2, "llm_queue", "gemini-4-hydrogen", ["gemini-3.8-flash-high", "gemini-3.8-flash", "ark-doubao-seed-2-1-pro"], [], {"temperature": 0.35}),
         ("sofa_studio", "sofa_step3_scene_anchors", "步骤3 · 客厅锁形母版与定制首帧融图", 3, "image_queue", ("ark-doubao-seedream-5-0-flash" if get_settings().ARK_API_KEY else "gpt-image-2.6"), (["ark-doubao-seedream-5-5", "ark-doubao-seedream-5-0-pro", "gpt-image-2.6"] if get_settings().ARK_API_KEY else ["gemini-3.1-flash-image"]), ["local-rembg", "local-pillow"], {}),
         ("sofa_studio", "sofa_step4_video_gen", "步骤4 · 多模型智能编译与动态视频生成", 4, "video_queue", "yy-v-z02g", ["yy-v-n93c", "yy-v-n82b"], ["cosyvoice-v3-flash"], {"use_plaza_router": True}),
         ("sofa_studio", "sofa_step5_master_pack", "步骤5 · 剪辑精修与TikTok安全区交付封装", 5, "render_queue", "local-ffmpeg", [], [], {}),
         # ---- AI 契约质量诊断引擎 (2.2) ----
-        ("diagnosis", "contract_diagnose", "AI 契约根因诊断引擎", 1, "llm_queue", "gemini-3.1-pro-preview", ["gemini-3.8-flash"], [], {"temperature": 0.2}),
+        ("diagnosis", "contract_diagnose", "AI 契约根因诊断引擎", 1, "llm_queue", "gemini-4-hydrogen", ["gemini-3.8-flash-high", "gemini-3.8-flash"], [], {"temperature": 0.2}),
     ]
     for ptype, skey, slabel, order, qname, primary, fallbacks, aux, params in bindings:
         existing = db.scalars(
@@ -817,10 +918,11 @@ def _seed_platform_configs(db: Session) -> None:
         "modules": [
             {"id": "avatar", "icon": "🗣️", "name": "口播带货", "desc": "上传商品图与卖点，可视化选定出镜主播与实景场地，AI 自动分镜并生成真人音画同步口播成片", "status": "live", "badge": "主推"},
             {"id": "img2vid", "icon": "🖼️", "name": "图生视频", "desc": "上传商品图与卖点（或从 SKU 库一键带入）：AI 自动规划商业场景与融图张数，一键直出高清成片", "status": "live", "badge": "极速直出"},
+            {"id": "replicate", "icon": "🎬", "name": "视频复刻", "desc": "放进参考爆款视频（或选通用爆款模板）+ 换成任意品类商品图，一键复刻同款切镜节奏、氛围与高转化口播", "status": "live", "badge": "NEW"},
             {"id": "clone", "icon": "🛋️", "name": "沙发爆款视频复刻", "desc": "放进参考爆款视频（或选内置爆款模板）+ 换成自家沙发图，3 步一键复刻同款切镜节奏与高转化成片", "status": "coming", "badge": "待开放"},
             {"id": "sofa_studio", "icon": "🛋️", "name": "沙发广告生成", "desc": "3 步出片：传商品图 → 选拍摄风格、8 大国家与画幅 → 一键生成；支持 SKU/素材/场景/主播库直选与智能免审", "status": "live", "badge": "原创旗舰"},
-            {"id": "drama", "icon": "🎭", "name": "剧情带货（真人剧情）", "desc": "痛点反转、闺蜜安利等剧情模板；复用 Lean 链路注入剧情结构", "status": "coming", "badge": "待开放"},
-            {"id": "ugc", "icon": "✨", "name": "UGC 种草模式", "desc": "模拟买家随手拍开箱视角，降低广告感", "status": "coming", "badge": "待开放"},
+            {"id": "drama", "icon": "🎭", "name": "剧情带货", "desc": "内置 6 大高转化 30s 带货微短剧公式（闺蜜打脸/伴侣真香/翻车急救/POV），1 次 30s 原生音画直出、极致控本", "status": "live", "badge": "NEW"},
+            {"id": "ugc", "icon": "✨", "name": "UGC 种草", "desc": "模拟真实买家手机随手拍测评/开箱/GRWM/纯手部实测，极致反广告感、支持 1 键生成 3 素人跑量矩阵", "status": "live", "badge": "NEW"},
             {"id": "batch", "icon": "⚡", "name": "批量裂变量产引擎", "desc": "工作台 1 次派生多套不同前 3 秒开头或换主播测款任务", "status": "live", "badge": "提效"},
             {"id": "compliance", "icon": "🛡️", "name": "卖点合规词实时拦截", "desc": "输入卖点/脚本时实时校验企业广告违禁词库并支持一键去敏", "status": "live", "badge": "风控"},
         ],
@@ -865,7 +967,7 @@ def _seed_platform_configs(db: Session) -> None:
                 "enabled": True,
                 "tag": "标准",
                 "video_model": "yy-v-z02g",
-                "llm_model": "gemini-3.1-pro-preview",
+                "llm_model": "gemini-4-hydrogen",
                 "allowed_resolutions": ["720p"],
                 "allowed_families": ["seedance-2.5"],
                 # 同一档位在别的供应商上的模型/清晰度（任务创建时按 provider 取用）
@@ -892,7 +994,7 @@ def _seed_platform_configs(db: Session) -> None:
                 # 默认 yy-v-m18k，不可用时由模型条件在该家族内顺延。
                 "id": "hd",
                 "name": "高清档",
-                "pipeline": "anchor/lean/v2 · MAGI 2 (1080p)",
+                "pipeline": "anchor/lean/v2 · Sand AI MAGI-2 (1080p) · 实时通道",
                 "credits": 12,
                 "maxConc": 6,
                 "avgMin": "5–10m",
@@ -900,15 +1002,16 @@ def _seed_platform_configs(db: Session) -> None:
                 # 任务队列卡片上显示档位名，便于认出 1080p 任务
                 "badge_in_queue": True,
                 "tag": "高清",
-                "video_model": "yy-v-m18k",
+                "video_model": "sand-magi-2",
                 # 空值表示沿用每一步自己的绑定，而不是整条链路换成同一个模型
                 "llm_model": "",
                 "allowed_resolutions": ["1080p"],
                 "allowed_families": ["magi-2"],
-                "provider": "yingyue",
+                # 1080p 固定走 Sand AI 的 Ark 兼容实时通道（sand-magi-2），不再回落影跃 m18k
+                "provider": "sand",
                 "providers": {
-                    "yingyue": {
-                        "model": "yy-v-m18k",
+                    "sand": {
+                        "model": "sand-magi-2",
                         "allowed_resolutions": ["1080p"],
                         "allowed_families": ["magi-2"],
                     },
@@ -924,7 +1027,7 @@ def _seed_platform_configs(db: Session) -> None:
                 "enabled": True,
                 "tag": "图生专用",
                 "video_model": "local-remotion",
-                "llm_model": "gemini-3.8-flash",
+                "llm_model": "gemini-4-hydrogen",
                 "allowed_resolutions": ["720p", "1080p"],
             },
             {
@@ -937,7 +1040,7 @@ def _seed_platform_configs(db: Session) -> None:
                 "enabled": True,
                 "tag": "复刻专用",
                 "video_model": "yy-v-z02g",
-                "llm_model": "gemini-3.1-pro-preview",
+                "llm_model": "gemini-4-hydrogen",
                 "allowed_resolutions": ["720p", "1080p"],
                 "allowed_families": ["seedance-2.5"],
             },
@@ -1036,9 +1139,25 @@ def _seed_platform_configs(db: Session) -> None:
                     m = {**m, "name": "图生视频", "desc": defaults["modules"][1]["desc"], "badge": "极速直出"}
                     changed = True
                 if isinstance(m, dict) and m.get("id") == "clone" and (m.get("status") == "coming" or m.get("badge") == "待开放"):
-                    m = {**m, "name": defaults["modules"][2]["name"], "desc": defaults["modules"][2]["desc"], "status": "live", "badge": "沙发专享"}
+                    clone_def = next((x for x in defaults["modules"] if x.get("id") == "clone"), None) or {}
+                    m = {**m, "name": clone_def.get("name", m.get("name")), "desc": clone_def.get("desc", m.get("desc")), "status": "live", "badge": "沙发专享"}
+                    changed = True
+                if isinstance(m, dict) and m.get("id") == "drama" and (m.get("status") == "coming" or m.get("badge") == "待开放"):
+                    drama_def = next((x for x in defaults["modules"] if x.get("id") == "drama"), None) or {}
+                    m = {**m, "name": drama_def.get("name", "剧情带货"), "desc": drama_def.get("desc", m.get("desc")), "status": "live", "badge": "NEW"}
+                    changed = True
+                if isinstance(m, dict) and m.get("id") == "ugc" and (m.get("status") == "coming" or m.get("badge") == "待开放" or m.get("name") == "UGC 种草模式"):
+                    ugc_def = next((x for x in defaults["modules"] if x.get("id") == "ugc"), None) or {}
+                    m = {**m, "name": ugc_def.get("name", "UGC 种草"), "desc": ugc_def.get("desc", m.get("desc")), "status": "live", "badge": "NEW"}
                     changed = True
                 updated_mods.append(m)
+            has_replicate_mod = any(isinstance(m, dict) and m.get("id") == "replicate" for m in updated_mods)
+            if not has_replicate_mod:
+                rep_def = next((x for x in defaults["modules"] if x.get("id") == "replicate"), None)
+                if rep_def:
+                    ins_idx = next((i + 1 for i, x in enumerate(updated_mods) if isinstance(x, dict) and x.get("id") == "img2vid"), len(updated_mods))
+                    updated_mods.insert(ins_idx, rep_def)
+                    changed = True
             has_sofa_studio_mod = any(isinstance(m, dict) and m.get("id") == "sofa_studio" for m in updated_mods)
             if not has_sofa_studio_mod:
                 sf_def = next((x for x in defaults["modules"] if x.get("id") == "sofa_studio"), None)
@@ -1102,11 +1221,14 @@ def _seed_assets_library(db: Session) -> None:
                 name="鹿鹿 · 品牌专属主播 (Z001)",
                 tag="中英双语 · 自然亲和 · 含真实音色",
                 default_outfit="C002",
-                outfits=[
-                    {"id": "C001", "label": "C001 休闲基础穿搭"},
-                    {"id": "C002", "label": "C002 默认日常穿搭 (推荐)"},
-                    {"id": "C003", "label": "C003 蓝灰细横纹连衣裙 + 裸粉细跟"},
-                ],
+                outfits=_builtin_outfits(
+                    "Z001",
+                    [
+                        ("C001", "C001 休闲基础穿搭"),
+                        ("C002", "C002 默认日常穿搭 (推荐)"),
+                        ("C003", "C003 蓝灰细横纹连衣裙 + 裸粉细跟"),
+                    ],
+                ),
                 default_location="P001",
                 preview_url="/assets/ui-previews/lulu-c002-body.jpg",
                 voice_asset_path=".agents/skills/ecommerce-hosts/references/lulu/鹿鹿音色.wav",
@@ -1127,9 +1249,7 @@ def _seed_assets_library(db: Session) -> None:
                 name="alber · 品牌专属主播 (Z002)",
                 tag="温柔知性 · 自然大方 · 轻熟亲和",
                 default_outfit="C004",
-                outfits=[
-                    {"id": "C004", "label": "C004 深咖Polo＋白直筒九分裤 (默认)"},
-                ],
+                outfits=_builtin_outfits("Z002", [("C004", "C004 深咖Polo＋白直筒九分裤 (默认)")]),
                 default_location="P001",
                 preview_url="/assets/ui-previews/alber-c004-body.jpg",
                 voice_asset_path=".agents/skills/ecommerce-hosts/references/alber/alber音色.wav",
@@ -1150,9 +1270,7 @@ def _seed_assets_library(db: Session) -> None:
                 name="bella · 品牌专属主播 (Z003)",
                 tag="清冷温柔 · 纯净优雅 · 安静克制",
                 default_outfit="C005",
-                outfits=[
-                    {"id": "C005", "label": "C005 奶油白挂脖长裙＋蕾丝中袜 (默认)"},
-                ],
+                outfits=_builtin_outfits("Z003", [("C005", "C005 奶油白挂脖长裙＋蕾丝中袜 (默认)")]),
                 default_location="P001",
                 preview_url="/assets/ui-previews/bella-c005-body.jpg",
                 voice_asset_path=".agents/skills/ecommerce-hosts/references/bella/bella音色.wav",
@@ -1160,6 +1278,9 @@ def _seed_assets_library(db: Session) -> None:
                 is_builtin=True,
             )
         )
+
+    # Backfill per-outfit previews for databases seeded before outfits carried an image.
+    _sync_builtin_outfit_previews(db)
 
     # Real builtin Locations: P001 & P002
     locations = [

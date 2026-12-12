@@ -195,6 +195,7 @@ class Asset(Base):
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True, default=lambda: new_id("asset"))
     org_id: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)
+    created_by: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)
     kind: Mapped[str] = mapped_column(String(32), index=True, nullable=False)  # image | video | audio
     title: Mapped[str] = mapped_column(String(200), default="")
     category: Mapped[str] = mapped_column(String(48), index=True, default="general")
@@ -225,6 +226,7 @@ class Product(Base):
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True, default=lambda: new_id("prd"))
     org_id: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)
+    created_by: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)
     name: Mapped[str] = mapped_column(String(180), index=True, nullable=False)
     category: Mapped[str] = mapped_column(String(64), default="home")
     market: Mapped[str] = mapped_column(String(80), default="US TikTok")
@@ -244,6 +246,7 @@ class HostProfile(Base):
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)  # e.g. Z001
     org_id: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)
+    created_by: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     tag: Mapped[str] = mapped_column(String(180), default="")
     default_outfit: Mapped[str] = mapped_column(String(32), default="C002")
@@ -263,6 +266,7 @@ class LocationProfile(Base):
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)  # e.g. P001, P002
     org_id: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)
+    created_by: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     tag: Mapped[str] = mapped_column(String(180), default="")
     description: Mapped[str] = mapped_column(Text, default="")
@@ -279,6 +283,7 @@ class PlotTemplate(Base):
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True, default=lambda: new_id("plot"))
     org_id: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)
+    created_by: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)
     title: Mapped[str] = mapped_column(String(160), nullable=False)
     subtitle: Mapped[str] = mapped_column(String(300), default="")
     rhythm: Mapped[str] = mapped_column(Text, default="")
@@ -291,6 +296,7 @@ class ComplianceTerm(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     org_id: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)
+    created_by: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)
     blocked_term: Mapped[str] = mapped_column(String(180), unique=True, nullable=False)
     safe_alternative: Mapped[str] = mapped_column(String(240), default="")
     platform: Mapped[str] = mapped_column(String(64), default="TikTok / Meta")
@@ -431,6 +437,7 @@ class VideoRecord(Base):
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True, default=lambda: new_id("vid"))
     org_id: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)
+    created_by: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)
     task_id: Mapped[str] = mapped_column(String(64), ForeignKey("tasks.id", ondelete="SET NULL"), index=True, nullable=True)
     product_id: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)
     name: Mapped[str] = mapped_column(String(240), nullable=False)
@@ -455,3 +462,34 @@ class VideoRecord(Base):
     total_cost_yuan: Mapped[Decimal] = mapped_column(Numeric(12, 4), default=Decimal("0"))
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, index=True)
+
+
+class SandBatch(Base):
+    """Sand AI offline batch job: batch id + per-line custom_id mapping for later collection.
+
+    Batch creation returns immediately (202), so the batch id is the only handle until the
+    result manifest is downloaded. `items` maps custom_id -> {task_id, step_id, shot_no, ...}
+    so a finished manifest can be routed back to the originating step without re-deriving it.
+    """
+    __tablename__ = "sand_batches"
+    __table_args__ = (Index("ix_sand_batches_status", "status"),)
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=lambda: new_id("sbt"))
+    batch_id: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    task_id: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)
+    step_id: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)
+    provider: Mapped[str] = mapped_column(String(32), default="sand")
+    model: Mapped[str] = mapped_column(String(120), default="magi-2")
+    completion_window: Mapped[str] = mapped_column(String(16), default="72h")
+    status: Mapped[str] = mapped_column(String(32), default="submitted")
+    # submitted | running | finished | collected | failed
+    total_count: Mapped[int] = mapped_column(Integer, default=0)
+    succeeded: Mapped[int] = mapped_column(Integer, default=0)
+    failed: Mapped[int] = mapped_column(Integer, default=0)
+    result_path: Mapped[str] = mapped_column(String(1024), default="")
+    items: Mapped[dict[str, Any]] = mapped_column(JsonBType, default=dict)
+    progress: Mapped[dict[str, Any]] = mapped_column(JsonBType, default=dict)
+    error: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
+    last_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

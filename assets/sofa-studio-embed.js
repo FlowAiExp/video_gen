@@ -1125,9 +1125,12 @@
     const curHostId = ST.hostProfile ? ST.hostProfile.id : null;
     wrap.innerHTML = `<div style="display:grid;gap:10px;max-height:420px;overflow-y:auto;padding:2px;">
       ${items.map(h => {
-        const thumb = h.preview_url || (h.image_asset_id ? `/api/v1/assets/${h.image_asset_id}/content` : '');
         const outfits = Array.isArray(h.outfits) ? h.outfits : [];
         const pickedOutfit = ST.hostOutfitDraft[h.id] || (curHostId === h.id && ST.hostProfile.outfit_id) || h.default_outfit || (outfits[0] && outfits[0].id) || '';
+        const pickedOutfitObj = outfits.find(o => o.id === pickedOutfit);
+        // Picked outfit's own image wins, so switching 穿搭 visibly changes the portrait.
+        const thumb = (pickedOutfitObj && pickedOutfitObj.preview_url)
+          || h.preview_url || (h.image_asset_id ? `/api/v1/assets/${h.image_asset_id}/content` : '');
         const isSel = curHostId === h.id;
         return `
           <div style="border:1.5px solid ${isSel ? 'var(--primary)' : 'var(--border)'};border-radius:12px;padding:11px 12px;background:${isSel ? 'var(--primary-soft)' : '#fff'};display:flex;gap:12px;align-items:flex-start;">
@@ -1728,7 +1731,7 @@
         tag: h.tag || '',
         outfit_id: oid,
         outfit_label: oObj ? oObj.label : oid,
-        preview_url: h.preview_url || (h.image_asset_id ? `/api/v1/assets/${h.image_asset_id}/content` : ''),
+        preview_url: (oObj && oObj.preview_url) || h.preview_url || (h.image_asset_id ? `/api/v1/assets/${h.image_asset_id}/content` : ''),
       };
       document.getElementById('studioPickModal')?.classList.remove('open');
       const hpSel = document.getElementById('sfHumanPresence');

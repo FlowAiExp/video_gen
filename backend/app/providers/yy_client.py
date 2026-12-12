@@ -306,13 +306,16 @@ def _sync_from_v1_models_api(db: Session, timeout: float = 25.0) -> dict[str, An
         seen_ids.add(mid)
         updated += 1
 
-    # A partial or truncated payload must never disable the catalog: only trust the
-    # "everything else is gone" conclusion when the response covers most known variants.
+    # A partial or truncated payload must never disable the catalog. Trust "the rest is
+    # gone" whenever the plaza cross-check succeeded (`plaza` 非空说明广场状态页可读，
+    # 本次在线集可信）；否则退回历史覆盖率保护。注意：历史库会累积早已下架的型号，
+    # 只按"覆盖历史库 50%"判定会让下架结论永久卡住，旧型号一直以 available 发给上游。
     skipped_disable = False
     if seen_ids:
         covered = len(seen_ids)
-        needed = max(3, int(len(known_rows) * MIN_SYNC_COVERAGE))
-        if covered >= needed:
+        coverage_floor = max(3, int(len(known_rows) * MIN_SYNC_COVERAGE))
+        trusted = bool(plaza) or covered >= coverage_floor
+        if trusted:
             for row in known_rows:
                 if row.variant_id not in seen_ids and row.status != "unavailable":
                     row.status = "unavailable"
@@ -320,7 +323,8 @@ def _sync_from_v1_models_api(db: Session, timeout: float = 25.0) -> dict[str, An
         else:
             skipped_disable = True
             logger.warning(
-                "YY catalog sync returned %d variants but %d are known; skipping mass-disable",
+                "YY catalog sync returned %d variants but %d are known and the plaza check "
+                "did not confirm them; skipping mass-disable",
                 covered, len(known_rows),
             )
     db.commit()

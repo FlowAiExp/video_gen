@@ -10,6 +10,7 @@ from typing import Any, Protocol
 
 from app.providers.haomao_client import HaomaoVideoClient
 from app.providers.registry import ResolvedTool
+from app.providers.sand_client import SandVideoClient
 from app.providers.yy_client import YingyueVideoClient
 
 
@@ -22,6 +23,7 @@ class VideoClient(Protocol):
 VIDEO_CLIENTS: dict[str, type] = {
     "yingyue": YingyueVideoClient,
     "haomao": HaomaoVideoClient,
+    "sand": SandVideoClient,
 }
 
 SUPPORTED_VIDEO_PROVIDERS = tuple(VIDEO_CLIENTS)

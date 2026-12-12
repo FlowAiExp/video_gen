@@ -173,6 +173,14 @@
       <span>🛠️ 任务排障与耗时分析</span>
       <span class="nav-pill" id="navTasksCount">0</span>
     </button>
+    <button class="nav-btn" data-page="videos" data-platform-only="1">
+      <span>🎬 全平台视频管理</span>
+      <span class="nav-pill" id="navVideosCount">0</span>
+    </button>
+    <button class="nav-btn" data-page="assets" data-platform-only="1">
+      <span>🗂️ 全平台资产审计</span>
+      <span class="nav-pill" id="navAssetsCount">0</span>
+    </button>
 
     <div class="nav-group" data-platform-only="1">AI 模型与链路编排（4.1 / 4.2）</div>
     <button class="nav-btn" data-page="models" data-platform-only="1">
@@ -571,6 +579,12 @@
               <div class="card-sub" id="usersPageSub">支持企业管理员按角色与算力配额分配团队成员账号；改密、改权限或禁用成员将即时吊销其在线会话</div>
             </div>
             <div style="display:flex;gap:8px;align-items:center;">
+              <select id="userOrgTypeFilter" style="width:auto;display:none;" onchange="loadUsersFiltered()">
+                <option value="all">全部租户类型</option>
+                <option value="enterprise">🏢 ToB 企业</option>
+                <option value="personal">✨ ToC 个人</option>
+                <option value="platform">👑 官方平台</option>
+              </select>
               <select id="userOrgFilter" style="width:auto;display:none;" onchange="loadUsersFiltered()">
                 <option value="all">全部租户</option>
               </select>
@@ -673,15 +687,26 @@
               <div class="card-sub">点击任意步骤卡片查看标准化 Input / Output JSONB 契约、模型入参、耗时、Token 与报错堆栈</div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <select id="tkOrgTypeFilter" style="width:auto;" onchange="loadAdminTasks()">
+                <option value="all">全部租户类型</option>
+                <option value="enterprise">🏢 ToB 企业</option>
+                <option value="personal">✨ ToC 个人</option>
+                <option value="platform">👑 官方平台</option>
+              </select>
               <select id="tkOrgFilter" style="width:auto;" onchange="loadAdminTasks()">
                 <option value="all">全部租户</option>
               </select>
               <select id="tkPipeFilter" style="width:auto;" onchange="loadAdminTasks()">
                 <option value="all">全部链路</option>
+                <option value="anchor_lean">口播带货 (anchor_lean)</option>
+                <option value="video_replicate">视频复刻 (video_replicate)</option>
+                <option value="drama_commerce">剧情带货 (drama_commerce)</option>
+                <option value="ugc_seeding">UGC 种草 (ugc_seeding)</option>
+                <option value="img2vid">图生视频 (img2vid)</option>
+                <option value="design_product_set">商品套图 (design_product_set)</option>
+                <option value="design_aplus">亚马逊 A+ (design_aplus)</option>
                 <option value="sofa_studio">沙发广告生成 (sofa_studio)</option>
                 <option value="sofa_replicate">沙发爆款复刻 (sofa_replicate)</option>
-                <option value="anchor_lean">口播带货 (anchor_lean)</option>
-                <option value="img2vid">图生视频 (img2vid)</option>
               </select>
               <select id="tkStatusFilter" style="width:auto;" onchange="loadAdminTasks()">
                 <option value="all">全部状态</option>
@@ -699,14 +724,175 @@
         </div>
       </section>
 
+      <!-- ==================== PAGE 1B: GLOBAL MULTI-TENANT VIDEOS MANAGEMENT ==================== -->
+      <section class="page-view" id="page-videos">
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label">全平台成品视频</div>
+            <div class="kpi-val" id="gvTotalVideos">0</div>
+            <div class="kpi-sub" id="gvTotalSizeSub">总磁盘占用 0 MB · 官方平台 0 条</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">ToB 企业成片</div>
+            <div class="kpi-val" id="gvEntVideos">0</div>
+            <div class="kpi-sub">跨企业严格隔离，仅平台超管全局治理</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">ToC 个人成片</div>
+            <div class="kpi-val" id="gvPerVideos">0</div>
+            <div class="kpi-sub">个人空间成品，支持合规审查与空间清理</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">已标记爆款成片</div>
+            <div class="kpi-val" id="gvViralVideos">0</div>
+            <div class="kpi-sub">删除时自动保护已被素材库复用的共享文件</div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <div class="card-title">🎬 全平台成品视频治理与空间清理</div>
+              <div class="card-sub">统一预览、筛选、单条删除或批量清理所有企业与个人空间成片；删除同步释放未共享磁盘文件并写入审计日志</div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <select id="gvOrgTypeFilter" style="width:auto;" onchange="loadAdminVideos()">
+                <option value="all">全部租户类型</option>
+                <option value="enterprise">🏢 ToB 企业</option>
+                <option value="personal">✨ ToC 个人</option>
+                <option value="platform">👑 官方平台</option>
+              </select>
+              <select id="gvOrgFilter" style="width:auto;" onchange="loadAdminVideos()">
+                <option value="all">全部租户</option>
+              </select>
+              <select id="gvPipeFilter" style="width:auto;" onchange="loadAdminVideos()">
+                <option value="all">全部业务链路</option>
+                <option value="anchor_lean">口播带货</option>
+                <option value="video_replicate">视频复刻</option>
+                <option value="drama_commerce">剧情带货</option>
+                <option value="ugc_seeding">UGC 种草</option>
+                <option value="img2vid">图生视频</option>
+                <option value="sofa_studio">沙发广告生成</option>
+                <option value="sofa_replicate">沙发爆款复刻</option>
+              </select>
+              <select id="gvStarFilter" style="width:auto;" onchange="loadAdminVideos()">
+                <option value="all">全部成片</option>
+                <option value="viral">仅看爆款成片</option>
+              </select>
+              <input type="text" id="gvSearch" placeholder="🔍 名称 / Task ID / 租户 / 邮箱" style="width:200px;" onkeydown="if(event.key==='Enter')loadAdminVideos()" />
+              <button class="btn btn-primary btn-sm" onclick="loadAdminVideos()">查询</button>
+            </div>
+          </div>
+
+          <div id="gvBatchBar" style="display:none;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px;padding:10px 14px;border-radius:10px;background:var(--rose-soft);border:1px solid var(--rose-border);">
+            <div style="font-size:12.8px;font-weight:700;color:#9f1239;" id="gvBatchInfo">已选择 0 条视频</div>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <button class="btn btn-secondary btn-sm" onclick="clearAdminVideoSelection()">取消选择</button>
+              <button class="btn btn-danger btn-sm" onclick="adminBatchDeleteVideos()">🗑️ 批量永久删除</button>
+            </div>
+          </div>
+
+          <div style="overflow-x:auto;">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th style="width:34px;text-align:center;"><input type="checkbox" id="gvSelectAll" onchange="toggleAllAdminVideos(this.checked)" title="全选当前列表" /></th>
+                  <th>封面预览</th>
+                  <th>视频名称与链路</th>
+                  <th>所属租户</th>
+                  <th>创建人</th>
+                  <th>体积 / 时长 / 成本</th>
+                  <th>生成时间</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody id="gvVideosBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== PAGE 1C: GLOBAL MULTI-TENANT ASSETS AUDIT ==================== -->
+      <section class="page-view" id="page-assets">
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label">全平台资产总数</div>
+            <div class="kpi-val" id="gaTotalAssets">0</div>
+            <div class="kpi-sub" id="gaTotalSizeSub">含企业与个人上传及 AI 成图</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">ToB 企业资产</div>
+            <div class="kpi-val" id="gaEntAssets">0</div>
+            <div class="kpi-sub">跨企业严格隔离，仅平台后台全览</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">ToC 个人资产</div>
+            <div class="kpi-val" id="gaPerAssets">0</div>
+            <div class="kpi-sub">个人空间私有资产，支持合规抽检</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">全平台商品 SKU</div>
+            <div class="kpi-val" id="gaTotalProducts">0</div>
+            <div class="kpi-sub">覆盖全部 ToB 与 ToC 租户</div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <div class="card-title">🗂️ 全平台资产与内容合规审计</div>
+              <div class="card-sub">完整掌握所有企业租户与个人用户的上传素材、AI 成图与商品 SKU，支持按租户筛选与违规下架清理</div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <select id="gaOrgTypeFilter" style="width:auto;" onchange="loadGlobalAssets()">
+                <option value="all">全部租户类型</option>
+                <option value="enterprise">🏢 ToB 企业</option>
+                <option value="personal">✨ ToC 个人</option>
+                <option value="platform">👑 官方平台</option>
+              </select>
+              <select id="gaOrgFilter" style="width:auto;" onchange="loadGlobalAssets()">
+                <option value="all">全部租户</option>
+              </select>
+              <select id="gaKindFilter" style="width:auto;" onchange="loadGlobalAssets()">
+                <option value="all">全部素材类型</option>
+                <option value="image">图片与成图</option>
+                <option value="video">视频素材</option>
+                <option value="product">商品 SKU</option>
+              </select>
+              <input type="text" id="gaSearch" placeholder="🔍 名称 / 租户 / 邮箱" style="width:190px;" onkeydown="if(event.key==='Enter')loadGlobalAssets()" />
+              <button class="btn btn-primary btn-sm" onclick="loadGlobalAssets()">查询</button>
+            </div>
+          </div>
+          <div style="overflow-x:auto;">
+            <table class="data-table">
+              <thead>
+                <tr><th>预览</th><th>名称与分类</th><th>所属租户</th><th>创建人</th><th>体积 / 规格</th><th>时间</th><th>操作</th></tr>
+              </thead>
+              <tbody id="gaAssetsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
       <!-- ==================== PAGE 8: AUDIT ==================== -->
       <section class="page-view" id="page-audit">
         <div class="card">
           <div class="card-head">
             <div><div class="card-title">📜 后台操作审计日志</div></div>
-            <div style="display:flex;gap:8px;">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <select id="auditOrgTypeFilter" style="width:auto;" onchange="loadAudit()">
+                <option value="all">全部租户类型</option>
+                <option value="enterprise">🏢 ToB 企业</option>
+                <option value="personal">✨ ToC 个人</option>
+                <option value="platform">👑 官方平台</option>
+              </select>
               <select id="auditFilter" style="width:auto;" onchange="loadAudit()">
                 <option value="all">全部模块</option>
+                <option value="商业作图">商业作图</option>
+                <option value="资产管理">资产管理</option>
+                <option value="成品管理">成品管理</option>
+                <option value="平台视频管理">平台视频管理</option>
+                <option value="企业资产审计">企业资产审计</option>
+                <option value="平台资产审计">平台资产审计</option>
+                <option value="租户管理">租户管理</option>
                 <option value="模型工具配置">模型工具配置</option>
                 <option value="链路模型编排">链路模型编排</option>
                 <option value="功能配置">功能配置</option>
@@ -717,7 +903,7 @@
             </div>
           </div>
           <table class="data-table">
-            <thead><tr><th>时间</th><th>操作人</th><th>模块</th><th>详情</th><th>状态</th></tr></thead>
+            <thead><tr><th>时间</th><th>所属租户</th><th>操作人</th><th>模块</th><th>详情</th><th>状态</th></tr></thead>
             <tbody id="auditTableBody"></tbody>
           </table>
         </div>
@@ -887,10 +1073,14 @@
 
 <!-- MODAL: ADMIN VIDEO PREVIEW -->
 <div class="modal-mask" id="adminVideoModal" onclick="if(event.target===this)closeAdminVideo()">
-  <div class="modal-box" style="max-width:520px;">
+  <div class="modal-box" style="max-width:540px;">
     <div class="card-head" style="margin-bottom:10px;">
-      <div class="card-title" id="avmTitle">▶ 成片预览</div>
-      <button class="btn btn-secondary btn-sm" onclick="closeAdminVideo()">✕</button>
+      <div class="card-title" id="avmTitle" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">▶ 成片预览</div>
+      <div style="display:flex;gap:6px;flex-shrink:0;">
+        <a class="btn btn-secondary btn-sm" id="avmDownloadBtn" href="#" target="_blank" download style="display:none;">⬇️ 下载</a>
+        <button class="btn btn-danger btn-sm" id="avmDeleteBtn" style="display:none;" onclick="adminDeleteActivePreviewVideo()">🗑️ 删除视频</button>
+        <button class="btn btn-secondary btn-sm" onclick="closeAdminVideo()">✕</button>
+      </div>
     </div>
     <video id="avmPlayer" controls style="width:100%;max-height:66vh;border-radius:12px;background:#091b36;"></video>
   </div>
@@ -956,6 +1146,13 @@
     roles: [],
     tasks: [],
     taskPerf: null,
+    adminVideos: { summary: {}, items: [] },
+    adminVideosLoaded: false,
+    selectedVideoIds: new Set(),
+    activeVideoId: null,
+    activeVideoName: '',
+    globalAssets: { summary: {}, assets: [], products: [] },
+    globalAssetsLoaded: false,
     activeContractJson: null,
     activeRoleId: 'ops_lead',
     audits: [],
@@ -1015,19 +1212,22 @@
     const navUsersLbl = document.getElementById('navUsersLabel');
     const ovGrid = document.getElementById('ovPlatformGrid');
     const orgFilter = document.getElementById('userOrgFilter');
+    const orgTypeFilter = document.getElementById('userOrgTypeFilter');
     if (isPlat) {
       if (brandTitle) brandTitle.textContent = 'FlowAI 平台超管后台';
       if (brandSub) brandSub.textContent = '全平台多租户 · 模型密钥 · 链路编排';
       if (navUsersLbl) navUsersLbl.textContent = '👥 全平台账号管理';
       if (ovGrid) ovGrid.style.display = 'grid';
       if (orgFilter) orgFilter.style.display = 'inline-block';
+      if (orgTypeFilter) orgTypeFilter.style.display = 'inline-block';
     } else {
       if (brandTitle) brandTitle.textContent = me.org_name || '企业团队管理中心';
       if (brandSub) brandSub.textContent = '🏢 ToB 企业管理员 · 成员与配额分配';
       if (navUsersLbl) navUsersLbl.textContent = '👥 本企业成员分配';
       if (ovGrid) ovGrid.style.display = 'none';
       if (orgFilter) orgFilter.style.display = 'none';
-      if (['models', 'pipelines', 'modules', 'engines', 'roles', 'orgs', 'tasks'].includes(S.page)) {
+      if (orgTypeFilter) orgTypeFilter.style.display = 'none';
+      if (['models', 'pipelines', 'modules', 'engines', 'roles', 'orgs', 'tasks', 'videos', 'assets'].includes(S.page)) {
         S.page = 'overview';
       }
     }
@@ -1080,6 +1280,16 @@
         S.bindings = binds.items || []; S.orgs = orgs.items || []; S.users = users.items || []; S.roles = roles.items || [];
         S.audits = audits.items || []; S.storage = storage; S.presets = presets;
         S.tasks = tasksRes.items || []; S.taskPerf = tasksRes.perf_summary || null;
+        if (S.page === 'videos') {
+          await loadAdminVideos();
+        } else {
+          S.adminVideosLoaded = false;
+        }
+        if (S.page === 'assets') {
+          await loadGlobalAssets();
+        } else {
+          S.globalAssetsLoaded = false;
+        }
       } else {
         const [ov, users, roles, audits] = await Promise.all([
           api('/api/v1/admin/overview'),
@@ -1103,12 +1313,12 @@
   };
 
   const TITLES = {
-    overview: '📊 控制台总览', tasks: '🛠️ 任务排障与耗时性能分析', models: '🧠 4.1 基础模型与工具配置', pipelines: '🔗 4.2 链路步骤模型编排',
+    overview: '📊 控制台总览', tasks: '🛠️ 任务排障与耗时性能分析', videos: '🎬 全平台成品视频管理', assets: '🗂️ 全平台资产与内容审计', models: '🧠 4.1 基础模型与工具配置', pipelines: '🔗 4.2 链路步骤模型编排',
     modules: '🎛️ 功能模块与规格开关', engines: '⚡ 生成引擎与反馈标签', orgs: '🏢 企业与租户管理',
     users: '👥 账号与团队管理', roles: '🔐 角色与功能权限矩阵 (RBAC)', audit: '📜 操作审计日志',
   };
   window.switchPage = (p) => {
-    if (S.me && !S.me.is_platform_admin && ['models', 'pipelines', 'modules', 'engines', 'roles', 'orgs', 'tasks'].includes(p)) {
+    if (S.me && !S.me.is_platform_admin && ['models', 'pipelines', 'modules', 'engines', 'roles', 'orgs', 'tasks', 'videos', 'assets'].includes(p)) {
       p = 'overview';
     }
     S.page = p;
@@ -1116,6 +1326,12 @@
     document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.page === p));
     document.getElementById('topbarTitle').textContent = TITLES[p] || '管理后台';
     renderAll();
+    if (p === 'videos' && S.me && S.me.is_platform_admin && !S.adminVideosLoaded) {
+      loadAdminVideos();
+    }
+    if (p === 'assets' && S.me && S.me.is_platform_admin && !S.globalAssetsLoaded) {
+      loadGlobalAssets();
+    }
   };
   document.querySelectorAll('.nav-btn').forEach(b => b.addEventListener('click', () => switchPage(b.dataset.page)));
 
@@ -1126,6 +1342,8 @@
     document.getElementById('navModCount').textContent = (S.config.modules || []).length;
     document.getElementById('navEngineCount').textContent = (S.config.engines || []).length;
     const tc = document.getElementById('navTasksCount'); if (tc) tc.textContent = S.tasks.length;
+    const vc = document.getElementById('navVideosCount'); if (vc) vc.textContent = (S.adminVideos.summary && S.adminVideos.summary.total_videos != null) ? S.adminVideos.summary.total_videos : ((S.overview && S.overview.kpis && S.overview.kpis.videos_count) || 0);
+    const ac = document.getElementById('navAssetsCount'); if (ac) ac.textContent = (S.globalAssets.summary && S.globalAssets.summary.total_assets != null) ? S.globalAssets.summary.total_assets : ((S.overview && S.overview.kpis && S.overview.kpis.assets_count) || 0);
     const oc = document.getElementById('navOrgsCount'); if (oc) oc.textContent = S.orgs.length;
     document.getElementById('navUserCount').textContent = S.users.length;
     document.getElementById('navRoleCount').textContent = S.roles.length;
@@ -1135,6 +1353,8 @@
     if (isPlat) {
       if (typeof renderPresets === 'function' && document.getElementById('presetSelect')) renderPresets();
       renderAdminTasks();
+      if (S.page === 'videos' && S.adminVideosLoaded) renderAdminVideos();
+      if (S.page === 'assets' && S.globalAssetsLoaded) renderGlobalAssets();
       renderModels();
       renderPipelines();
       renderModules();
@@ -1155,12 +1375,14 @@
     document.getElementById('ovTasks').innerHTML = `${k.total_tasks} <span style="font-size:13.5px;font-weight:700;color:var(--green);">(${k.success_rate}%)</span>`;
     const pc = k.pipeline_counts || {};
     const pipeBreak = [
+      pc.design_product_set ? `套图 ${pc.design_product_set}` : '',
+      pc.design_aplus ? `A+ ${pc.design_aplus}` : '',
       pc.sofa_studio ? `沙发广告 ${pc.sofa_studio}` : '',
       pc.sofa_replicate ? `复刻 ${pc.sofa_replicate}` : '',
       pc.anchor_lean ? `口播 ${pc.anchor_lean}` : '',
       pc.img2vid ? `图生 ${pc.img2vid}` : '',
     ].filter(Boolean).join(' · ');
-    document.getElementById('ovTasksSub').textContent = `完成 ${k.completed_tasks} · 成片 ${k.videos_count}${pipeBreak ? ' ｜ ' + pipeBreak : ''}`;
+    document.getElementById('ovTasksSub').textContent = `完成 ${k.completed_tasks} · 成片 ${k.videos_count} · 资产 ${k.assets_count || 0} (${k.total_storage_mb || 0} MB)${pipeBreak ? ' ｜ ' + pipeBreak : ''}`;
     if (isPlat) {
       document.getElementById('ovCostLabel').textContent = '累计真实模型账本成本';
       document.getElementById('ovCost').textContent = `¥${Number(k.total_cost_yuan || 0).toFixed(2)}`;
@@ -1609,12 +1831,16 @@
         <td><b>${escHtml(o.name)}</b><div style="margin-top:3px;">${typeBadge(o.org_type)} <span class="mono" style="font-size:11px;color:var(--text-muted);">${escHtml(o.id)}</span></div></td>
         <td><div>${escHtml(o.industry || '-')}</div><div style="font-size:11.5px;color:var(--text-muted);">${escHtml(o.owner_email || o.contact_name || '-')}</div></td>
         <td><b>${Number(o.member_count || 0)}</b> / ${Number(o.max_members || 0)}</td>
-        <td>${Number(o.task_count || 0)} 任务 / ${Number(o.video_count || 0)} 成片</td>
+        <td>
+          <div>${Number(o.task_count || 0)} 任务 / ${Number(o.video_count || 0)} 视频</div>
+          <div style="font-size:11px;color:var(--text-muted);">作图 ${Number(o.design_task_count || 0)} · 资产 ${Number(o.asset_count || 0)} (${o.storage_mb || 0} MB)</div>
+        </td>
         <td>${Number(o.used_credits || 0)} / <b>${Number(o.monthly_quota_credits || 0)}</b> 点</td>
         <td>${o.status === 'active' ? '<span class="badge b-green">正常</span>' : '<span class="badge b-rose">已暂停</span>'}</td>
         <td style="white-space:nowrap;">
           ${o.org_type === 'enterprise' ? `<a class="btn btn-soft btn-sm" href="/enterprise?org_id=${encodeURIComponent(o.id)}" target="_blank">企业后台 ↗</a> ` : ''}
           <button class="btn btn-secondary btn-sm" onclick="filterUsersByOrg('${escHtml(o.id)}')">看成员</button>
+          <button class="btn btn-secondary btn-sm" onclick="filterAssetsByOrg('${escHtml(o.id)}')">看资产</button>
           <button class="btn btn-secondary btn-sm" onclick="editOrgQuota('${escHtml(o.id)}',${Number(o.monthly_quota_credits || 0)},${Number(o.max_members || 1)})">调额度</button>
           ${o.id !== 'org_platform' ? `<button class="btn ${o.status==='active'?'btn-danger':'btn-soft'} btn-sm" onclick="toggleOrgStatus('${escHtml(o.id)}','${o.status==='active'?'suspended':'active'}')">${o.status==='active'?'停用':'恢复'}</button>` : ''}
         </td>
@@ -1680,9 +1906,19 @@
     switchPage('users');
     await loadUsersFiltered();
   };
+  window.filterAssetsByOrg = async (oid) => {
+    const sel = document.getElementById('gaOrgFilter');
+    if (sel) sel.value = oid;
+    const tSel = document.getElementById('gaOrgTypeFilter');
+    if (tSel) tSel.value = 'all';
+    switchPage('assets');
+    await loadGlobalAssets();
+  };
   window.loadUsersFiltered = async () => {
     const oid = document.getElementById('userOrgFilter')?.value || 'all';
-    const r = await api(`/api/v1/admin/users?org_id=${encodeURIComponent(oid)}`);
+    const otype = document.getElementById('userOrgTypeFilter')?.value || 'all';
+    const qs = new URLSearchParams({ org_id: oid, org_type: otype });
+    const r = await api(`/api/v1/admin/users?${qs.toString()}`);
     S.users = r.items || [];
     renderUsers();
   };
@@ -1837,8 +2073,13 @@
     return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
   const PIPE_NAMES = {
+    design_product_set: '商品套图',
+    design_aplus: '亚马逊 A+',
     sofa_studio: '沙发广告生成',
     sofa_replicate: '沙发爆款复刻',
+    video_replicate: '视频复刻',
+    drama_commerce: '剧情带货',
+    ugc_seeding: 'UGC 种草',
     anchor_lean: '口播带货',
     img2vid: '图生视频',
   };
@@ -1846,10 +2087,11 @@
   window.loadAdminTasks = async () => {
     try {
       const org = document.getElementById('tkOrgFilter')?.value || 'all';
+      const otype = document.getElementById('tkOrgTypeFilter')?.value || 'all';
       const pipe = document.getElementById('tkPipeFilter')?.value || 'all';
       const st = document.getElementById('tkStatusFilter')?.value || 'all';
       const q = (document.getElementById('tkSearch')?.value || '').trim();
-      const qs = new URLSearchParams({ org_id: org, pipeline_type: pipe, status: st, limit: '120' });
+      const qs = new URLSearchParams({ org_id: org, org_type: otype, pipeline_type: pipe, status: st, limit: '120' });
       if (q) qs.set('q', q);
       const res = await api(`/api/v1/admin/tasks?${qs.toString()}`);
       S.tasks = res.items || [];
@@ -1930,7 +2172,7 @@
                 <span class="sep">·</span>
                 <span class="mono">${escHtml(t.id)}</span>
                 <span class="sep">·</span>
-                <span>${escHtml(t.org_name)}${t.user_email ? ' · ' + escHtml(t.user_email) : ''}</span>
+                <span>${t.org_type === 'enterprise' ? '🏢 ' : t.org_type === 'personal' ? '✨ ' : '👑 '}${escHtml(t.org_name)}${t.user_email ? ' · ' + escHtml(t.user_email) : ''}</span>
               </span>
             </div>
             <div class="adm-metrics-bar">
@@ -1941,10 +2183,18 @@
               <span class="mono" style="color:var(--text-muted);">${escHtml(t.created_at)}</span>
             </div>
             ${t.error_message ? `<div style="margin-top:8px;padding:8px 11px;border-radius:9px;background:var(--rose-soft);border:1px solid var(--rose-border);color:#9f1239;font-size:11.8px;word-break:break-word;">✕ ${escHtml(t.error_message)}</div>` : ''}
+            ${(t.design_images && t.design_images.length) ? `
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
+                ${t.design_images.slice(0, 8).map(im => `
+                  <a href="${escHtml(im.url)}" target="_blank" title="${escHtml(im.slot_label || '')} ${im.width}×${im.height}" style="display:block;width:62px;height:62px;border-radius:8px;overflow:hidden;border:1px solid var(--border);background:#f3f5f8;flex-shrink:0;">
+                    <img loading="lazy" src="${escHtml(im.url)}" style="width:100%;height:100%;object-fit:cover;display:block;" alt="" />
+                  </a>`).join('')}
+              </div>` : ''}
           </div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex-shrink:0;">
             <span class="mono" style="font-size:13px;font-weight:800;color:var(--text);padding:3px 9px;border-radius:8px;background:var(--surface-2);border:1px solid var(--border);font-variant-numeric:tabular-nums;">¥${Number(t.total_cost_yuan || 0).toFixed(3)}</span>
-            ${t.video ? `<button class="btn btn-primary btn-sm" onclick="openAdminVideo('${escHtml(t.video.url)}','${escHtml(t.name)}')">▶ 播放成片</button>` : ''}
+            ${t.video ? `<button class="btn btn-primary btn-sm" onclick="openAdminVideoById('${escHtml(t.video.id)}')">▶ 播放成片</button>` : ''}
+            ${t.video ? `<button class="btn btn-danger btn-sm" onclick="adminDeleteVideo('${escHtml(t.video.id)}')">🗑️ 删除视频</button>` : ''}
             ${t.status === 'failed' || t.status === 'paused' ? `<button class="btn btn-soft btn-sm" onclick="adminRetryTask('${t.id}')">🔄 断点重试</button>` : ''}
             ${t.status === 'queued' || t.status === 'running' || t.status === 'paused' ? `<button class="btn btn-danger btn-sm" onclick="adminCancelTask('${t.id}')">✕ 强制取消</button>` : ''}
           </div>
@@ -2002,16 +2252,222 @@
     if (!S.activeContractJson) return;
     navigator.clipboard.writeText(JSON.stringify(S.activeContractJson, null, 2)).then(() => toast('📋 步骤契约 JSON 已复制'));
   };
-  window.openAdminVideo = (url, title) => {
-    document.getElementById('avmTitle').textContent = '▶ 成片预览 · ' + title;
+  window.openAdminVideo = (url, title, videoId = null) => {
+    S.activeVideoId = videoId || null;
+    S.activeVideoName = title || '';
+    document.getElementById('avmTitle').textContent = '▶ 成片预览 · ' + (title || '');
+    const dl = document.getElementById('avmDownloadBtn');
+    const delBtn = document.getElementById('avmDeleteBtn');
+    if (dl) {
+      dl.href = url || '#';
+      dl.style.display = url ? '' : 'none';
+    }
+    if (delBtn) delBtn.style.display = videoId ? '' : 'none';
     const v = document.getElementById('avmPlayer');
     v.src = url; v.load();
     document.getElementById('adminVideoModal').classList.add('open');
   };
+  window.openAdminVideoById = (videoId) => {
+    const vItem = (S.adminVideos.items || []).find(x => x.id === videoId);
+    if (vItem) {
+      openAdminVideo(vItem.url, vItem.name, vItem.id);
+      return;
+    }
+    const tItem = (S.tasks || []).find(t => t.video && t.video.id === videoId);
+    if (tItem && tItem.video) {
+      openAdminVideo(tItem.video.url, tItem.video.name || tItem.name, tItem.video.id);
+      return;
+    }
+    openAdminVideo(`/api/v1/videos/${encodeURIComponent(videoId)}/content`, videoId, videoId);
+  };
   window.closeAdminVideo = () => {
     const v = document.getElementById('avmPlayer');
     if (v) v.pause();
+    S.activeVideoId = null;
+    S.activeVideoName = '';
     document.getElementById('adminVideoModal').classList.remove('open');
+  };
+  window.adminDeleteActivePreviewVideo = async () => {
+    if (!S.activeVideoId) return;
+    const vid = S.activeVideoId;
+    const ok = await adminDeleteVideo(vid);
+    if (ok) closeAdminVideo();
+  };
+
+  function _findVideoLabel(videoId) {
+    const vItem = (S.adminVideos.items || []).find(x => x.id === videoId);
+    if (vItem) return vItem.name || videoId;
+    const tItem = (S.tasks || []).find(t => t.video && t.video.id === videoId);
+    if (tItem) return (tItem.video && tItem.video.name) || tItem.name || videoId;
+    return videoId;
+  }
+
+  window.loadAdminVideos = async () => {
+    try {
+      const otype = document.getElementById('gvOrgTypeFilter')?.value || 'all';
+      const oid = document.getElementById('gvOrgFilter')?.value || 'all';
+      const pipe = document.getElementById('gvPipeFilter')?.value || 'all';
+      const star = document.getElementById('gvStarFilter')?.value || 'all';
+      const q = (document.getElementById('gvSearch')?.value || '').trim();
+      const qs = new URLSearchParams({ org_type: otype, org_id: oid, pipeline_type: pipe, limit: '250' });
+      if (star === 'viral') qs.set('starred_only', 'true');
+      if (q) qs.set('q', q);
+      const res = await api(`/api/v1/admin/videos?${qs.toString()}`);
+      S.adminVideos = res || { summary: {}, items: [] };
+      S.adminVideosLoaded = true;
+      const validIds = new Set((S.adminVideos.items || []).map(x => x.id));
+      S.selectedVideoIds.forEach(id => { if (!validIds.has(id)) S.selectedVideoIds.delete(id); });
+      const vc = document.getElementById('navVideosCount');
+      if (vc) vc.textContent = (S.adminVideos.summary && S.adminVideos.summary.total_videos != null) ? S.adminVideos.summary.total_videos : 0;
+      renderAdminVideos();
+    } catch (e) { toast('❌ 加载全平台视频失败：' + e.message); }
+  };
+
+  function _updateVideoBatchBar() {
+    const bar = document.getElementById('gvBatchBar');
+    const info = document.getElementById('gvBatchInfo');
+    const selAll = document.getElementById('gvSelectAll');
+    const items = S.adminVideos.items || [];
+    const cnt = S.selectedVideoIds.size;
+    if (selAll) {
+      selAll.checked = items.length > 0 && items.every(v => S.selectedVideoIds.has(v.id));
+      selAll.indeterminate = cnt > 0 && !selAll.checked;
+    }
+    if (!bar) return;
+    if (cnt === 0) {
+      bar.style.display = 'none';
+      return;
+    }
+    const selBytes = items.filter(v => S.selectedVideoIds.has(v.id)).reduce((acc, v) => acc + Number(v.size_bytes || 0), 0);
+    const selMb = (selBytes / (1024 * 1024)).toFixed(2);
+    bar.style.display = 'flex';
+    if (info) info.textContent = `已选择 ${cnt} 条成品视频（预计释放 ${selMb} MB 未共享磁盘空间）`;
+  }
+
+  window.toggleAdminVideoSelect = (vidId, checked) => {
+    if (checked) S.selectedVideoIds.add(vidId);
+    else S.selectedVideoIds.delete(vidId);
+    _updateVideoBatchBar();
+  };
+  window.toggleAllAdminVideos = (checked) => {
+    (S.adminVideos.items || []).forEach(v => {
+      if (checked) S.selectedVideoIds.add(v.id);
+      else S.selectedVideoIds.delete(v.id);
+    });
+    renderAdminVideos();
+  };
+  window.clearAdminVideoSelection = () => {
+    S.selectedVideoIds.clear();
+    renderAdminVideos();
+  };
+
+  function renderAdminVideos() {
+    const orgSel = document.getElementById('gvOrgFilter');
+    if (orgSel && S.orgs.length && orgSel.options.length <= 1) {
+      orgSel.innerHTML = '<option value="all">全部租户</option>' + S.orgs.map(o => `<option value="${escHtml(o.id)}">${o.org_type==='enterprise'?'🏢 ':o.org_type==='personal'?'✨ ':'👑 '}${escHtml(o.name)}</option>`).join('');
+    }
+    const sm = S.adminVideos.summary || {};
+    const setTxt = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
+    setTxt('gvTotalVideos', sm.total_videos || 0);
+    setTxt('gvTotalSizeSub', `总磁盘占用 ${sm.total_size_mb || 0} MB · 官方平台 ${sm.platform_videos || 0} 条`);
+    setTxt('gvEntVideos', sm.enterprise_videos || 0);
+    setTxt('gvPerVideos', sm.personal_videos || 0);
+    setTxt('gvViralVideos', sm.viral_videos || 0);
+
+    const tbody = document.getElementById('gvVideosBody');
+    if (!tbody) return;
+    const oBadge = t => t === 'enterprise' ? '<span class="badge b-green">ToB 企业</span>' : (t === 'personal' ? '<span class="badge b-gray">ToC 个人</span>' : '<span class="badge b-primary">官方</span>');
+    const rows = S.adminVideos.items || [];
+    tbody.innerHTML = rows.map(v => {
+      const checked = S.selectedVideoIds.has(v.id) ? 'checked' : '';
+      const durTxt = v.duration_sec ? `${v.duration_sec}s` : '';
+      const dimTxt = (v.width && v.height) ? `${v.width}×${v.height}` : '';
+      const costTxt = v.total_cost_yuan > 0 ? `¥${Number(v.total_cost_yuan).toFixed(2)}` : '';
+      return `
+      <tr>
+        <td style="text-align:center;">
+          <input type="checkbox" ${checked} onchange="toggleAdminVideoSelect('${escHtml(v.id)}', this.checked)" />
+        </td>
+        <td>
+          <button type="button" onclick="openAdminVideoById('${escHtml(v.id)}')" title="点击播放成片" style="position:relative;display:block;width:50px;height:66px;padding:0;border:1px solid var(--border);border-radius:8px;overflow:hidden;background:#091b36;cursor:pointer;">
+            ${v.poster_url ? `<img loading="lazy" src="${escHtml(v.poster_url)}" style="width:100%;height:100%;object-fit:cover;display:block;" alt="" />` : '<div style="width:100%;height:100%;display:grid;place-items:center;color:#fff;font-size:18px;">🎬</div>'}
+            <span style="position:absolute;inset:0;display:grid;place-items:center;background:rgba(9,27,54,0.28);color:#fff;font-size:13px;">▶</span>
+          </button>
+        </td>
+        <td style="max-width:290px;">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <b style="word-break:break-word;">${escHtml(v.name)}</b>
+            ${v.version > 1 ? `<span class="badge b-gray">v${v.version}</span>` : ''}
+            ${v.starred ? '<span class="badge b-orange">★ 爆款</span>' : ''}
+            ${!v.file_exists ? '<span class="badge b-rose">磁盘文件缺失</span>' : ''}
+          </div>
+          <div style="margin-top:3px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11px;color:var(--text-muted);">
+            <span class="badge b-gray">${escHtml(PIPE_NAMES[v.pipeline_type] || v.mode_label || v.pipeline_type)}</span>
+            <span>${escHtml(v.spec_summary || '')}</span>
+          </div>
+          <div class="mono" style="margin-top:2px;font-size:10.5px;color:var(--text-muted);">
+            ${escHtml(v.id)}${v.task_id ? ' · ' + escHtml(v.task_id) : ''}${v.model_used ? ' · ' + escHtml(v.model_used) : ''}
+          </div>
+        </td>
+        <td><div style="font-weight:600;font-size:12px;">${escHtml(v.org_name)}</div>${oBadge(v.org_type)}</td>
+        <td><div>${escHtml(v.creator_name || '-')}</div><div style="font-size:11px;color:var(--text-muted);">${escHtml(v.creator_email || '')}</div></td>
+        <td>
+          <div style="font-weight:700;">${v.size_mb || 0} MB</div>
+          <div style="font-size:11px;color:var(--text-muted);">${[durTxt, dimTxt, costTxt].filter(Boolean).join(' · ') || '-'}</div>
+        </td>
+        <td class="mono" style="color:var(--text-muted);white-space:nowrap;">${escHtml(v.created_at)}</td>
+        <td style="white-space:nowrap;">
+          <button class="btn btn-primary btn-sm" onclick="openAdminVideoById('${escHtml(v.id)}')">▶ 播放</button>
+          <a class="btn btn-secondary btn-sm" href="${escHtml(v.url)}" target="_blank" download>⬇️</a>
+          <button class="btn btn-danger btn-sm" onclick="adminDeleteVideo('${escHtml(v.id)}')">🗑️ 删除</button>
+        </td>
+      </tr>`;
+    }).join('') || '<tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:26px;">暂无符合条件的成品视频</td></tr>';
+    _updateVideoBatchBar();
+  }
+
+  window.adminDeleteVideo = async (videoId) => {
+    const label = _findVideoLabel(videoId);
+    if (!confirm(`确认从平台永久删除成品视频「${label}」（${videoId}）？\n\n· 关联任务的成片链接将同步解绑\n· 未被其他素材复用的本地 MP4 文件将同步清理并释放磁盘空间\n· 本操作不可恢复，并将写入平台审计日志`)) {
+      return false;
+    }
+    try {
+      const res = await api(`/api/v1/admin/videos/${encodeURIComponent(videoId)}`, { method: 'DELETE' });
+      S.selectedVideoIds.delete(videoId);
+      const freedTxt = res.file_deleted ? `（释放 ${res.freed_mb || 0} MB）` : '（共享文件已保留）';
+      toast(`✓ 视频已永久删除${freedTxt}`);
+      const jobs = [loadAdminTasks()];
+      if (S.adminVideosLoaded || S.page === 'videos') {
+        jobs.push(loadAdminVideos());
+      } else {
+        const vc = document.getElementById('navVideosCount');
+        if (vc) vc.textContent = Math.max(0, (parseInt(vc.textContent || '0', 10) || 0) - 1);
+      }
+      await Promise.all(jobs);
+      return true;
+    } catch (e) {
+      toast('❌ 删除视频失败：' + e.message);
+      return false;
+    }
+  };
+
+  window.adminBatchDeleteVideos = async () => {
+    const ids = Array.from(S.selectedVideoIds);
+    if (!ids.length) return;
+    if (!confirm(`确认批量永久删除选中的 ${ids.length} 条成品视频？\n\n此操作不可恢复，未共享的本地 MP4 文件将被清理，且全部记录将写入审计日志。`)) {
+      return;
+    }
+    try {
+      const res = await api('/api/v1/admin/videos/batch-delete', {
+        method: 'POST',
+        body: JSON.stringify({ video_ids: ids }),
+      });
+      S.selectedVideoIds.clear();
+      toast(`✓ 已批量删除 ${res.deleted_count || 0} 条视频，释放 ${res.freed_mb || 0} MB 空间`);
+      await Promise.all([loadAdminVideos(), loadAdminTasks()]);
+    } catch (e) {
+      toast('❌ 批量删除失败：' + e.message);
+    }
   };
   window.adminRetryTask = async (tid) => {
     try {
@@ -2029,19 +2485,103 @@
     } catch (e) { toast('❌ 取消失败：' + e.message); }
   };
 
+  window.loadGlobalAssets = async () => {
+    try {
+      const otype = document.getElementById('gaOrgTypeFilter')?.value || 'all';
+      const oid = document.getElementById('gaOrgFilter')?.value || 'all';
+      const kind = document.getElementById('gaKindFilter')?.value || 'all';
+      const q = (document.getElementById('gaSearch')?.value || '').trim();
+      const qs = new URLSearchParams({ org_type: otype, org_id: oid, kind, limit: '150' });
+      if (q) qs.set('q', q);
+      const res = await api(`/api/v1/admin/assets?${qs.toString()}`);
+      S.globalAssets = res || { summary: {}, assets: [], products: [] };
+      S.globalAssetsLoaded = true;
+      const ac = document.getElementById('navAssetsCount');
+      if (ac) ac.textContent = (S.globalAssets.summary && S.globalAssets.summary.total_assets) || 0;
+      renderGlobalAssets();
+    } catch (e) { toast('❌ 加载全平台资产失败：' + e.message); }
+  };
+
+  function renderGlobalAssets() {
+    const orgSel = document.getElementById('gaOrgFilter');
+    if (orgSel && S.orgs.length && orgSel.options.length <= 1) {
+      orgSel.innerHTML = '<option value="all">全部租户</option>' + S.orgs.map(o => `<option value="${escHtml(o.id)}">${o.org_type==='enterprise'?'🏢 ':o.org_type==='personal'?'✨ ':'👑 '}${escHtml(o.name)}</option>`).join('');
+    }
+    const sm = S.globalAssets.summary || {};
+    const setTxt = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
+    setTxt('gaTotalAssets', sm.total_assets || 0);
+    setTxt('gaTotalSizeSub', `总存储占用 ${sm.total_size_mb || 0} MB · 官方公共 ${sm.platform_assets || 0} 项`);
+    setTxt('gaEntAssets', sm.enterprise_assets || 0);
+    setTxt('gaPerAssets', sm.personal_assets || 0);
+    setTxt('gaTotalProducts', sm.total_products || 0);
+
+    const tbody = document.getElementById('gaAssetsBody');
+    if (!tbody) return;
+    const oBadge = t => t === 'enterprise' ? '<span class="badge b-green">ToB 企业</span>' : (t === 'personal' ? '<span class="badge b-gray">ToC 个人</span>' : '<span class="badge b-primary">官方</span>');
+    const kind = document.getElementById('gaKindFilter')?.value || 'all';
+    if (kind === 'product') {
+      const prods = S.globalAssets.products || [];
+      tbody.innerHTML = prods.map(p => `
+        <tr>
+          <td>${p.cover_url ? `<img loading="lazy" src="${escHtml(p.cover_url)}" style="width:44px;height:44px;object-fit:cover;border-radius:8px;display:block;" alt="" />` : '<div style="width:44px;height:44px;border-radius:8px;background:#f3f5f8;display:grid;place-items:center;">📦</div>'}</td>
+          <td><b>${escHtml(p.name)}</b><div style="font-size:11px;color:var(--text-muted);">${escHtml(p.category || '')} · ${escHtml(p.market || '')}</div></td>
+          <td><div style="font-weight:600;font-size:12px;">${escHtml(p.org_name)}</div>${oBadge(p.org_type)}</td>
+          <td><div>${escHtml(p.creator_name || '-')}</div><div style="font-size:11px;color:var(--text-muted);">${escHtml(p.creator_email || '')}</div></td>
+          <td>${p.image_count || 0} 张关联图</td>
+          <td class="mono" style="color:var(--text-muted);">${escHtml(p.created_at)}</td>
+          <td><span style="font-size:11.5px;color:var(--text-muted);">SKU</span></td>
+        </tr>`).join('') || '<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:24px;">暂无商品 SKU</td></tr>';
+      return;
+    }
+    const rows = S.globalAssets.assets || [];
+    tbody.innerHTML = rows.map(a => `
+      <tr>
+        <td>
+          <a href="${escHtml(a.url)}" target="_blank" style="display:block;width:44px;height:44px;border-radius:8px;overflow:hidden;background:#f3f5f8;">
+            ${a.kind === 'image' ? `<img loading="lazy" src="${escHtml(a.url)}" style="width:100%;height:100%;object-fit:cover;display:block;" alt="" />` : (a.poster_url ? `<img loading="lazy" src="${escHtml(a.poster_url)}" style="width:100%;height:100%;object-fit:cover;display:block;" alt="" />` : '<div style="width:100%;height:100%;display:grid;place-items:center;">🎬</div>')}
+          </a>
+        </td>
+        <td>
+          <b>${escHtml(a.title || a.filename)}</b>
+          <div style="font-size:11px;color:var(--text-muted);">${escHtml(a.kind)} · ${escHtml(a.category || 'general')} · ${escHtml(a.source_type || 'upload')}</div>
+        </td>
+        <td><div style="font-weight:600;font-size:12px;">${escHtml(a.org_name)}</div>${oBadge(a.org_type)}</td>
+        <td><div>${escHtml(a.creator_name || '-')}</div><div style="font-size:11px;color:var(--text-muted);">${escHtml(a.creator_email || '')}</div></td>
+        <td><div>${a.size_mb || 0} MB</div><div style="font-size:11px;color:var(--text-muted);">${a.width && a.height ? a.width + '×' + a.height : ''}</div></td>
+        <td class="mono" style="color:var(--text-muted);">${escHtml(a.created_at)}</td>
+        <td style="white-space:nowrap;">
+          <a class="btn btn-secondary btn-sm" href="${escHtml(a.url)}" target="_blank">查看</a>
+          <button class="btn btn-danger btn-sm" onclick="adminDeleteGlobalAsset('${escHtml(a.id)}','${escHtml(a.title || a.filename)}')">下架清理</button>
+        </td>
+      </tr>`).join('') || '<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:24px;">暂无符合条件的资产</td></tr>';
+  }
+
+  window.adminDeleteGlobalAsset = async (aid, name) => {
+    if (!confirm(`确认从平台强制下架清理素材「${name}」？此操作将写入审计日志。`)) return;
+    try {
+      await api(`/api/v1/admin/assets/${encodeURIComponent(aid)}`, { method: 'DELETE' });
+      toast('✓ 素材已强制下架清理');
+      await loadGlobalAssets();
+    } catch (e) { toast('❌ 下架失败：' + e.message); }
+  };
+
   function renderAudit() {
+    const oBadge = t => t === 'enterprise' ? '<span class="badge b-green">企业</span>' : (t === 'personal' ? '<span class="badge b-gray">个人</span>' : '<span class="badge b-primary">平台</span>');
     document.getElementById('auditTableBody').innerHTML = S.audits.map(a => `
       <tr>
         <td class="mono" style="color:var(--text-muted);">${escHtml(a.time)}</td>
+        <td><span style="font-size:12px;font-weight:600;">${escHtml(a.org_name || '平台系统')}</span> ${oBadge(a.org_type)}</td>
         <td style="font-weight:600;">${escHtml(a.actor)}</td>
         <td><span class="badge b-primary">${escHtml(a.module)}</span></td>
         <td>${escHtml(a.detail)}</td>
         <td><span class="badge b-green">✓ 成功</span></td>
-      </tr>`).join('');
+      </tr>`).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:24px;">暂无审计日志</td></tr>';
   }
   window.loadAudit = async () => {
     const mod = document.getElementById('auditFilter').value;
-    const r = await api(`/api/v1/admin/audit-logs?module=${encodeURIComponent(mod)}&limit=150`);
+    const otype = document.getElementById('auditOrgTypeFilter')?.value || 'all';
+    const qs = new URLSearchParams({ module: mod, org_type: otype, limit: '150' });
+    const r = await api(`/api/v1/admin/audit-logs?${qs.toString()}`);
     S.audits = r.items || []; renderAudit();
   };
   window.openConfigJsonModal = async () => {

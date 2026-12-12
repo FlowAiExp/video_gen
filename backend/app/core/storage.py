@@ -295,15 +295,59 @@ def clean_image_for_yy(
 
 
 # ==============================================================================
-# SSRF-Safe Remote Media URL Fetcher
+# SSRF-Safe Remote Media URL Fetcher (Hardened vs Aliyun Metadata 100.64/10 & DNS Rebinding)
 # ==============================================================================
+_BLOCKED_IP_NETS = (
+    ipaddress.ip_network("100.64.0.0/10"),     # CGNAT / Aliyun ECS Metadata (100.100.100.200) & internal VPC
+    ipaddress.ip_network("169.254.0.0/16"),    # AWS / GCP / Azure / link-local metadata
+    ipaddress.ip_network("127.0.0.0/8"),       # Loopback
+    ipaddress.ip_network("10.0.0.0/8"),        # RFC1918
+    ipaddress.ip_network("172.16.0.0/12"),     # RFC1918 / Docker bridge
+    ipaddress.ip_network("192.168.0.0/16"),    # RFC1918
+    ipaddress.ip_network("0.0.0.0/8"),         # Unspecified
+    ipaddress.ip_network("::1/128"),
+    ipaddress.ip_network("fc00::/7"),
+    ipaddress.ip_network("fe80::/10"),
+)
+
+
+def _assert_public_ip(ip_str: str) -> None:
+    ip = ipaddress.ip_address(ip_str)
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
+    if (
+        not ip.is_global
+        or ip.is_private
+        or ip.is_loopback
+        or ip.is_link_local
+        or ip.is_multicast
+        or ip.is_reserved
+        or ip.is_unspecified
+        or any(ip in net for net in _BLOCKED_IP_NETS)
+    ):
+        raise ValueError("安全策略拦截：禁止抓取内网、云主机元数据或保留 IP 地址")
+
+
 def _validate_public_url(url: str) -> urllib.parse.ParseResult:
     parsed = urllib.parse.urlparse((url or "").strip())
     if parsed.scheme not in {"http", "https"}:
         raise ValueError("仅支持 http:// 或 https:// 链接")
-    host = (parsed.hostname or "").strip().lower()
-    if not host or host in {"localhost", "metadata.google.internal"}:
+    host = (parsed.hostname or "").strip().lower().rstrip(".")
+    if (
+        not host
+        or host in {"localhost", "metadata.google.internal", "metadata", "instance-data"}
+        or host.endswith((".internal", ".local", ".localhost", ".lan", ".home.arpa"))
+    ):
         raise ValueError("不允许访问内网或本机地址")
+    # Block direct numeric IP check before DNS as well
+    try:
+        _assert_public_ip(host)
+    except ValueError as exc:
+        if "安全策略拦截" in str(exc):
+            raise
+        # Not an IP literal -> require public domain with a dot (blocks Docker bare service names like api/redis/postgres)
+        if "." not in host:
+            raise ValueError("不允许访问内网服务主机名")
     try:
         infos = socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme == "https" else 80), proto=socket.IPPROTO_TCP)
     except socket.gaierror as exc:
@@ -311,17 +355,7 @@ def _validate_public_url(url: str) -> urllib.parse.ParseResult:
     if not infos:
         raise ValueError(f"无法解析链接域名：{host}")
     for info in infos:
-        ip_str = info[4][0]
-        ip = ipaddress.ip_address(ip_str)
-        if (
-            ip.is_private
-            or ip.is_loopback
-            or ip.is_link_local
-            or ip.is_multicast
-            or ip.is_reserved
-            or ip.is_unspecified
-        ):
-            raise ValueError("安全策略拦截：禁止抓取内网/保留 IP 地址")
+        _assert_public_ip(info[4][0])
     return parsed
 
 
@@ -372,6 +406,16 @@ def fetch_remote_media(url: str, *, max_bytes: int = 100 * 1024 * 1024, timeout:
         for _hop in range(6):
             _validate_public_url(current_url)
             with client.stream("GET", current_url, headers=headers) as resp:
+                # Re-verify actual connected peer IP to defeat DNS rebinding (TOCTOU)
+                try:
+                    net_stream = resp.extensions.get("network_stream")
+                    peer = net_stream.get_extra_info("server_addr") if net_stream else None
+                    if peer and isinstance(peer, tuple) and peer[0]:
+                        _assert_public_ip(str(peer[0]))
+                except ValueError:
+                    raise
+                except Exception:
+                    pass
                 if resp.status_code in {301, 302, 303, 307, 308} and resp.headers.get("location"):
                     current_url = urllib.parse.urljoin(current_url, resp.headers["location"].strip())
                     continue
@@ -576,7 +620,7 @@ class VolcTosClient:
             return self.public_direct_url(key)
         if prefer_public_direct and self.is_object_publicly_readable(key):
             return self.public_direct_url(key)
-        return self.presign_get_url(key, expires=86400)
+        return self.presign_get_url(key, expires=7200)
 
     def test_connection(self) -> dict[str, Any]:
         if not self.configured:

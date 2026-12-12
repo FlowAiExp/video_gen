@@ -13,6 +13,7 @@ from __future__ import annotations
 import csv
 import io
 import re
+from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -34,6 +35,7 @@ from app.core.security import (
     validate_password_strength,
 )
 from app.models.entities import (
+    Asset,
     AuditLog,
     Organization,
     Product,
@@ -55,9 +57,55 @@ _INTERNAL_MODEL_RE = re.compile(r"seedance|magi|haomao|stable_v3|dynamic_attr|do
 MODE_LABELS_ZH = {
     "sofa_studio": "沙发广告生成",
     "sofa_replicate": "沙发爆款复刻",
+    "video_replicate": "视频复刻",
+    "drama_commerce": "剧情带货",
+    "ugc_seeding": "UGC 种草",
     "anchor_lean": "口播带货",
     "img2vid": "图生视频",
+    "design_product_set": "商品套图",
+    "design_aplus": "亚马逊 A+",
 }
+DESIGN_PIPELINES = {"design_product_set", "design_aplus"}
+
+
+def _extract_design_images_by_task(db: Session, task_ids: list[str]) -> dict[str, list[dict[str, Any]]]:
+    if not task_ids:
+        return {}
+    steps = db.scalars(
+        select(TaskStep)
+        .where(
+            TaskStep.task_id.in_(task_ids),
+            TaskStep.step_key.in_(["ds_step3_generate", "aplus_step3_generate"]),
+        )
+        .order_by(TaskStep.attempt_no.desc())
+    ).all()
+    latest: dict[str, TaskStep] = {}
+    for st in steps:
+        if st.task_id not in latest:
+            latest[st.task_id] = st
+    out: dict[str, list[dict[str, Any]]] = {}
+    for tid, st in latest.items():
+        items = (st.output_contract or {}).get("items") or []
+        imgs = []
+        for it in items:
+            if not isinstance(it, dict):
+                continue
+            aid = it.get("asset_id")
+            if it.get("status") != "succeeded" or not aid:
+                continue
+            imgs.append(
+                {
+                    "id": it.get("id") or aid,
+                    "asset_id": aid,
+                    "url": it.get("url") or f"/api/v1/assets/{aid}/content",
+                    "slot_label": it.get("slot_label") or "",
+                    "width": int(it.get("width") or 0),
+                    "height": int(it.get("height") or 0),
+                    "excluded": bool(it.get("excluded")),
+                }
+            )
+        out[tid] = imgs
+    return out
 
 
 def _clean_spec_for_enterprise(spec: str | None) -> str:
@@ -115,8 +163,9 @@ def enterprise_overview(
     tasks = db.scalars(select(Task).where(Task.org_id == org.id).order_by(Task.created_at.desc())).all()
     videos_count = db.scalar(select(func.count(VideoRecord.id)).where(VideoRecord.org_id == org.id)) or 0
     products_count = db.scalar(select(func.count(Product.id)).where(Product.org_id == org.id)) or 0
+    org_assets = db.scalars(select(Asset).where(Asset.org_id == org.id, Asset.category != "poster")).all()
     recent_audits = db.scalars(
-        select(AuditLog).where(AuditLog.org_id == org.id).order_by(AuditLog.created_at.desc()).limit(6)
+        select(AuditLog).where(AuditLog.org_id == org.id).order_by(AuditLog.created_at.desc()).limit(8)
     ).all()
 
     roles_map = {r.id: r.name for r in db.scalars(select(Role)).all()}
@@ -125,6 +174,19 @@ def enterprise_overview(
     paused_tasks = sum(1 for t in tasks if t.status == "paused")
     completed_tasks = sum(1 for t in tasks if t.status == "completed")
     failed_tasks = sum(1 for t in tasks if t.status == "failed")
+    design_tasks_total = sum(1 for t in tasks if t.pipeline_type in DESIGN_PIPELINES)
+    video_tasks_total = len(tasks) - design_tasks_total
+    design_images_count = sum(1 for a in org_assets if a.category == "design_output")
+    total_storage_bytes = sum(int(a.size_bytes or 0) for a in org_assets)
+    storage_limit_mb = (50 if org.org_type == "enterprise" else 2) * 1024
+
+    assets_by_user: dict[str, dict[str, int]] = {}
+    for a in org_assets:
+        uid = a.created_by or ""
+        if uid:
+            ab = assets_by_user.setdefault(uid, {"count": 0, "bytes": 0})
+            ab["count"] += 1
+            ab["bytes"] += int(a.size_bytes or 0)
 
     # Pipeline business breakdown (no internal cost or model names)
     mode_breakdown: dict[str, int] = {}
@@ -134,27 +196,45 @@ def enterprise_overview(
         mode_breakdown[lbl] = mode_breakdown.get(lbl, 0) + 1
         uid = t.user_id or ""
         if uid:
-            b = tasks_by_user.setdefault(uid, {"total": 0, "completed": 0})
+            b = tasks_by_user.setdefault(uid, {"total": 0, "completed": 0, "failed": 0, "video": 0, "design": 0})
             b["total"] += 1
+            if t.pipeline_type in DESIGN_PIPELINES:
+                b["design"] += 1
+            else:
+                b["video"] += 1
             if t.status == "completed":
                 b["completed"] += 1
+            elif t.status == "failed":
+                b["failed"] += 1
 
-    member_board = [
-        {
-            "id": m.id,
-            "name": m.name,
-            "email": m.email,
-            "department": m.department,
-            "role_name": roles_map.get(m.role_id, m.role_id),
-            "status": m.status,
-            "tasks_total": tasks_by_user.get(m.id, {}).get("total", 0),
-            "tasks_completed": tasks_by_user.get(m.id, {}).get("completed", 0),
-            "used_credits": int(m.used_credits or 0),
-            "quota_credits": int(m.monthly_quota_credits or 0),
-        }
-        for m in members
-    ]
-    member_board.sort(key=lambda x: (x["tasks_completed"], x["used_credits"]), reverse=True)
+    member_board = []
+    for m in members:
+        tb = tasks_by_user.get(m.id, {})
+        ab = assets_by_user.get(m.id, {})
+        quota = int(m.monthly_quota_credits or 0)
+        used = int(m.used_credits or 0)
+        q_pct = round((used / quota) * 100, 1) if quota > 0 else 0.0
+        member_board.append(
+            {
+                "id": m.id,
+                "name": m.name,
+                "email": m.email,
+                "department": m.department,
+                "role_name": roles_map.get(m.role_id, m.role_id),
+                "status": m.status,
+                "tasks_total": tb.get("total", 0),
+                "tasks_completed": tb.get("completed", 0),
+                "video_tasks": tb.get("video", 0),
+                "design_tasks": tb.get("design", 0),
+                "assets_count": ab.get("count", 0),
+                "storage_mb": round(ab.get("bytes", 0) / (1024 * 1024), 2),
+                "used_credits": used,
+                "quota_credits": quota,
+                "quota_pct": q_pct,
+                "abuse_alert": q_pct >= 80.0 or tb.get("failed", 0) >= 5,
+            }
+        )
+    member_board.sort(key=lambda x: (x["used_credits"], x["tasks_total"]), reverse=True)
 
     org_quota = int(org.monthly_quota_credits or 0)
     org_used = int(org.used_credits or 0)
@@ -179,6 +259,9 @@ def enterprise_overview(
             "max_members": int(org.max_members or 20),
             "remaining_seats": max(0, int(org.max_members or 20) - len(members)),
             "total_tasks": len(tasks),
+            "video_tasks": video_tasks_total,
+            "design_tasks": design_tasks_total,
+            "design_images_count": design_images_count,
             "running_tasks": running_tasks,
             "paused_tasks": paused_tasks,
             "completed_tasks": completed_tasks,
@@ -187,9 +270,12 @@ def enterprise_overview(
             else 100.0,
             "videos_count": int(videos_count),
             "products_count": int(products_count),
+            "assets_count": len(org_assets),
+            "storage_mb": round(total_storage_bytes / (1024 * 1024), 2),
+            "storage_limit_mb": storage_limit_mb,
             "mode_breakdown": mode_breakdown,
         },
-        "member_leaderboard": member_board[:12],
+        "member_leaderboard": member_board[:20],
         "recent_audits": [
             {
                 "id": a.id,
@@ -280,10 +366,36 @@ def list_enterprise_members(
     org = _resolve_target_org(db, actor, actor_role, org_id)
     members = db.scalars(select(User).where(User.org_id == org.id).order_by(User.created_at.asc())).all()
     roles_map = {r.id: r.name for r in db.scalars(select(Role)).all()}
-    return {
-        "max_members": int(org.max_members or 20),
-        "org_quota_credits": int(org.monthly_quota_credits or 0),
-        "items": [
+
+    tasks = db.scalars(select(Task).where(Task.org_id == org.id)).all()
+    assets = db.scalars(select(Asset).where(Asset.org_id == org.id, Asset.category != "poster")).all()
+    t_map: dict[str, dict[str, int]] = {}
+    for t in tasks:
+        uid = t.user_id or ""
+        if uid:
+            b = t_map.setdefault(uid, {"video": 0, "design": 0, "failed": 0})
+            if t.pipeline_type in DESIGN_PIPELINES:
+                b["design"] += 1
+            else:
+                b["video"] += 1
+            if t.status == "failed":
+                b["failed"] += 1
+    a_map: dict[str, dict[str, int]] = {}
+    for a in assets:
+        uid = a.created_by or ""
+        if uid:
+            ab = a_map.setdefault(uid, {"count": 0, "bytes": 0})
+            ab["count"] += 1
+            ab["bytes"] += int(a.size_bytes or 0)
+
+    items = []
+    for u in members:
+        quota = int(u.monthly_quota_credits or 0)
+        used = int(u.used_credits or 0)
+        q_pct = round((used / quota) * 100, 1) if quota > 0 else 0.0
+        tb = t_map.get(u.id, {})
+        ab = a_map.get(u.id, {})
+        items.append(
             {
                 "id": u.id,
                 "name": u.name,
@@ -292,17 +404,26 @@ def list_enterprise_members(
                 "department": u.department,
                 "role_id": u.role_id,
                 "role_name": roles_map.get(u.role_id, u.role_id),
-                "quota": int(u.monthly_quota_credits or 0),
-                "used": int(u.used_credits or 0),
-                "remaining": max(0, int(u.monthly_quota_credits or 0) - int(u.used_credits or 0)),
+                "quota": quota,
+                "used": used,
+                "remaining": max(0, quota - used),
+                "quota_pct": q_pct,
+                "video_tasks": tb.get("video", 0),
+                "design_tasks": tb.get("design", 0),
+                "assets_count": ab.get("count", 0),
+                "storage_mb": round(ab.get("bytes", 0) / (1024 * 1024), 2),
+                "abuse_alert": q_pct >= 80.0 or tb.get("failed", 0) >= 5,
                 "status": u.status,
                 "is_self": u.id == actor.id,
                 "is_org_owner": u.role_id in {"org_admin", "super_admin"},
                 "last_active": u.last_active_at.strftime("%Y-%m-%d %H:%M") if u.last_active_at else "尚未登录",
                 "created_at": u.created_at.strftime("%Y-%m-%d") if u.created_at else "",
             }
-            for u in members
-        ],
+        )
+    return {
+        "max_members": int(org.max_members or 20),
+        "org_quota_credits": int(org.monthly_quota_credits or 0),
+        "items": items,
     }
 
 
@@ -438,12 +559,13 @@ def list_enterprise_work(
     member_id: str | None = None,
     status: str | None = None,
     mode: str | None = None,
+    kind: str | None = None,
     org_id: str | None = None,
     limit: int = 80,
     ctx: tuple[User, Role | None] = Depends(require_org_or_platform_admin),
     db: Session = Depends(get_db),
 ):
-    """Business-only view of team video production tasks & finished videos (strictly sanitized)."""
+    """Business-only view of team video + design tasks & outputs (strictly sanitized)."""
     actor, actor_role = ctx
     org = _resolve_target_org(db, actor, actor_role, org_id)
 
@@ -455,6 +577,10 @@ def list_enterprise_work(
             stmt = stmt.where(Task.status.in_(["queued", "running"]))
         else:
             stmt = stmt.where(Task.status == status)
+    if kind == "design":
+        stmt = stmt.where(Task.pipeline_type.in_(list(DESIGN_PIPELINES)))
+    elif kind == "video":
+        stmt = stmt.where(Task.pipeline_type.notin_(list(DESIGN_PIPELINES)))
     if mode and mode != "all":
         stmt = stmt.where(Task.pipeline_type == mode)
 
@@ -469,17 +595,27 @@ def list_enterprise_work(
         for v in db.scalars(select(VideoRecord).where(VideoRecord.task_id.in_(task_ids)).order_by(VideoRecord.created_at.desc())).all():
             if v.task_id and v.task_id not in vid_by_task:
                 vid_by_task[v.task_id] = v
+    design_tids = [t.id for t in tasks if t.pipeline_type in DESIGN_PIPELINES]
+    design_imgs_by_task = _extract_design_images_by_task(db, design_tids)
 
     items = []
     for t in tasks:
         snap = t.input_snapshot or {}
-        vid = db.get(VideoRecord, t.final_video_id) if t.final_video_id else vid_by_task.get(t.id)
-        cover_aid = (vid.poster_asset_id if vid and vid.poster_asset_id else None) or (snap.get("image_asset_ids") or [None])[0]
+        is_design = t.pipeline_type in DESIGN_PIPELINES
+        d_imgs = design_imgs_by_task.get(t.id, []) if is_design else []
+        vid = None if is_design else (db.get(VideoRecord, t.final_video_id) if t.final_video_id else vid_by_task.get(t.id))
+        cover_url = ""
+        if is_design and d_imgs:
+            cover_url = next((im["url"] for im in d_imgs if not im.get("excluded")), d_imgs[0]["url"])
+        if not cover_url:
+            cover_aid = (vid.poster_asset_id if vid and vid.poster_asset_id else None) or (snap.get("image_asset_ids") or [None])[0]
+            cover_url = f"/api/v1/assets/{cover_aid}/content" if cover_aid else ""
         owner = members_map.get(t.user_id or "", {"name": "团队成员", "department": ""})
         items.append(
             {
                 "id": t.id,
                 "name": t.name,
+                "kind": "design" if is_design else "video",
                 "mode_label": MODE_LABELS_ZH.get(t.pipeline_type, t.mode_label),
                 "pipeline_type": t.pipeline_type,
                 "status": t.status,
@@ -488,10 +624,13 @@ def list_enterprise_work(
                 "spec_summary": _clean_spec_for_enterprise(t.spec_summary),
                 "credits_cost": int(t.credits_cost or 0),
                 "duration_sec": _task_duration_sec(t),
-                "cover_url": f"/api/v1/assets/{cover_aid}/content" if cover_aid else "",
+                "cover_url": cover_url,
+                "owner_id": t.user_id or "",
                 "owner_name": owner["name"],
                 "owner_department": owner["department"],
                 "created_at": t.created_at.strftime("%Y-%m-%d %H:%M") if t.created_at else "",
+                "design_images": d_imgs,
+                "design_images_count": len([im for im in d_imgs if not im.get("excluded")]),
                 "video": (
                     {
                         "id": vid.id,
@@ -507,6 +646,186 @@ def list_enterprise_work(
             }
         )
     return {"items": items}
+
+
+# ==============================================================================
+# 4.5 Enterprise Assets, SKUs & Storage Audit (Catch Resource Abuse / Cleanup)
+# ==============================================================================
+@router.get("/assets")
+def list_enterprise_assets(
+    member_id: str | None = None,
+    kind: str | None = None,
+    q: str | None = None,
+    org_id: str | None = None,
+    limit: int = 150,
+    ctx: tuple[User, Role | None] = Depends(require_org_or_platform_admin),
+    db: Session = Depends(get_db),
+):
+    """Full visibility into all assets & SKUs created by members within this enterprise."""
+    actor, actor_role = ctx
+    org = _resolve_target_org(db, actor, actor_role, org_id)
+
+    members = db.scalars(select(User).where(User.org_id == org.id)).all()
+    m_map = {m.id: {"name": m.name, "department": m.department} for m in members}
+
+    all_org_assets = db.scalars(
+        select(Asset)
+        .where(Asset.org_id == org.id, Asset.category != "poster")
+        .order_by(Asset.created_at.desc())
+    ).all()
+    all_org_products = db.scalars(
+        select(Product).where(Product.org_id == org.id).order_by(Product.updated_at.desc())
+    ).all()
+
+    total_bytes = sum(int(a.size_bytes or 0) for a in all_org_assets)
+    limit_mb = (50 if org.org_type == "enterprise" else 2) * 1024
+    used_mb = round(total_bytes / (1024 * 1024), 2)
+
+    by_member_acc: dict[str, dict[str, Any]] = {
+        m.id: {"id": m.id, "name": m.name, "department": m.department, "assets_count": 0, "products_count": 0, "bytes": 0}
+        for m in members
+    }
+    for a in all_org_assets:
+        uid = a.created_by or ""
+        if uid in by_member_acc:
+            by_member_acc[uid]["assets_count"] += 1
+            by_member_acc[uid]["bytes"] += int(a.size_bytes or 0)
+    for p in all_org_products:
+        uid = p.created_by or ""
+        if uid in by_member_acc:
+            by_member_acc[uid]["products_count"] += 1
+    by_member = [
+        {**v, "storage_mb": round(v["bytes"] / (1024 * 1024), 2)}
+        for v in by_member_acc.values()
+    ]
+    by_member.sort(key=lambda x: (x["bytes"], x["assets_count"]), reverse=True)
+
+    filtered_assets = all_org_assets
+    filtered_products = all_org_products
+    if member_id and member_id != "all":
+        filtered_assets = [a for a in filtered_assets if a.created_by == member_id]
+        filtered_products = [p for p in filtered_products if p.created_by == member_id]
+    if kind and kind not in {"all", "product"}:
+        filtered_assets = [a for a in filtered_assets if a.kind == kind]
+    if q and q.strip():
+        needle = q.strip().lower()
+        filtered_assets = [
+            a for a in filtered_assets
+            if needle in f"{a.title} {a.filename} {a.category} {m_map.get(a.created_by or '', {}).get('name', '')}".lower()
+        ]
+        filtered_products = [
+            p for p in filtered_products
+            if needle in f"{p.name} {p.category} {p.market} {m_map.get(p.created_by or '', {}).get('name', '')}".lower()
+        ]
+
+    asset_dtos = [
+        {
+            "id": a.id,
+            "kind": a.kind,
+            "title": a.title or a.filename,
+            "filename": a.filename,
+            "category": a.category or "general",
+            "size_bytes": int(a.size_bytes or 0),
+            "size_mb": round((a.size_bytes or 0) / (1024 * 1024), 2),
+            "width": a.width or 0,
+            "height": a.height or 0,
+            "duration_ms": a.duration_ms or 0,
+            "source_type": a.source_type or "upload",
+            "url": f"/api/v1/assets/{a.id}/content",
+            "poster_url": f"/api/v1/assets/{a.poster_asset_id}/content" if a.poster_asset_id else "",
+            "created_by": a.created_by or "",
+            "creator_name": m_map.get(a.created_by or "", {}).get("name", "团队成员"),
+            "creator_department": m_map.get(a.created_by or "", {}).get("department", ""),
+            "created_at": a.created_at.strftime("%Y-%m-%d %H:%M") if a.created_at else "",
+        }
+        for a in filtered_assets[: max(1, min(300, limit))]
+    ]
+    prod_dtos = []
+    for p in filtered_products[:100]:
+        first_img = (p.image_asset_ids or [None])[0]
+        prod_dtos.append(
+            {
+                "id": p.id,
+                "name": p.name,
+                "category": p.category,
+                "market": p.market,
+                "price_display": p.price_display,
+                "image_count": len(p.image_asset_ids or []),
+                "cover_url": f"/api/v1/assets/{first_img}/content" if first_img else "",
+                "created_by": p.created_by or "",
+                "creator_name": m_map.get(p.created_by or "", {}).get("name", "团队成员"),
+                "created_at": p.created_at.strftime("%Y-%m-%d %H:%M") if p.created_at else "",
+            }
+        )
+    return {
+        "storage": {
+            "used_bytes": total_bytes,
+            "used_mb": used_mb,
+            "limit_mb": limit_mb,
+            "used_pct": round((used_mb / max(1, limit_mb)) * 100, 1),
+            "total_assets": len(all_org_assets),
+            "total_products": len(all_org_products),
+        },
+        "by_member": by_member,
+        "assets": asset_dtos,
+        "products": prod_dtos,
+    }
+
+
+@router.delete("/assets/{asset_id}")
+def delete_enterprise_asset(
+    asset_id: str,
+    org_id: str | None = None,
+    ctx: tuple[User, Role | None] = Depends(require_org_or_platform_admin),
+    db: Session = Depends(get_db),
+):
+    actor, actor_role = ctx
+    org = _resolve_target_org(db, actor, actor_role, org_id)
+    a = db.get(Asset, asset_id)
+    if not a or a.org_id != org.id:
+        raise HTTPException(status_code=404, detail="未找到本企业的该素材")
+    fp = a.file_path
+    poster_id = a.poster_asset_id
+    label = a.title or a.filename
+    db.delete(a)
+    _log_org(db, org.id, actor.name, "企业资产审计", f"清理企业素材「{label}」（{asset_id}）")
+    db.commit()
+    still_used = db.scalar(select(func.count(Asset.id)).where(Asset.file_path == fp)) or 0
+    if still_used == 0 and fp and Path(fp).is_file():
+        try:
+            Path(fp).unlink(missing_ok=True)
+        except Exception:
+            pass
+    if poster_id:
+        poster = db.get(Asset, poster_id)
+        if poster and poster.org_id == org.id:
+            pp = poster.file_path
+            db.delete(poster)
+            db.commit()
+            try:
+                Path(pp).unlink(missing_ok=True)
+            except Exception:
+                pass
+    return {"ok": True, "id": asset_id}
+
+
+@router.delete("/products/{product_id}")
+def delete_enterprise_product(
+    product_id: str,
+    org_id: str | None = None,
+    ctx: tuple[User, Role | None] = Depends(require_org_or_platform_admin),
+    db: Session = Depends(get_db),
+):
+    actor, actor_role = ctx
+    org = _resolve_target_org(db, actor, actor_role, org_id)
+    p = db.get(Product, product_id)
+    if not p or p.org_id != org.id:
+        raise HTTPException(status_code=404, detail="未找到本企业的该商品 SKU")
+    name = p.name
+    db.delete(p)
+    _log_org(db, org.id, actor.name, "企业资产审计", f"清理企业商品 SKU「{name}」（{product_id}）")
+    db.commit()
+    return {"ok": True, "id": product_id}
 
 
 # ==============================================================================

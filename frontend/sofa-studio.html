@@ -973,7 +973,7 @@ function renderPresetsAndSelectors() {
   const prevVal = sel.value;
   sel.innerHTML = `<option value="">✨ 自动智能路由（按策略与人像安全动态优选）</option>` +
     (ST.catalog.available_video_models || []).map(m =>
-      `<option value="${esc(m.id)}">[${esc(m.provider)} · ${esc(m.family)}] ${esc(m.label)} (${esc(m.resolution)} · ¥${Number(m.price_yuan).toFixed(2)})</option>`
+      `<option value="${esc(m.id)}">[${esc(m.provider)} · ${esc(m.family)}] ${esc(m.label)} (${esc(m.resolution)} · ¥${Number(m.price_yuan).toFixed(2)}${m.billing_mode==='per_second'?'/秒':''})</option>`
     ).join('');
   if (prevVal) sel.value = prevVal;
 }
@@ -1755,7 +1755,7 @@ async function submitRedrawAnchor(taskId, targetKey) {
 
 function openSwitchModelModal(taskId) {
   const opts = (ST.catalog.available_video_models || []).map(m =>
-    `<option value="${esc(m.id)}">[${esc(m.family)}] ${esc(m.label)} (${esc(m.resolution)} · ¥${Number(m.price_yuan).toFixed(2)})</option>`
+    `<option value="${esc(m.id)}">[${esc(m.family)}] ${esc(m.label)} (${esc(m.resolution)} · ¥${Number(m.price_yuan).toFixed(2)}${m.billing_mode==='per_second'?'/秒':''})</option>`
   ).join('');
   document.getElementById('actionModalTitle').textContent = '⬆️ 切换模型无损升舱重跑（步骤 1–3 零重复计费）';
   document.getElementById('actionModalBody').innerHTML = `

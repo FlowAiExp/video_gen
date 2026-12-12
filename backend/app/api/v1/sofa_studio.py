@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.api.v1.auth import can_access_org, enforce_studio_access, get_current_user, is_platform_admin
 from app.core.database import get_db
-from app.core.security import check_rate_limit, sanitize_user_error
+from app.core.security import check_rate_limit, clean_public_text, sanitize_user_error
 from app.models.entities import (
     Asset,
     HostProfile,
@@ -213,7 +213,6 @@ def _sanitize_sofa_step_output(step_key: str, oc: dict[str, Any] | None) -> dict
                     "caption_short": sh.get("caption_short") or "",
                     "conversion_reason": sh.get("conversion_reason") or "",
                     "retention_reason": sh.get("retention_reason") or "",
-                    "visual_physics": sh.get("visual_physics") or "",
                 }
                 for sh in (oc.get("shots") or [])
                 if isinstance(sh, dict)
@@ -230,7 +229,6 @@ def _sanitize_sofa_step_output(step_key: str, oc: dict[str, Any] | None) -> dict
             "scene_attribute_match": audit.get("scene_attribute_match"),
             "defects_found": list(audit.get("defects_found") or []) if isinstance(audit.get("defects_found"), list) else [],
             "hard_defects_zh": list(audit.get("hard_defects_zh") or []) if isinstance(audit.get("hard_defects_zh"), list) else [],
-            "repair_directive_en": audit.get("repair_directive_en") or "",
             "plain_summary_zh": audit.get("plain_summary_zh") or "",
         }
         return {
@@ -259,7 +257,7 @@ def _step_dto(s: TaskStep, include_contracts: bool = False, *, is_platform: bool
     d: dict[str, Any] = {
         "id": s.id,
         "step_key": s.step_key,
-        "step_label": s.step_label,
+        "step_label": s.step_label if is_platform else clean_public_text(s.step_label),
         "step_order": s.step_order,
         "status": s.status,
         "started_at": s.started_at.isoformat() if s.started_at else None,
@@ -289,7 +287,14 @@ def _step_dto(s: TaskStep, include_contracts: bool = False, *, is_platform: bool
     return d
 
 
-def _task_dto(db: Session, t: Task, include_contracts: bool = False, *, is_platform: bool = False) -> dict[str, Any]:
+def _task_dto(
+    db: Session,
+    t: Task,
+    include_contracts: bool = False,
+    *,
+    is_platform: bool = False,
+    user_map: dict[str, str] | None = None,
+) -> dict[str, Any]:
     rows = db.scalars(
         select(TaskStep)
         .where(TaskStep.task_id == t.id)
@@ -327,8 +332,16 @@ def _task_dto(db: Session, t: Task, include_contracts: bool = False, *, is_platf
     eng = normalize_scene_engine(snap_dict.get("scene_engine"))
     ab_gid = snap_dict.get("ab_group_id") or (t.batch_id if str(t.batch_id or "").startswith("sofaab_") else None)
 
+    creator_name = (user_map or {}).get(t.user_id or "", "") if t.user_id else ""
+    if t.user_id and not creator_name and user_map is None:
+        u_obj = db.get(User, t.user_id)
+        creator_name = u_obj.name if u_obj else ""
+
     dto: dict[str, Any] = {
         "id": t.id,
+        "org_id": t.org_id,
+        "created_by": t.user_id,
+        "creator_name": creator_name,
         "name": t.name,
         "pipeline_type": t.pipeline_type,
         "mode_label": t.mode_label,
@@ -798,17 +811,20 @@ def create_sofa_studio_task(
 @router.get("/tasks")
 def list_sofa_studio_tasks(
     limit: int = 30,
+    mine_only: bool = False,
     ctx: tuple[User, Role | None] = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """List recent sofa_studio tasks scoped by tenant."""
+    """List recent sofa_studio tasks strictly scoped to caller's own org workspace."""
     user, role = ctx
     is_plat = is_platform_admin(user, role)
-    stmt = select(Task).where(Task.pipeline_type == "sofa_studio")
-    if not is_plat:
-        stmt = stmt.where(Task.org_id == user.org_id)
+    stmt = select(Task).where(Task.pipeline_type == "sofa_studio", Task.org_id == user.org_id)
+    if mine_only:
+        stmt = stmt.where(Task.user_id == user.id)
     rows = db.scalars(stmt.order_by(Task.created_at.desc()).limit(max(1, min(100, limit)))).all()
-    return {"items": [_task_dto(db, t, include_contracts=False, is_platform=is_plat) for t in rows]}
+    uids = [t.user_id for t in rows if t.user_id]
+    umap = {u.id: u.name for u in db.scalars(select(User).where(User.id.in_(uids))).all()} if uids else {}
+    return {"items": [_task_dto(db, t, include_contracts=False, is_platform=is_plat, user_map=umap) for t in rows]}
 
 
 @router.get("/tasks/{task_id}")

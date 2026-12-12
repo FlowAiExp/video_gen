@@ -24,6 +24,9 @@ from app.providers.registry import resolve_step_binding
 VIDEO_STEP_BY_PIPELINE: dict[str, str] = {
     "anchor_lean": "step_final",
     "sofa_replicate": "rep_step4_shot_video_tts",
+    "video_replicate": "rep_step4_shot_video_tts",
+    "drama_commerce": "drama_step2_video_gen",
+    "ugc_seeding": "ugc_step2_video_gen",
     "sofa_studio": "sofa_step4_video_gen",
 }
 

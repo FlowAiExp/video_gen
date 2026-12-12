@@ -165,6 +165,48 @@ def sanitize_user_error(raw: str | None) -> str:
     return sanitize_text(text, 160)
 
 
+_PUB_PAREN_MODEL_RE = re.compile(
+    r"\s*[\(（][^\)）]*(?:yy-v-[a-z0-9_-]*|seedance|seedream|remotion|ffmpeg|doubao|gemini|deepseek|"
+    r"magi-?2|cosyvoice|yingyue|影跃|haomao|好猫|gpt-?image|nano\s*banana|ark-doubao)[^\)）]*[\)）]",
+    re.I,
+)
+_PUB_TRAIL_MODEL_RE = re.compile(
+    r"\s*[·|｜/-]\s*(?:yy-v-[a-z0-9_-]+|seedance[\s\d._-]*|seedream[\s\d._-]*|doubao-[a-z0-9._-]+|magi-?2)\s*$",
+    re.I,
+)
+_PUB_INLINE_MODEL_RE = re.compile(
+    r"(?:好猫\s*)?(?:ark-)?(?:doubao-)?(?:seedance|seedream)[a-z0-9._-]*|"
+    r"yy-v-[a-z0-9_-]+|remotion\s*\d*|ffmpeg|cosyvoice|yingyue|影跃|haomao|好猫|"
+    r"gpt-?image[\s\d._-]*|nano\s*banana|deepseek|gemini[\s\d._-]*|magi-?2",
+    re.I,
+)
+
+
+def clean_public_text(raw: str | None) -> str:
+    """Scrub internal model IDs, vendor names, and engine tags from user-facing display strings."""
+    if not raw:
+        return ""
+    s = str(raw)
+    s = _PUB_PAREN_MODEL_RE.sub("", s)
+    s = _PUB_TRAIL_MODEL_RE.sub("", s)
+    s = re.sub(r"_native_(?:seedance|magi|yy-v)[^.\s]*", "_video", s, flags=re.I)
+    if _PUB_INLINE_MODEL_RE.search(s):
+        s = _PUB_INLINE_MODEL_RE.sub("智能引擎", s)
+        s = re.sub(r"(?:智能引擎\s*){2,}", "智能引擎", s)
+    s = re.sub(r"\s{2,}", " ", s).strip(" ·|-")
+    return s
+
+
+def clean_public_tags(tags: list[str] | None) -> list[str]:
+    out: list[str] = []
+    for t in (tags or []):
+        ts = str(t or "").strip()
+        if not ts or _PUB_INLINE_MODEL_RE.search(ts):
+            continue
+        out.append(ts)
+    return out
+
+
 def safe_download_filename(name: str, ext: str = ".mp4") -> str:
     """Sanitize Content-Disposition download filename to prevent header injection."""
     base = re.sub(r'[\\/:*?"<>|\r\n\t]+', "_", str(name or "video")).strip(" ._")

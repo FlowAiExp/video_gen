@@ -2599,3 +2599,603 @@ def test_v32_single_pass_primary_cutout_and_master_anchor_redraw_sync(client, mo
     assert done["status"] == "completed"
     assert len(vid_ref_paths) == 1
     assert new_master_id in vid_ref_paths[0][0]
+
+
+def test_builtin_outfit_previews_are_seeded_and_backfilled(client):
+    """Every builtin outfit must carry its own preview image, including legacy databases."""
+    from sqlalchemy import select
+
+    from app.core.database import SessionLocal
+    from app.core.seed import seed_all
+    from app.models.entities import HostProfile
+
+    def _outfits(db, host_id):
+        row = db.get(HostProfile, host_id)
+        assert row is not None and isinstance(row.outfits, list)
+        return {o["id"]: o for o in row.outfits}
+
+    # 1. Fresh seed: each 鹿鹿 outfit points at its own existing preview file.
+    with SessionLocal() as db:
+        lulu = _outfits(db, "Z001")
+        assert set(lulu) == {"C001", "C002", "C003"}
+        previews = {oid: o.get("preview_url") for oid, o in lulu.items()}
+        assert len(set(previews.values())) == 3, "每套穿搭必须有不同的预览图"
+        for oid, url in previews.items():
+            assert url, f"{oid} 缺少 preview_url"
+            assert (PROJECT_ROOT / url.lstrip("/")).is_file(), f"{oid} 预览图文件不存在: {url}"
+
+        # 2. Simulate a database seeded before per-outfit previews existed, plus an
+        #    operator-customized label and an admin-added outfit that must both survive.
+        row = db.get(HostProfile, "Z001")
+        row.outfits = [
+            {"id": "C001", "label": "C001 运营改名后的休闲套装"},
+            {"id": "C002", "label": "C002 默认日常穿搭 (推荐)"},
+            {"id": "C999", "label": "C999 运营新增造型"},
+        ]
+        db.commit()
+
+    with SessionLocal() as db:
+        seed_all(db)  # idempotent restart
+
+    with SessionLocal() as db:
+        backfilled = _outfits(db, "Z001")
+        assert backfilled["C001"]["preview_url"] == "/assets/ui-previews/lulu-c001-body.jpg"
+        assert backfilled["C002"]["preview_url"] == "/assets/ui-previews/lulu-c002-body.jpg"
+        assert backfilled["C001"]["label"] == "C001 运营改名后的休闲套装", "不得覆盖运营改过的名字"
+        assert backfilled["C999"]["label"] == "C999 运营新增造型", "不得丢弃运营新增的穿搭"
+        assert "preview_url" not in backfilled["C999"], "代码不认识的穿搭不加图"
+        assert [o["id"] for o in db.get(HostProfile, "Z001").outfits] == ["C001", "C002", "C999"], "不得改动顺序或复活删除项"
+        # Custom hosts keep working without a code-owned preview entry.
+        assert isinstance(db.get(HostProfile, "Z002").outfits[0].get("preview_url"), str)
+
+
+def _install_fake_design_providers(monkeypatch):
+    """Deterministic stubs for Commercial Design Studio (商品套图 & 亚马逊 A+) tests."""
+    import io as _io
+    from PIL import Image as _PilImg
+    import app.pipelines.design_studio as ds
+
+    def fake_llm(primary, fallbacks, *, system_instruction, user_text, **kw):
+        sys_txt = system_instruction or ""
+        if "视觉与文案专家" in sys_txt:
+            return {
+                "text": "1. 核心卖点：三防科技布防泼水抗猫抓，高密回弹坐垫\n2. 适用人群：养宠亲子家庭\n3. 使用场景：客厅观影、居家休闲\n4. 特殊要求：严禁第三方Logo或价格标。",
+                "json": None,
+                "cost_yuan": 0.01,
+                "model": "fake-llm",
+            }
+        if "提示词精修专家" in sys_txt:
+            return {
+                "text": "REWRITTEN COMMERCIAL STUDIO PROMPT: Warm editorial lighting, ultra-sharp fabric weave, zero logos.",
+                "json": None,
+                "cost_yuan": 0.01,
+                "model": "fake-llm",
+            }
+        if "产品分析专家" in sys_txt:
+            return {
+                "text": "{}",
+                "json": {
+                    "product_identification": "Nordic beige modular 3-seat fabric sofa with tufted backrest",
+                    "core_selling_points": ["Stain-proof waterproof fabric", "High-density cloud seat foam", "Modular washable covers"],
+                    "target_audience": ["US suburban families with pets", "Modern apartment upgraders"],
+                    "usage_scenarios": ["Bright modern living room", "Cozy movie night lounging"],
+                    "visual_compliance_notes": ["Pure #FFFFFF white main image", "Zero third-party logos or price tags"],
+                    "primary_color_version": "暖米色 warm beige",
+                    "rigid_lock_parts": ["Warm beige woven fabric", "Wide rounded armrests", "Deep tufted cushions"],
+                    "dirty_image_isolation": ["Strip watermarks and dimension lines"],
+                    "brand_visual_spec": {
+                        "palette": "Warm beige, light oak, soft cream",
+                        "lighting": "Soft natural daylight from upper left",
+                        "typography": "Clean modern geometric sans-serif",
+                    },
+                    "material_gap_warnings": [],
+                },
+                "cost_yuan": 0.02,
+                "model": "fake-llm",
+            }
+        if "商业平面视觉导演" in sys_txt:
+            payload = json.loads(user_text) if user_text.strip().startswith("{") else {}
+            specs = payload.get("requested_slots") or [{"index": 1, "slot_key": "white_bg", "slot_label": "白底主图"}]
+            out_items = []
+            for sp in specs:
+                out_items.append({
+                    "slot_key": sp["slot_key"],
+                    "slot_label": sp.get("slot_label", sp["slot_key"]),
+                    "focus_theme": f"Highlight {sp.get('slot_label', sp['slot_key'])}",
+                    "layout_note": "Clean commercial composition",
+                    "copy_lines": [] if "white" in sp["slot_key"] else ["Cloud Comfort Sofa"],
+                    "prompt": f"Commercial photography for {sp.get('slot_label', sp['slot_key'])}, keep exact beige tufted sofa from reference image, studio lighting, crisp textures, zero logos.",
+                })
+            return {"text": "{}", "json": {"items": out_items}, "cost_yuan": 0.02, "model": "fake-llm"}
+        if "视觉质检官" in sys_txt:
+            return {
+                "text": "{}",
+                "json": {"fidelity_score": 94, "has_hard_defect": False, "defects_zh": [], "fix_hint_en": ""},
+                "cost_yuan": 0.01,
+                "model": "fake-llm",
+            }
+        return {"text": "ok", "json": {}, "cost_yuan": 0.01, "model": "fake-llm"}
+
+    def fake_gen_image(primary, fallbacks, *, ref_paths=None, prompt="", aspect_ratio="1:1", should_cancel=None, **kw):
+        # Intentionally slightly off-aspect on 16:9 so exact Amazon A+ pixel Lanczos fit is genuinely exercised!
+        w, h = (1280, 720) if aspect_ratio == "16:9" else (1024, 1024)
+        img = _PilImg.new("RGB", (w, h), (242, 236, 228))
+        for y in range(h // 4, 3 * h // 4):
+            for x in range(w // 4, 3 * w // 4):
+                img.putpixel((x, y), (168, 134, 98))
+        buf = _io.BytesIO()
+        img.save(buf, format="PNG")
+        return {
+            "image_bytes": buf.getvalue(),
+            "model": getattr(primary, "model_name", "fake-img"),
+            "tool_code": getattr(primary, "code", "fake-img"),
+            "cost_yuan": 0.15,
+        }
+
+    orig_rmbg = ds.remove_background
+    monkeypatch.setattr(ds, "invoke_llm", fake_llm)
+    monkeypatch.setattr(ds, "generate_fused_scene_image", fake_gen_image)
+    monkeypatch.setattr(ds, "remove_background", lambda b, prefer_rembg=True: orig_rmbg(b, prefer_rembg=False))
+
+
+def test_design_product_set_fine_2gate_ai_helpers_regen_and_zip(client, monkeypatch):
+    """End-to-end test for Commercial Design Studio — 商品套图 (fine 2-gate mode):
+    catalog -> AI 帮写 -> Gate 1 understand & edit -> Gate 2 prompts & AI 帮改 ->
+    Stage 3 exact-size PNG generation & #FFFFFF white-bg -> single-item regenerate ->
+    exclude item -> ZIP export contains strictly non-excluded PNG with exact pixels.
+    """
+    import io as _io
+    import zipfile as _zipfile
+    from PIL import Image as _PilImg
+    from app.core.config import get_settings
+
+    _install_fake_design_providers(monkeypatch)
+    s = get_settings()
+    login_res = client.post("/api/v1/auth/login", json={"email": s.ADMIN_EMAIL, "password": s.ADMIN_PASSWORD})
+    assert login_res.status_code == 200, login_res.text
+
+    # 1. Catalog exposes sites, languages, 5 product set slots, 3-tier 15 A+ modules, presets, active image models
+    cat_res = client.get("/api/v1/design/catalog")
+    assert cat_res.status_code == 200, cat_res.text
+    cat = cat_res.json()
+    assert len(cat["product_set_slots"]) == 5
+    assert len(cat["aplus_tiers"]) == 3
+    assert sum(len(t["modules"]) for t in cat["aplus_tiers"]) == 15
+    assert len(cat["image_models"]) >= 1
+
+    # 2. Upload 2 product images
+    up1 = client.post("/api/v1/uploads", files={"file": ("sofa_main.png", _make_png_bytes((150, 120, 90)), "image/png")})
+    up2 = client.post("/api/v1/uploads", files={"file": ("sofa_detail.png", _make_png_bytes((170, 140, 110)), "image/png")})
+    assert up1.status_code == 200 and up2.status_code == 200
+    a1, a2 = up1.json()["asset_id"], up2.json()["asset_id"]
+
+    # 3. AI 帮写 selling points
+    ai_wp = client.post("/api/v1/design/ai-write-points", json={
+        "image_asset_ids": [a1, a2],
+        "product_name": "Nordic Cloud Sofa",
+        "site": "US",
+        "language": "英文",
+    })
+    assert ai_wp.status_code == 200, ai_wp.text
+    assert "三防科技布" in ai_wp.json()["text"]
+
+    # 4. Create Product Set task in fine 2-gate mode
+    cr = client.post("/api/v1/design/tasks", json={
+        "design_mode": "product_set",
+        "image_asset_ids": [a1, a2],
+        "product_name": "Nordic Cloud Sofa",
+        "selling_points": ai_wp.json()["text"],
+        "output_plan": {"white_bg": 1, "selling_point": 1, "scene": 0, "closeup": 0, "white_bg_closeup": 0},
+        "site": "US",
+        "language": "英文",
+        "quality": "high",
+        "aspect_ratio": "1:1",
+        "resolution": "1K",
+        "execution_mode": "fine",
+    })
+    assert cr.status_code == 200, cr.text
+    tid = cr.json()["id"]
+
+    # Gate 1: Paused waiting for understanding confirmation
+    t1 = client.get(f"/api/v1/design/tasks/{tid}").json()
+    assert t1["status"] == "paused"
+    assert t1["ui_stage"] == "wait_understand"
+    assert len(t1["understanding"]["core_selling_points"]) >= 1
+
+    # Confirm Gate 1 with user-edited selling points -> pauses at Gate 2
+    edited_u = dict(t1["understanding"])
+    edited_u["core_selling_points"] = ["Pet-proof waterproof fabric", "Deep cloud cushion"]
+    c1 = client.post(f"/api/v1/design/tasks/{tid}/confirm-understanding", json=edited_u)
+    assert c1.status_code == 200, c1.text
+    t2 = client.get(f"/api/v1/design/tasks/{tid}").json()
+    assert t2["status"] == "paused"
+    assert t2["ui_stage"] == "wait_prompts"
+    assert len(t2["prompts"]["items"]) == 2
+    assert t2["understanding"]["core_selling_points"][0] == "Pet-proof waterproof fabric"
+
+    # AI rewrite one prompt
+    rw = client.post(f"/api/v1/design/tasks/{tid}/ai-rewrite-prompt", json={
+        "slot_label": "卖点图",
+        "current_prompt": t2["prompts"]["items"][1]["prompt"],
+        "instruction": "强调科技布防泼水细节",
+    })
+    assert rw.status_code == 200, rw.text
+    assert "REWRITTEN" in rw.json()["prompt"]
+
+    # Confirm Gate 2 -> Stage 3 executes and completes
+    p_items = list(t2["prompts"]["items"])
+    p_items[1]["prompt"] = rw.json()["prompt"]
+    c2 = client.post(f"/api/v1/design/tasks/{tid}/confirm-prompts", json={"items": p_items})
+    assert c2.status_code == 200, c2.text
+    t3 = client.get(f"/api/v1/design/tasks/{tid}").json()
+    assert t3["status"] == "completed"
+    assert t3["ui_stage"] == "completed"
+    gen_items = t3["generation"]["items"]
+    assert len(gen_items) == 2
+    for it in gen_items:
+        assert it["status"] == "succeeded"
+        assert it["width"] == 1024 and it["height"] == 1024
+        assert it["fidelity_score"] == 94
+
+    # Verify white-bg image corner pixel is pure #FFFFFF
+    wb_item = gen_items[0]
+    wb_bytes = client.get(wb_item["url"]).content
+    wb_img = _PilImg.open(_io.BytesIO(wb_bytes)).convert("RGB")
+    assert wb_img.size == (1024, 1024)
+    assert wb_img.getpixel((0, 0)) == (255, 255, 255)
+
+    # Single-card regenerate
+    old_aid = wb_item["asset_id"]
+    rg = client.post(f"/api/v1/design/tasks/{tid}/items/{wb_item['id']}/regenerate", json={"custom_note": "brighter key light"})
+    assert rg.status_code == 200, rg.text
+    assert rg.json()["item"]["version"] == 2
+    assert rg.json()["item"]["asset_id"] != old_aid
+
+    # Exclude second item ("不要这张")
+    ex = client.patch(f"/api/v1/design/tasks/{tid}/items/{gen_items[1]['id']}", json={"excluded": True})
+    assert ex.status_code == 200 and ex.json()["excluded"] is True
+
+    # Export ZIP -> must contain strictly 1 non-excluded PNG with exact 1024x1024 dimensions
+    zres = client.get(f"/api/v1/design/tasks/{tid}/export-zip")
+    assert zres.status_code == 200, zres.text
+    assert "application/zip" in zres.headers.get("content-type", "")
+    with _zipfile.ZipFile(_io.BytesIO(zres.content), "r") as zf:
+        names = zf.namelist()
+        assert len(names) == 1
+        with zf.open(names[0]) as fp:
+            im = _PilImg.open(fp)
+            assert im.size == (1024, 1024)
+
+
+def test_design_aplus_fast_mode_3tier_modules_and_exact_amazon_pixels(client, monkeypatch):
+    """End-to-end test for Commercial Design Studio — 亚马逊 A+ (fast direct mode):
+    3 tiers selected (hero_banner + spec_table + brand_story) with 1464x600 Amazon Premium Banner ->
+    runs straight through with zero pauses -> emits material gap warning for Tier 2/3 ->
+    outputs EXACT 1464x600 PNGs verified via PIL; also verifies task abandon workflow.
+    """
+    import io as _io
+    from PIL import Image as _PilImg
+    from app.core.config import get_settings
+
+    _install_fake_design_providers(monkeypatch)
+    s = get_settings()
+    login_res = client.post("/api/v1/auth/login", json={"email": s.ADMIN_EMAIL, "password": s.ADMIN_PASSWORD})
+    assert login_res.status_code == 200, login_res.text
+
+    up1 = client.post("/api/v1/uploads", files={"file": ("chair_pad.png", _make_png_bytes((90, 130, 165)), "image/png")})
+    assert up1.status_code == 200
+    a1 = up1.json()["asset_id"]
+
+    # Fast mode A+ with 1464x600 across Tier 1, Tier 2, Tier 3
+    cr = client.post("/api/v1/design/tasks", json={
+        "design_mode": "aplus",
+        "image_asset_ids": [a1],
+        "product_name": "Outdoor Tufted Chair Cushion",
+        "selling_points": "Waterproof fabric",
+        "output_plan": {"hero_banner": 1, "spec_table": 1, "brand_story": 1},
+        "site": "US",
+        "language": "英文",
+        "quality": "standard",
+        "aplus_spec": "1464x600",
+        "execution_mode": "fast",
+    })
+    assert cr.status_code == 200, cr.text
+    tid = cr.json()["id"]
+
+    t_done = client.get(f"/api/v1/design/tasks/{tid}").json()
+    assert t_done["status"] == "completed"
+    assert t_done["ui_stage"] == "completed"
+    assert t_done["design_mode"] == "aplus"
+    # Tier 2/3 selected with short selling points -> proactive material gap warning present!
+    assert len(t_done["understanding"].get("material_gap_warnings") or []) >= 1
+    gen_items = t_done["generation"]["items"]
+    assert len(gen_items) == 3
+    for it in gen_items:
+        assert it["status"] == "succeeded"
+        assert it["width"] == 1464 and it["height"] == 600
+        raw = client.get(it["url"]).content
+        im = _PilImg.open(_io.BytesIO(raw))
+        assert im.size == (1464, 600), f"Expected exact Amazon A+ 1464x600, got {im.size}"
+
+    # Verify task list filter by design_mode
+    lst = client.get("/api/v1/design/tasks?design_mode=aplus").json()
+    assert any(x["id"] == tid for x in lst["items"])
+
+    # Verify abandon workflow on a paused fine-mode A+ task
+    cr2 = client.post("/api/v1/design/tasks", json={
+        "design_mode": "aplus",
+        "image_asset_ids": [a1],
+        "product_name": "Abandon Test Cushion",
+        "output_plan": {"hero_banner": 1},
+        "aplus_spec": "970x600",
+        "execution_mode": "fine",
+    })
+    assert cr2.status_code == 200
+    tid2 = cr2.json()["id"]
+    ab = client.post(f"/api/v1/design/tasks/{tid2}/abandon")
+    assert ab.status_code == 200
+    assert ab.json()["status"] == "cancelled"
+
+
+def test_tob_toc_and_platform_admin_isolation_and_audit(client, monkeypatch):
+    """End-to-end verification of agreed ToB Enterprise / ToC Personal / Platform Admin rules:
+    1. ToB enterprise internal sharing + creator tracking + mutual deletion + /enterprise abuse-audit.
+    2. Hard cross-enterprise & ToC personal 0% leak isolation.
+    3. Platform super-admin clean split: /studio shows ONLY own space (org_platform),
+       while /admin oversees ALL ToB enterprises and ToC personal accounts globally.
+    4. Commercial Design Studio credit deduction & AuditLog closure.
+    """
+    from app.core.config import get_settings
+
+    _install_fake_design_providers(monkeypatch)
+    s = get_settings()
+
+    def _hdr(tok: str, ip: str = "10.0.0.1") -> dict[str, str]:
+        return {"Authorization": f"Bearer {tok}", "X-Real-IP": ip}
+
+    # 0. Login as Platform Super Admin
+    sa_login = client.post("/api/v1/auth/login", json={"email": s.ADMIN_EMAIL, "password": s.ADMIN_PASSWORD})
+    assert sa_login.status_code == 200, sa_login.text
+    sa_tok = sa_login.json()["access_token"]
+
+    # 1. Register ToB Enterprise A (Admin A1), ToB Enterprise B (Admin B1), ToC Personal P1 & P2
+    r_a1 = client.post(
+        "/api/v1/auth/register-enterprise",
+        headers={"X-Real-IP": "10.0.1.1"},
+        json={
+            "company_name": "蓝海家居科技A",
+            "industry": "家居跨境",
+            "admin_name": "张企管",
+            "email": "a1@ent-a.test",
+            "password": "EntA#Password9",
+        },
+    )
+    assert r_a1.status_code == 200, r_a1.text
+    a1_tok = r_a1.json()["access_token"]
+    a1_user = r_a1.json()["user"]
+    org_a_id = a1_user["org_id"]
+    assert a1_user["org_type"] == "enterprise"
+
+    # Admin A1 allocates Member A2 inside Enterprise A
+    r_a2_create = client.post(
+        "/api/v1/enterprise/members",
+        headers=_hdr(a1_tok),
+        json={
+            "name": "李编导",
+            "email": "a2@ent-a.test",
+            "password": "EntA#Member29",
+            "department": "创意部",
+            "role_id": "creator",
+            "monthly_quota_credits": 200,
+        },
+    )
+    assert r_a2_create.status_code == 200, r_a2_create.text
+    r_a2_login = client.post("/api/v1/auth/login", json={"email": "a2@ent-a.test", "password": "EntA#Member29"})
+    assert r_a2_login.status_code == 200, r_a2_login.text
+    a2_tok = r_a2_login.json()["access_token"]
+    a2_id = r_a2_login.json()["user"]["id"]
+
+    r_b1 = client.post(
+        "/api/v1/auth/register-enterprise",
+        headers={"X-Real-IP": "10.0.1.2"},
+        json={
+            "company_name": "星辰户外科技B",
+            "industry": "户外用品",
+            "admin_name": "王企管",
+            "email": "b1@ent-b.test",
+            "password": "EntB#Password9",
+        },
+    )
+    assert r_b1.status_code == 200, r_b1.text
+    b1_tok = r_b1.json()["access_token"]
+    org_b_id = r_b1.json()["user"]["org_id"]
+
+    r_p1 = client.post(
+        "/api/v1/auth/register-personal",
+        headers={"X-Real-IP": "10.0.1.3"},
+        json={"name": "个人卖家P1", "email": "p1@toc.test", "password": "TocP1#Password9"},
+    )
+    assert r_p1.status_code == 200, r_p1.text
+    p1_tok = r_p1.json()["access_token"]
+    assert r_p1.json()["user"]["org_type"] == "personal"
+
+    r_p2 = client.post(
+        "/api/v1/auth/register-personal",
+        headers={"X-Real-IP": "10.0.1.4"},
+        json={"name": "个人卖家P2", "email": "p2@toc.test", "password": "TocP2#Password9"},
+    )
+    assert r_p2.status_code == 200, r_p2.text
+    p2_tok = r_p2.json()["access_token"]
+
+    # 2. Enterprise A1 uploads 2 images, creates a SKU, and runs a 2-image Design Studio task
+    up_a1_keep = client.post(
+        "/api/v1/uploads",
+        headers=_hdr(a1_tok),
+        files={"file": ("ent_a_sofa.png", _make_png_bytes((210, 195, 175)), "image/png")},
+        data={"title": "企业A核心沙发主图"},
+    )
+    assert up_a1_keep.status_code == 200, up_a1_keep.text
+    a1_asset_keep = up_a1_keep.json()["asset_id"]
+    assert up_a1_keep.json()["creator_name"] == "张企管"
+
+    up_a1_del = client.post(
+        "/api/v1/uploads",
+        headers=_hdr(a1_tok),
+        files={"file": ("ent_a_temp.png", _make_png_bytes((150, 160, 170)), "image/png")},
+        data={"title": "企业A待互删草图"},
+    )
+    assert up_a1_del.status_code == 200
+    a1_asset_del = up_a1_del.json()["asset_id"]
+
+    sku_a1 = client.post(
+        "/api/v1/products",
+        headers=_hdr(a1_tok),
+        json={"name": "企业A明星沙发SKU", "detail": "三防科技布；高回弹海绵", "image_asset_ids": [a1_asset_keep]},
+    )
+    assert sku_a1.status_code == 200
+    a1_sku_id = sku_a1.json()["id"]
+    assert sku_a1.json()["creator_name"] == "张企管"
+
+    me_a1_before = client.get("/api/v1/auth/me", headers=_hdr(a1_tok)).json()
+    ds_a1 = client.post(
+        "/api/v1/design/tasks",
+        headers=_hdr(a1_tok),
+        json={
+            "design_mode": "product_set",
+            "image_asset_ids": [a1_asset_keep],
+            "product_name": "企业A明星沙发",
+            "selling_points": "防水防猫抓，云感深坐深",
+            "output_plan": {"white_bg": 1, "selling_point": 1},
+            "execution_mode": "fast",
+            "quality": "standard",
+        },
+    )
+    assert ds_a1.status_code == 200, ds_a1.text
+    a1_design_tid = ds_a1.json()["id"]
+    # Verify credit deduction on user & org
+    me_a1_after = client.get("/api/v1/auth/me", headers=_hdr(a1_tok)).json()
+    assert me_a1_after["used_credits"] == me_a1_before["used_credits"] + 2
+    assert me_a1_after["org_used_credits"] == me_a1_before["org_used_credits"] + 2
+
+    # 3. Member A2 inside Enterprise A: shared visibility, creator attribution, mine_only filter, AND mutual deletion!
+    a2_assets_all = client.get("/api/v1/assets", headers=_hdr(a2_tok)).json()["items"]
+    assert any(x["id"] == a1_asset_keep and x["creator_name"] == "张企管" for x in a2_assets_all)
+    a2_assets_mine = client.get("/api/v1/assets?mine_only=true", headers=_hdr(a2_tok)).json()["items"]
+    assert not any(x["id"] == a1_asset_keep for x in a2_assets_mine)
+
+    a2_prods = client.get("/api/v1/products", headers=_hdr(a2_tok)).json()["items"]
+    assert any(x["id"] == a1_sku_id and x["creator_name"] == "张企管" for x in a2_prods)
+    a2_ds_all = client.get("/api/v1/design/tasks", headers=_hdr(a2_tok)).json()["items"]
+    assert any(x["id"] == a1_design_tid and x["creator_name"] == "张企管" for x in a2_ds_all)
+    a2_ds_mine = client.get("/api/v1/design/tasks?mine_only=true", headers=_hdr(a2_tok)).json()["items"]
+    assert not any(x["id"] == a1_design_tid for x in a2_ds_mine)
+
+    # Mutual deletion within the same enterprise (agreed rule #1)
+    assert client.delete(f"/api/v1/assets/{a1_asset_del}", headers=_hdr(a2_tok)).status_code == 200
+    assert client.delete(f"/api/v1/products/{a1_sku_id}", headers=_hdr(a2_tok)).status_code == 200
+
+    # Member A2 uploads an asset of their own (to verify enterprise admin cleanup & member breakdown)
+    up_a2 = client.post(
+        "/api/v1/uploads",
+        headers=_hdr(a2_tok),
+        files={"file": ("a2_clip.png", _make_png_bytes((75, 110, 145)), "image/png")},
+        data={"title": "李编导上传参考图"},
+    )
+    assert up_a2.status_code == 200
+    a2_asset_id = up_a2.json()["asset_id"]
+
+    # 4. ToC Personal P1 uploads image & creates a design task
+    up_p1 = client.post(
+        "/api/v1/uploads",
+        headers=_hdr(p1_tok),
+        files={"file": ("p1_mug.png", _make_png_bytes((220, 120, 80)), "image/png")},
+        data={"title": "个人卖家P1马克杯"},
+    )
+    assert up_p1.status_code == 200
+    p1_asset_id = up_p1.json()["asset_id"]
+
+    ds_p1 = client.post(
+        "/api/v1/design/tasks",
+        headers=_hdr(p1_tok),
+        json={
+            "design_mode": "aplus",
+            "image_asset_ids": [p1_asset_id],
+            "product_name": "P1 陶瓷杯",
+            "output_plan": {"hero_banner": 1},
+            "execution_mode": "fast",
+            "quality": "standard",
+        },
+    )
+    assert ds_p1.status_code == 200, ds_p1.text
+    p1_design_tid = ds_p1.json()["id"]
+
+    # 5. Cross-Enterprise & Cross-ToC HARD Isolation (0% leak)
+    assert not any(x["id"] == a1_asset_keep for x in client.get("/api/v1/assets", headers=_hdr(b1_tok)).json()["items"])
+    assert not any(x["id"] == a1_design_tid for x in client.get("/api/v1/design/tasks", headers=_hdr(b1_tok)).json()["items"])
+    assert client.get(f"/api/v1/design/tasks/{a1_design_tid}", headers=_hdr(b1_tok)).status_code == 403
+    assert client.delete(f"/api/v1/assets/{a1_asset_keep}", headers=_hdr(b1_tok)).status_code == 403
+
+    assert not any(x["id"] == p1_asset_id for x in client.get("/api/v1/assets", headers=_hdr(p2_tok)).json()["items"])
+    assert not any(x["id"] == a1_asset_keep for x in client.get("/api/v1/assets", headers=_hdr(p2_tok)).json()["items"])
+    assert client.get(f"/api/v1/design/tasks/{p1_design_tid}", headers=_hdr(p2_tok)).status_code == 403
+    assert client.get("/api/v1/enterprise/overview", headers=_hdr(p1_tok)).status_code == 403
+    assert client.get("/api/v1/admin/assets", headers=_hdr(a1_tok)).status_code == 403
+
+    # 6. ToB Enterprise Admin Portal (/enterprise) full visibility & abuse audit
+    ent_ov = client.get(f"/api/v1/enterprise/overview?org_id={org_b_id}", headers=_hdr(a1_tok))
+    assert ent_ov.status_code == 200
+    # Enterprise A admin trying to pass org_b_id MUST stay locked to org_a!
+    assert ent_ov.json()["organization"]["id"] == org_a_id
+    assert ent_ov.json()["kpis"]["design_tasks"] >= 1
+    assert ent_ov.json()["kpis"]["assets_count"] >= 2
+
+    ent_work = client.get("/api/v1/enterprise/work?kind=design", headers=_hdr(a1_tok)).json()["items"]
+    a1_work_row = next((w for w in ent_work if w["id"] == a1_design_tid), None)
+    assert a1_work_row is not None
+    assert a1_work_row["kind"] == "design"
+    assert len(a1_work_row["design_images"]) == 2
+
+    ent_assets = client.get("/api/v1/enterprise/assets", headers=_hdr(a1_tok)).json()
+    assert any(a["id"] == a2_asset_id and a["creator_name"] == "李编导" for a in ent_assets["assets"])
+    assert any(m["id"] == a2_id and m["assets_count"] >= 1 for m in ent_assets["by_member"])
+    # Enterprise admin cleans up A2's asset
+    assert client.delete(f"/api/v1/enterprise/assets/{a2_asset_id}", headers=_hdr(a1_tok)).status_code == 200
+
+    # 7. Platform Super Admin CLEAN SPLIT:
+    # 7a. /studio endpoints show ONLY super-admin's own workspace (org_platform) — ZERO client leaks!
+    sa_studio_assets = client.get("/api/v1/assets", headers=_hdr(sa_tok)).json()["items"]
+    assert not any(x["id"] in {a1_asset_keep, p1_asset_id} for x in sa_studio_assets)
+    sa_studio_tasks = client.get("/api/v1/tasks", headers=_hdr(sa_tok)).json()["items"]
+    assert not any(x["id"] in {a1_design_tid, p1_design_tid} for x in sa_studio_tasks)
+    sa_studio_design = client.get("/api/v1/design/tasks", headers=_hdr(sa_tok)).json()["items"]
+    assert not any(x["id"] in {a1_design_tid, p1_design_tid} for x in sa_studio_design)
+
+    # 7b. /admin endpoints see ALL ToB enterprises AND ALL ToC personal accounts globally!
+    adm_orgs = client.get("/api/v1/admin/organizations", headers=_hdr(sa_tok)).json()["items"]
+    org_ids = {o["id"] for o in adm_orgs}
+    assert {org_a_id, org_b_id, "org_platform"} <= org_ids
+    assert any(o["org_type"] == "personal" for o in adm_orgs)
+
+    adm_tasks_ent = client.get("/api/v1/admin/tasks?org_type=enterprise", headers=_hdr(sa_tok)).json()["items"]
+    a1_adm_row = next((t for t in adm_tasks_ent if t["id"] == a1_design_tid), None)
+    assert a1_adm_row is not None and a1_adm_row["org_type"] == "enterprise"
+    assert len(a1_adm_row["design_images"]) == 2
+    assert not any(t["id"] == p1_design_tid for t in adm_tasks_ent)
+
+    adm_tasks_per = client.get("/api/v1/admin/tasks?org_type=personal", headers=_hdr(sa_tok)).json()["items"]
+    assert any(t["id"] == p1_design_tid and t["org_type"] == "personal" for t in adm_tasks_per)
+    assert not any(t["id"] == a1_design_tid for t in adm_tasks_per)
+
+    adm_assets_ent = client.get("/api/v1/admin/assets?org_type=enterprise", headers=_hdr(sa_tok)).json()["assets"]
+    assert any(a["id"] == a1_asset_keep and a["org_type"] == "enterprise" for a in adm_assets_ent)
+    adm_assets_per = client.get("/api/v1/admin/assets?org_type=personal", headers=_hdr(sa_tok)).json()["assets"]
+    assert any(a["id"] == p1_asset_id and a["org_type"] == "personal" for a in adm_assets_per)
+
+    adm_audits_ent = client.get("/api/v1/admin/audit-logs?org_type=enterprise", headers=_hdr(sa_tok)).json()["items"]
+    assert any(a["module"] == "商业作图" and a["org_type"] == "enterprise" for a in adm_audits_ent)
+    assert any(a["module"] == "资产管理" and a["org_type"] == "enterprise" for a in adm_audits_ent)
+
+    # Super admin can takedown an individual personal asset from /admin
+    assert client.delete(f"/api/v1/admin/assets/{p1_asset_id}", headers=_hdr(sa_tok)).status_code == 200
+
+

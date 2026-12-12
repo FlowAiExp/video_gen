@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 import logging
+import re
 import secrets
 
 from fastapi import Depends, FastAPI, HTTPException, Request
@@ -118,12 +119,16 @@ NO_CACHE_HEADERS = {
 }
 
 
-@app.get("/assets/sofa-studio-embed.js", include_in_schema=False)
-def protected_sofa_studio_js(request: Request, db: Session = Depends(get_db)):
+@app.get("/assets/{js_name}.js", include_in_schema=False)
+def protected_studio_embed_js(js_name: str, request: Request, db: Session = Depends(get_db)):
+    """Require authenticated session for ALL studio workbench JS bundles (anti-cloning)."""
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", js_name or ""):
+        raise HTTPException(status_code=404, detail="Not Found")
     if not resolve_page_session(request, db):
         raise HTTPException(status_code=404, detail="Not Found")
-    js_path = settings.root_path / "assets" / "sofa-studio-embed.js"
-    if not js_path.is_file():
+    assets_root = (settings.root_path / "assets").resolve()
+    js_path = (assets_root / f"{js_name}.js").resolve()
+    if assets_root not in js_path.parents or not js_path.is_file():
         raise HTTPException(status_code=404, detail="Not Found")
     return FileResponse(str(js_path), media_type="application/javascript; charset=utf-8", headers=NO_CACHE_HEADERS)
 

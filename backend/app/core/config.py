@@ -50,6 +50,16 @@ class Settings(BaseSettings):
     HAOMAO_API_KEY: str = ""
     HAOMAO_BASE_URL: str = "https://haomao.pro"
 
+    # Sand AI (sand.ai): Ark-compatible video route, currently MAGI-2 @1080p.
+    # Opt-in only — nothing binds to it until a tool row is selected explicitly.
+    SAND_API_KEY: str = ""
+    SAND_BASE_URL: str = "https://api.sand.ai/compatible/ark"
+    SAND_PRICE_CNY_PER_SECOND: float = 0.57
+    # 实时任务：worker 内短请求轮询的间隔（秒），与方舟/影跃共用同一节奏。
+    SAND_POLL_SECONDS: int = 15
+    # 离线批次：不占 worker，由 Celery beat 定时同步；<=0 表示关闭自动同步。
+    SAND_BATCH_POLL_SECONDS: int = 1800
+
     DASHSCOPE_API_KEY: str = ""
     DASHSCOPE_API_BASE_URL: str = "https://ws-n4t6m8fpabxep4qm.cn-beijing.maas.aliyuncs.com/api/v1"
 

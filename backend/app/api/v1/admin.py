@@ -5,6 +5,7 @@ import csv
 import io
 import uuid
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -40,6 +41,7 @@ from app.models.entities import (
     Organization,
     PipelineBinding,
     PlatformConfig,
+    Product,
     Role,
     Task,
     TaskStep,
@@ -128,6 +130,9 @@ def admin_overview(
         users = db.scalars(select(User)).all()
         tasks = db.scalars(select(Task)).all()
         videos_count = db.scalar(select(func.count(VideoRecord.id))) or 0
+        assets_count = db.scalar(select(func.count(Asset.id)).where(Asset.category != "poster")) or 0
+        products_count = db.scalar(select(func.count(Product.id))) or 0
+        total_storage_bytes = db.scalar(select(func.coalesce(func.sum(Asset.size_bytes), 0)).where(Asset.category != "poster")) or 0
         recent_audits = db.scalars(select(AuditLog).order_by(AuditLog.created_at.desc()).limit(8)).all()
         orgs = db.scalars(select(Organization)).all()
         tools = db.scalars(select(ModelTool)).all()
@@ -147,6 +152,9 @@ def admin_overview(
         users = db.scalars(select(User).where(User.org_id == oid)).all()
         tasks = db.scalars(select(Task).where(Task.org_id == oid)).all()
         videos_count = db.scalar(select(func.count(VideoRecord.id)).where(VideoRecord.org_id == oid)) or 0
+        assets_count = db.scalar(select(func.count(Asset.id)).where(Asset.org_id == oid, Asset.category != "poster")) or 0
+        products_count = db.scalar(select(func.count(Product.id)).where(Product.org_id == oid)) or 0
+        total_storage_bytes = db.scalar(select(func.coalesce(func.sum(Asset.size_bytes), 0)).where(Asset.org_id == oid, Asset.category != "poster")) or 0
         recent_audits = db.scalars(select(AuditLog).where(AuditLog.org_id == oid).order_by(AuditLog.created_at.desc()).limit(8)).all()
         orgs = [org] if org else []
         tools = []
@@ -197,6 +205,10 @@ def admin_overview(
             "success_rate": round((done_tasks / max(1, done_tasks + failed_tasks)) * 100, 1) if (done_tasks + failed_tasks) else 100.0,
             "total_cost_yuan": total_cost_yuan,
             "videos_count": videos_count,
+            "assets_count": int(assets_count),
+            "products_count": int(products_count),
+            "total_storage_mb": round(int(total_storage_bytes) / (1024 * 1024), 2),
+            "design_tasks_count": sum(1 for t in tasks if t.pipeline_type in {"design_product_set", "design_aplus"}),
             "enabled_tools": enabled_tools,
             "total_tools": len(tools),
             "live_modules": live_mods,
@@ -280,7 +292,23 @@ def list_organizations(
 
     user_counts = dict(db.execute(select(User.org_id, func.count(User.id)).group_by(User.org_id)).all())
     task_counts = dict(db.execute(select(Task.org_id, func.count(Task.id)).group_by(Task.org_id)).all())
+    design_counts = dict(
+        db.execute(
+            select(Task.org_id, func.count(Task.id))
+            .where(Task.pipeline_type.in_(["design_product_set", "design_aplus"]))
+            .group_by(Task.org_id)
+        ).all()
+    )
     vid_counts = dict(db.execute(select(VideoRecord.org_id, func.count(VideoRecord.id)).group_by(VideoRecord.org_id)).all())
+    asset_stats = {
+        oid: (int(cnt or 0), int(sz or 0))
+        for oid, cnt, sz in db.execute(
+            select(Asset.org_id, func.count(Asset.id), func.coalesce(func.sum(Asset.size_bytes), 0))
+            .where(Asset.category != "poster")
+            .group_by(Asset.org_id)
+        ).all()
+    }
+    prod_counts = dict(db.execute(select(Product.org_id, func.count(Product.id)).group_by(Product.org_id)).all())
     owner_ids = [o.owner_user_id for o in orgs if o.owner_user_id]
     owners = {u.id: u for u in db.scalars(select(User).where(User.id.in_(owner_ids))).all()} if owner_ids else {}
 
@@ -298,7 +326,11 @@ def list_organizations(
                 "member_count": int(user_counts.get(o.id, 0)),
                 "max_members": int(o.max_members or 1),
                 "task_count": int(task_counts.get(o.id, 0)),
+                "design_task_count": int(design_counts.get(o.id, 0)),
                 "video_count": int(vid_counts.get(o.id, 0)),
+                "asset_count": asset_stats.get(o.id, (0, 0))[0],
+                "storage_mb": round(asset_stats.get(o.id, (0, 0))[1] / (1024 * 1024), 2),
+                "product_count": int(prod_counts.get(o.id, 0)),
                 "monthly_quota_credits": int(o.monthly_quota_credits or 0),
                 "used_credits": int(o.used_credits or 0),
                 "status": o.status,
@@ -913,20 +945,24 @@ class RoleIn(BaseModel):
 @router.get("/users")
 def list_users(
     org_id: str | None = None,
+    org_type: str | None = None,
     ctx: tuple[User, Role | None] = Depends(require_org_or_platform_admin),
     db: Session = Depends(get_db),
 ):
     actor, actor_role = ctx
     is_super = is_platform_admin(actor, actor_role)
+    org_map = {o.id: o for o in db.scalars(select(Organization)).all()}
     stmt = select(User).order_by(User.created_at.asc())
     if is_super:
         if org_id and org_id != "all":
             stmt = stmt.where(User.org_id == org_id)
+        if org_type and org_type != "all":
+            matching_oids = [oid for oid, o in org_map.items() if o.org_type == org_type]
+            stmt = stmt.where(User.org_id.in_(matching_oids or ["__none__"]))
     else:
         stmt = stmt.where(User.org_id == actor.org_id)
 
     rows = db.scalars(stmt).all()
-    org_map = {o.id: o for o in db.scalars(select(Organization)).all()}
     return {
         "items": [
             {
@@ -1166,23 +1202,39 @@ def delete_role(
 def list_audit_logs(
     module: str | None = None,
     org_id: str | None = None,
+    org_type: str | None = None,
     limit: int = 100,
     ctx: tuple[User, Role | None] = Depends(require_org_or_platform_admin),
     db: Session = Depends(get_db),
 ):
     actor, actor_role = ctx
     is_super = is_platform_admin(actor, actor_role)
-    stmt = select(AuditLog).order_by(AuditLog.created_at.desc()).limit(min(limit, 500))
+    org_map = {o.id: o for o in db.scalars(select(Organization)).all()}
+    stmt = select(AuditLog).order_by(AuditLog.created_at.desc())
     if not is_super:
         stmt = stmt.where(AuditLog.org_id == actor.org_id)
-    elif org_id and org_id != "all":
-        stmt = stmt.where(AuditLog.org_id == org_id)
+    else:
+        if org_id and org_id != "all":
+            stmt = stmt.where(AuditLog.org_id == org_id)
+        if org_type and org_type != "all":
+            matching_oids = [oid for oid, o in org_map.items() if o.org_type == org_type]
+            stmt = stmt.where(AuditLog.org_id.in_(matching_oids or ["__none__"]))
     if module and module != "all":
         stmt = stmt.where(AuditLog.module == module)
-    rows = db.scalars(stmt).all()
+    rows = db.scalars(stmt.limit(min(limit, 500))).all()
     return {
         "items": [
-            {"id": a.id, "org_id": a.org_id or "", "time": a.created_at.strftime("%Y-%m-%d %H:%M:%S"), "actor": a.actor, "module": a.module, "detail": a.detail, "ok": a.ok}
+            {
+                "id": a.id,
+                "org_id": a.org_id or "",
+                "org_name": org_map[a.org_id].name if a.org_id in org_map else "平台系统",
+                "org_type": org_map[a.org_id].org_type if a.org_id in org_map else "platform",
+                "time": a.created_at.strftime("%Y-%m-%d %H:%M:%S"),
+                "actor": a.actor,
+                "module": a.module,
+                "detail": a.detail,
+                "ok": a.ok,
+            }
             for a in rows
         ]
     }
@@ -1352,16 +1404,25 @@ def _build_admin_task_rows(
     db: Session,
     *,
     org_id: str | None = None,
+    org_type: str | None = None,
     status: str | None = None,
     pipeline_type: str | None = None,
     q: str | None = None,
     limit: int = 100,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    from app.api.v1.enterprise import DESIGN_PIPELINES, _extract_design_images_by_task
     from app.api.v1.tasks import _step_dto, _video_dto, compute_task_timing
+
+    all_orgs = db.scalars(select(Organization)).all()
+    org_obj_map = {o.id: o for o in all_orgs}
+    org_map = {o.id: o.name for o in all_orgs}
 
     stmt = select(Task).order_by(Task.created_at.desc())
     if org_id and org_id != "all":
         stmt = stmt.where(Task.org_id == org_id)
+    if org_type and org_type != "all":
+        matching_oids = [o.id for o in all_orgs if o.org_type == org_type]
+        stmt = stmt.where(Task.org_id.in_(matching_oids or ["__none__"]))
     if status and status != "all":
         if status == "active":
             stmt = stmt.where(Task.status.in_(["queued", "running"]))
@@ -1371,7 +1432,6 @@ def _build_admin_task_rows(
         stmt = stmt.where(Task.pipeline_type == pipeline_type)
     tasks = db.scalars(stmt.limit(max(1, min(300, limit)))).all()
 
-    org_map = {o.id: o.name for o in db.scalars(select(Organization)).all()}
     user_map = {u.id: (u.name, u.email) for u in db.scalars(select(User)).all()}
 
     if q and q.strip():
@@ -1397,6 +1457,8 @@ def _build_admin_task_rows(
         for v in db.scalars(select(VideoRecord).where(VideoRecord.task_id.in_(task_ids)).order_by(VideoRecord.created_at.desc())).all():
             if v.task_id and v.task_id not in vid_by_task:
                 vid_by_task[v.task_id] = v
+    design_tids = [t.id for t in tasks if t.pipeline_type in DESIGN_PIPELINES]
+    design_imgs_by_task = _extract_design_images_by_task(db, design_tids)
 
     items: list[dict[str, Any]] = []
     done_totals: list[float] = []
@@ -1457,12 +1519,15 @@ def _build_admin_task_rows(
                 sb["costs"].append(float(s.cost_yuan or 0))
                 sb["tokens"].append(int(s.prompt_tokens or 0) + int(s.completion_tokens or 0))
 
+        d_imgs = design_imgs_by_task.get(t.id, []) if t.pipeline_type in DESIGN_PIPELINES else []
+        org_obj = org_obj_map.get(t.org_id or "")
         items.append(
             {
                 "id": t.id,
                 "name": t.name,
                 "org_id": t.org_id or "",
                 "org_name": org_map.get(t.org_id or "", "平台官方"),
+                "org_type": org_obj.org_type if org_obj else "platform",
                 "user_id": t.user_id or "",
                 "user_name": u_name,
                 "user_email": u_email,
@@ -1474,11 +1539,13 @@ def _build_admin_task_rows(
                 "batch_id": t.batch_id,
                 "spec_summary": t.spec_summary,
                 "engine_tier": t.engine_tier,
+                "credits_cost": int(t.credits_cost or 0),
                 "total_cost_yuan": float(cost_val),
                 "error_message": t.error_message,
                 "revision_summary": t.revision_summary,
                 "timing": timing,
                 "steps": step_dtos,
+                "design_images": d_imgs,
                 "video": _video_dto(vid, is_platform=True) if vid else None,
                 "created_at": t.created_at.strftime("%Y-%m-%d %H:%M:%S") if t.created_at else "",
                 "completed_at": t.completed_at.strftime("%Y-%m-%d %H:%M:%S") if t.completed_at else "",
@@ -1545,6 +1612,7 @@ def _build_admin_task_rows(
 @router.get("/tasks")
 def admin_list_tasks(
     org_id: str | None = None,
+    org_type: str | None = None,
     status: str | None = None,
     pipeline_type: str | None = None,
     q: str | None = None,
@@ -1552,9 +1620,9 @@ def admin_list_tasks(
     _ctx: tuple[User, Role | None] = Depends(require_platform_admin),
     db: Session = Depends(get_db),
 ):
-    """Super-admin global task monitoring, step latency profiling & bottleneck analytics."""
+    """Super-admin global task monitoring across ALL ToB enterprises & ToC personal users."""
     items, perf_summary = _build_admin_task_rows(
-        db, org_id=org_id, status=status, pipeline_type=pipeline_type, q=q, limit=limit
+        db, org_id=org_id, org_type=org_type, status=status, pipeline_type=pipeline_type, q=q, limit=limit
     )
     return {"items": items, "perf_summary": perf_summary}
 
@@ -1624,4 +1692,443 @@ def admin_get_task_steps(
         "status": t.status,
         "timing": timing,
         "steps": [_step_dto(r, include_contracts=True, step_timing=step_timing.get(r.id), is_platform=True) for r in rows],
+    }
+
+
+# ==============================================================================
+# Global Multi-Tenant Assets & Content Oversight (All ToB Enterprises & ToC Users)
+# ==============================================================================
+@router.get("/assets")
+def admin_list_global_assets(
+    org_type: str | None = None,
+    org_id: str | None = None,
+    kind: str | None = None,
+    q: str | None = None,
+    limit: int = 150,
+    _ctx: tuple[User, Role | None] = Depends(require_platform_admin),
+    db: Session = Depends(get_db),
+):
+    """Platform super-admin God's-eye asset & SKU audit across every enterprise and personal workspace."""
+    orgs = db.scalars(select(Organization)).all()
+    org_map = {o.id: o for o in orgs}
+    users = db.scalars(select(User)).all()
+    user_map = {u.id: (u.name, u.email) for u in users}
+
+    all_assets = db.scalars(
+        select(Asset).where(Asset.category != "poster").order_by(Asset.created_at.desc())
+    ).all()
+    all_products = db.scalars(select(Product).order_by(Product.updated_at.desc())).all()
+
+    total_bytes = sum(int(a.size_bytes or 0) for a in all_assets)
+    ent_cnt = sum(1 for a in all_assets if (org_map.get(a.org_id or "") and org_map[a.org_id].org_type == "enterprise"))
+    per_cnt = sum(1 for a in all_assets if (org_map.get(a.org_id or "") and org_map[a.org_id].org_type == "personal"))
+    plat_cnt = len(all_assets) - ent_cnt - per_cnt
+
+    def _matches_tenant(target_oid: str | None) -> bool:
+        if org_id and org_id != "all" and target_oid != org_id:
+            return False
+        if org_type and org_type != "all":
+            o = org_map.get(target_oid or "")
+            ot = o.org_type if o else "platform"
+            if ot != org_type:
+                return False
+        return True
+
+    filtered_assets = [a for a in all_assets if _matches_tenant(a.org_id)]
+    filtered_products = [p for p in all_products if _matches_tenant(p.org_id)]
+
+    if kind and kind not in {"all", "product"}:
+        filtered_assets = [a for a in filtered_assets if a.kind == kind]
+    if q and q.strip():
+        needle = q.strip().lower()
+        filtered_assets = [
+            a for a in filtered_assets
+            if needle in f"{a.id} {a.title} {a.filename} {a.category} {(org_map.get(a.org_id or '').name if a.org_id in org_map else '')} {' '.join(user_map.get(a.created_by or '', ('', '')))}".lower()
+        ]
+        filtered_products = [
+            p for p in filtered_products
+            if needle in f"{p.id} {p.name} {p.category} {(org_map.get(p.org_id or '').name if p.org_id in org_map else '')} {' '.join(user_map.get(p.created_by or '', ('', '')))}".lower()
+        ]
+
+    asset_dtos = []
+    for a in filtered_assets[: max(1, min(300, limit))]:
+        o = org_map.get(a.org_id or "")
+        u_name, u_email = user_map.get(a.created_by or "", ("", ""))
+        asset_dtos.append(
+            {
+                "id": a.id,
+                "org_id": a.org_id or "",
+                "org_name": o.name if o else "官方公共资产",
+                "org_type": o.org_type if o else "platform",
+                "created_by": a.created_by or "",
+                "creator_name": u_name or ("平台内置" if a.org_id is None else ""),
+                "creator_email": u_email,
+                "kind": a.kind,
+                "title": a.title or a.filename,
+                "filename": a.filename,
+                "category": a.category or "general",
+                "size_bytes": int(a.size_bytes or 0),
+                "size_mb": round((a.size_bytes or 0) / (1024 * 1024), 2),
+                "width": a.width or 0,
+                "height": a.height or 0,
+                "source_type": a.source_type or "upload",
+                "sync_status": a.sync_status or "local_only",
+                "url": f"/api/v1/assets/{a.id}/content",
+                "poster_url": f"/api/v1/assets/{a.poster_asset_id}/content" if a.poster_asset_id else "",
+                "created_at": a.created_at.strftime("%Y-%m-%d %H:%M") if a.created_at else "",
+            }
+        )
+
+    prod_dtos = []
+    for p in filtered_products[:100]:
+        o = org_map.get(p.org_id or "")
+        u_name, u_email = user_map.get(p.created_by or "", ("", ""))
+        first_img = (p.image_asset_ids or [None])[0]
+        prod_dtos.append(
+            {
+                "id": p.id,
+                "org_id": p.org_id or "",
+                "org_name": o.name if o else "官方平台",
+                "org_type": o.org_type if o else "platform",
+                "created_by": p.created_by or "",
+                "creator_name": u_name,
+                "creator_email": u_email,
+                "name": p.name,
+                "category": p.category,
+                "market": p.market,
+                "image_count": len(p.image_asset_ids or []),
+                "cover_url": f"/api/v1/assets/{first_img}/content" if first_img else "",
+                "created_at": p.created_at.strftime("%Y-%m-%d %H:%M") if p.created_at else "",
+            }
+        )
+
+    return {
+        "summary": {
+            "total_assets": len(all_assets),
+            "total_products": len(all_products),
+            "total_size_mb": round(total_bytes / (1024 * 1024), 2),
+            "enterprise_assets": ent_cnt,
+            "personal_assets": per_cnt,
+            "platform_assets": plat_cnt,
+        },
+        "assets": asset_dtos,
+        "products": prod_dtos,
+    }
+
+
+@router.delete("/assets/{asset_id}")
+def admin_delete_global_asset(
+    asset_id: str,
+    ctx: tuple[User, Role | None] = Depends(require_platform_admin),
+    db: Session = Depends(get_db),
+):
+    actor, _ = ctx
+    a = db.get(Asset, asset_id)
+    if not a:
+        raise HTTPException(status_code=404, detail="素材不存在")
+    fp = a.file_path
+    poster_id = a.poster_asset_id
+    oid = a.org_id
+    label = a.title or a.filename
+    db.delete(a)
+    _log(db, actor.name, "平台资产审计", f"下架清理全平台素材「{label}」（{asset_id}，租户={oid or 'official'}）", org_id=oid)
+    db.commit()
+    still_used_assets = db.scalar(select(func.count(Asset.id)).where(Asset.file_path == fp)) or 0
+    still_used_videos = db.scalar(select(func.count(VideoRecord.id)).where(VideoRecord.file_path == fp)) or 0
+    if still_used_assets == 0 and still_used_videos == 0 and fp and Path(fp).is_file():
+        try:
+            Path(fp).unlink(missing_ok=True)
+        except Exception:
+            pass
+    if poster_id:
+        poster_ref_assets = db.scalar(select(func.count(Asset.id)).where(Asset.poster_asset_id == poster_id)) or 0
+        poster_ref_videos = db.scalar(select(func.count(VideoRecord.id)).where(VideoRecord.poster_asset_id == poster_id)) or 0
+        poster = db.get(Asset, poster_id) if (poster_ref_assets == 0 and poster_ref_videos == 0) else None
+        if poster and poster.category == "poster":
+            pp = poster.file_path
+            db.delete(poster)
+            db.commit()
+            pp_used = (
+                (db.scalar(select(func.count(Asset.id)).where(Asset.file_path == pp)) or 0)
+                + (db.scalar(select(func.count(VideoRecord.id)).where(VideoRecord.file_path == pp)) or 0)
+            )
+            if pp_used == 0 and pp and Path(pp).is_file():
+                try:
+                    Path(pp).unlink(missing_ok=True)
+                except Exception:
+                    pass
+    return {"ok": True, "id": asset_id}
+
+
+# ==============================================================================
+# Global Multi-Tenant Finished Videos Management & Safe Deletion (Super Admin)
+# ==============================================================================
+class AdminVideoBatchDeleteIn(BaseModel):
+    video_ids: list[str] = Field(..., min_length=1, max_length=100)
+
+
+def _safe_unlink_generated_file(file_path: str | None) -> tuple[bool, int]:
+    """Unlink a local generated media file and return (deleted, freed_bytes)."""
+    if not file_path:
+        return False, 0
+    fp_str = str(file_path)
+    if "/.agents/" in fp_str or "/builtin/" in fp_str:
+        return False, 0
+    p = Path(fp_str)
+    if not p.is_file():
+        return False, 0
+    try:
+        sz = p.stat().st_size
+    except Exception:
+        sz = 0
+    try:
+        p.unlink(missing_ok=True)
+        return True, sz
+    except Exception:
+        return False, 0
+
+
+def _delete_video_record_safely(
+    db: Session,
+    v: VideoRecord,
+    actor: User,
+    *,
+    audit_module: str = "平台视频管理",
+) -> dict[str, Any]:
+    """Delete a VideoRecord, unlink Task.final_video_id, and reclaim disk files only when unreferenced."""
+    vid_id = v.id
+    vid_name = v.name or vid_id
+    oid = v.org_id
+    fp = v.file_path
+    poster_id = v.poster_asset_id
+
+    linked_tasks = db.scalars(select(Task).where(Task.final_video_id == vid_id)).all()
+    for t in linked_tasks:
+        t.final_video_id = None
+
+    db.delete(v)
+    db.flush()
+
+    freed_bytes = 0
+    file_deleted = False
+    if fp:
+        rem_vids = db.scalar(select(func.count(VideoRecord.id)).where(VideoRecord.file_path == fp)) or 0
+        rem_assets = db.scalar(select(func.count(Asset.id)).where(Asset.file_path == fp)) or 0
+        if rem_vids == 0 and rem_assets == 0:
+            file_deleted, sz = _safe_unlink_generated_file(fp)
+            freed_bytes += sz
+
+    if poster_id:
+        rem_pv = db.scalar(select(func.count(VideoRecord.id)).where(VideoRecord.poster_asset_id == poster_id)) or 0
+        rem_pa = db.scalar(select(func.count(Asset.id)).where(Asset.poster_asset_id == poster_id)) or 0
+        if rem_pv == 0 and rem_pa == 0:
+            poster = db.get(Asset, poster_id)
+            if poster and poster.category == "poster":
+                pp = poster.file_path
+                db.delete(poster)
+                db.flush()
+                if pp:
+                    pp_used = (
+                        (db.scalar(select(func.count(Asset.id)).where(Asset.file_path == pp)) or 0)
+                        + (db.scalar(select(func.count(VideoRecord.id)).where(VideoRecord.file_path == pp)) or 0)
+                    )
+                    if pp_used == 0:
+                        _, psz = _safe_unlink_generated_file(pp)
+                        freed_bytes += psz
+
+    disk_note = f"释放 {round(freed_bytes / (1024 * 1024), 2)} MB" if file_deleted else "保留共享/缺失磁盘文件"
+    _log(
+        db,
+        actor.name,
+        audit_module,
+        f"删除成品视频「{vid_name}」（{vid_id}，租户={oid or 'official'}，{disk_note}）",
+        meta={"video_id": vid_id, "freed_bytes": freed_bytes, "file_deleted": file_deleted},
+        org_id=oid,
+    )
+    return {
+        "id": vid_id,
+        "name": vid_name,
+        "freed_bytes": freed_bytes,
+        "file_deleted": file_deleted,
+    }
+
+
+@router.get("/videos")
+def admin_list_global_videos(
+    org_type: str | None = None,
+    org_id: str | None = None,
+    pipeline_type: str | None = None,
+    starred_only: bool = False,
+    q: str | None = None,
+    limit: int = 200,
+    _ctx: tuple[User, Role | None] = Depends(require_platform_admin),
+    db: Session = Depends(get_db),
+):
+    """Platform super-admin global finished-video governance across all ToB enterprises & ToC users."""
+    orgs = db.scalars(select(Organization)).all()
+    org_map = {o.id: o for o in orgs}
+    users = db.scalars(select(User)).all()
+    user_map = {u.id: (u.name, u.email) for u in users}
+
+    all_videos = db.scalars(select(VideoRecord).order_by(VideoRecord.created_at.desc())).all()
+    task_ids = [v.task_id for v in all_videos if v.task_id and not v.created_by]
+    task_owner_map: dict[str, str | None] = {}
+    if task_ids:
+        for tid, uid in db.execute(select(Task.id, Task.user_id).where(Task.id.in_(task_ids))).all():
+            task_owner_map[tid] = uid
+
+    total_bytes = sum(int(v.size_bytes or 0) for v in all_videos)
+    ent_cnt = sum(1 for v in all_videos if (org_map.get(v.org_id or "") and org_map[v.org_id].org_type == "enterprise"))
+    per_cnt = sum(1 for v in all_videos if (org_map.get(v.org_id or "") and org_map[v.org_id].org_type == "personal"))
+    plat_cnt = len(all_videos) - ent_cnt - per_cnt
+    viral_cnt = sum(1 for v in all_videos if v.starred)
+
+    def _matches_tenant(target_oid: str | None) -> bool:
+        if org_id and org_id != "all" and target_oid != org_id:
+            return False
+        if org_type and org_type != "all":
+            o = org_map.get(target_oid or "")
+            ot = o.org_type if o else "platform"
+            if ot != org_type:
+                return False
+        return True
+
+    filtered = [v for v in all_videos if _matches_tenant(v.org_id)]
+    if pipeline_type and pipeline_type != "all":
+        filtered = [v for v in filtered if v.pipeline_type == pipeline_type]
+    if starred_only:
+        filtered = [v for v in filtered if v.starred]
+    if q and q.strip():
+        needle = q.strip().lower()
+        filtered = [
+            v
+            for v in filtered
+            if needle
+            in (
+                f"{v.id} {v.task_id or ''} {v.name} {v.pipeline_type} {v.mode_label} {v.spec_summary} "
+                f"{(org_map.get(v.org_id or '').name if v.org_id in org_map else '')} "
+                f"{' '.join(user_map.get(v.created_by or task_owner_map.get(v.task_id or '') or '', ('', '')))}"
+            ).lower()
+        ]
+
+    filtered_bytes = sum(int(v.size_bytes or 0) for v in filtered)
+    capped = filtered[: max(1, min(500, limit))]
+    items: list[dict[str, Any]] = []
+    for v in capped:
+        o = org_map.get(v.org_id or "")
+        eff_uid = v.created_by or task_owner_map.get(v.task_id or "")
+        u_name, u_email = user_map.get(eff_uid or "", ("", ""))
+        p_obj = Path(v.file_path) if v.file_path else None
+        file_exists = bool(p_obj and p_obj.is_file())
+        size_b = int(v.size_bytes or 0)
+        if size_b <= 0 and file_exists and p_obj is not None:
+            try:
+                size_b = p_obj.stat().st_size
+            except Exception:
+                size_b = 0
+        items.append(
+            {
+                "id": v.id,
+                "task_id": v.task_id or "",
+                "org_id": v.org_id or "",
+                "org_name": o.name if o else "官方平台",
+                "org_type": o.org_type if o else "platform",
+                "created_by": eff_uid or "",
+                "creator_name": u_name or ("官方账号" if not v.org_id else ""),
+                "creator_email": u_email,
+                "name": v.name,
+                "pipeline_type": v.pipeline_type,
+                "mode_label": v.mode_label,
+                "spec_summary": v.spec_summary,
+                "version": int(v.version or 1),
+                "starred": bool(v.starred),
+                "publish_status": v.publish_status or "ready",
+                "note": v.note or "",
+                "size_bytes": size_b,
+                "size_mb": round(size_b / (1024 * 1024), 2),
+                "duration_ms": int(v.duration_ms or 0),
+                "duration_sec": round((v.duration_ms or 0) / 1000.0, 1) if v.duration_ms else 0.0,
+                "width": int(v.width or 0),
+                "height": int(v.height or 0),
+                "model_used": v.model_used or "",
+                "total_cost_yuan": float(v.total_cost_yuan or 0),
+                "file_exists": file_exists,
+                "url": f"/api/v1/videos/{v.id}/content",
+                "poster_url": f"/api/v1/assets/{v.poster_asset_id}/content" if v.poster_asset_id else "",
+                "created_at": v.created_at.strftime("%Y-%m-%d %H:%M") if v.created_at else "",
+            }
+        )
+
+    return {
+        "summary": {
+            "total_videos": len(all_videos),
+            "total_size_mb": round(total_bytes / (1024 * 1024), 2),
+            "enterprise_videos": ent_cnt,
+            "personal_videos": per_cnt,
+            "platform_videos": plat_cnt,
+            "viral_videos": viral_cnt,
+            "filtered_count": len(filtered),
+            "filtered_size_mb": round(filtered_bytes / (1024 * 1024), 2),
+        },
+        "items": items,
+    }
+
+
+@router.delete("/videos/{video_id}")
+def admin_delete_global_video(
+    video_id: str,
+    ctx: tuple[User, Role | None] = Depends(require_platform_admin),
+    db: Session = Depends(get_db),
+):
+    """Super-admin permanent deletion of a finished video across any tenant."""
+    actor, _ = ctx
+    v = db.get(VideoRecord, video_id)
+    if not v:
+        raise HTTPException(status_code=404, detail="视频不存在")
+    res = _delete_video_record_safely(db, v, actor)
+    db.commit()
+    return {
+        "ok": True,
+        "id": res["id"],
+        "name": res["name"],
+        "freed_bytes": res["freed_bytes"],
+        "freed_mb": round(res["freed_bytes"] / (1024 * 1024), 2),
+        "file_deleted": res["file_deleted"],
+    }
+
+
+@router.post("/videos/batch-delete")
+def admin_batch_delete_global_videos(
+    body: AdminVideoBatchDeleteIn,
+    ctx: tuple[User, Role | None] = Depends(require_platform_admin),
+    db: Session = Depends(get_db),
+):
+    """Super-admin batch deletion of finished videos across tenants."""
+    actor, _ = ctx
+    seen: set[str] = set()
+    deleted_ids: list[str] = []
+    not_found_ids: list[str] = []
+    total_freed = 0
+    for raw_id in body.video_ids:
+        vid_id = (raw_id or "").strip()
+        if not vid_id or vid_id in seen:
+            continue
+        seen.add(vid_id)
+        v = db.get(VideoRecord, vid_id)
+        if not v:
+            not_found_ids.append(vid_id)
+            continue
+        res = _delete_video_record_safely(db, v, actor)
+        deleted_ids.append(vid_id)
+        total_freed += int(res["freed_bytes"] or 0)
+    if not deleted_ids:
+        raise HTTPException(status_code=404, detail="未找到可删除的视频记录")
+    db.commit()
+    return {
+        "ok": True,
+        "deleted_count": len(deleted_ids),
+        "deleted_ids": deleted_ids,
+        "not_found_ids": not_found_ids,
+        "freed_bytes": total_freed,
+        "freed_mb": round(total_freed / (1024 * 1024), 2),
     }

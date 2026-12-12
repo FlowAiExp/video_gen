@@ -17,6 +17,12 @@ celery_app = Celery(
 
 default_exchange = Exchange("flowai", type="direct")
 
+def _sand_batch_seconds() -> float:
+    """Batch reconcile interval; non-positive parks it at once a day (effectively off)."""
+    value = int(s.SAND_BATCH_POLL_SECONDS or 0)
+    return float(max(60, value)) if value > 0 else 86400.0
+
+
 def _sync_seconds() -> float:
     """Catalog refresh interval; a non-positive setting parks it at once a day."""
     value = int(s.YY_MODEL_SYNC_SECONDS or 0)
@@ -50,6 +56,7 @@ celery_app.conf.update(
         "flowai.step.render": {"queue": "render_queue", "routing_key": "render_queue"},
         "flowai.maintenance.sync_yy_plaza": {"queue": "llm_queue", "routing_key": "llm_queue"},
         "flowai.maintenance.recover_stalled": {"queue": "llm_queue", "routing_key": "llm_queue"},
+        "flowai.maintenance.sync_sand_batches": {"queue": "llm_queue", "routing_key": "llm_queue"},
     },
     beat_schedule={
         "sync-yy-model-catalog": {
@@ -61,6 +68,12 @@ celery_app.conf.update(
         "recover-stalled-tasks-every-10m": {
             "task": "flowai.maintenance.recover_stalled",
             "schedule": 600.0,
+        },
+        "sync-sand-batches": {
+            "task": "flowai.maintenance.sync_sand_batches",
+            # Offline batches have no SLA; 2h keeps the platform quiet while still
+            # resolving finished manifests the same day. Set <=0 to disable.
+            "schedule": _sand_batch_seconds(),
         },
     },
 )

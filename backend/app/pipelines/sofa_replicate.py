@@ -243,6 +243,92 @@ SOFA_VIRAL_BLUEPRINTS: dict[str, dict[str, Any]] = {
     },
 }
 
+# Universal Cross-Border Viral Blueprints (used by generic `video_replicate` when user picks a built-in template)
+GENERIC_VIRAL_BLUEPRINTS: dict[str, dict[str, Any]] = {
+    "bp_gen_pain_proof": {
+        "id": "bp_gen_pain_proof",
+        "name": "痛点反差实测",
+        "tag": "全品类通杀",
+        "hook_formula": "0–3s 强痛点反差抓停 → 直观实测验证 → 核心材质/结构特写 → 场景收尾促单",
+        "default_duration": 15,
+        "notes": (
+            "0.0-3.2s 镜头1(macro_proof 痛点反差开场)：近景高反差展示日常痛点瞬间被目标商品轻松解决的直观结果（最强前3秒视觉止滑钩子）；"
+            "3.2-7.5s 镜头2(human_interaction 实操验证)：自然单手或双手上镜实测目标商品核心功能与真实物理反馈；"
+            "7.5-11.5s 镜头3(macro_proof 品质细节特写)：慢推微距突出工艺质感、核心配料/材质或精致细节建立信任；"
+            "11.5-15.0s 镜头4(space_dolly 氛围促单)：完整商品置于最契合该品类的真实商业生活场景中，干净稳态收尾引导下单。"
+        ),
+    },
+    "bp_gen_unbox_closeup": {
+        "id": "bp_gen_unbox_closeup",
+        "name": "开箱质感特写",
+        "tag": "食品 / 美妆 / 礼盒",
+        "hook_formula": "0–3s 高颜值开箱/拆封高光 → 质地与细节微距 → 真实使用享受 → 礼遇促单",
+        "default_duration": 15,
+        "notes": (
+            "0.0-3.5s 镜头1(human_interaction 质感开箱)：自然光线桌面场景下优雅展示/打开商品主外观，第一眼建立高级感；"
+            "3.5-7.5s 镜头2(macro_proof 质地微距)：特写拉近展示商品核心质地、色泽、光泽或精工细节（零变形锁死原外观）；"
+            "7.5-11.5s 镜头3(human_interaction 真实体验)：人物自然享用、涂抹或上手使用，传递轻松愉悦的真实满足感；"
+            "11.5-15.0s 镜头4(space_dolly 品牌定格)：商品主体稳态定格搭配自然光影氛围与简洁行动号召。"
+        ),
+    },
+    "bp_gen_before_after": {
+        "id": "bp_gen_before_after",
+        "name": "效果前后对比",
+        "tag": "个护 / 3C / 日用",
+        "hook_formula": "0–3s 直观效果对比反差 → 关键原理与细节 → 真实体验反馈 → 立即下单",
+        "default_duration": 15,
+        "notes": (
+            "0.0-3.2s 镜头1(macro_proof 结果先行)：先呈现使用后的清爽/高效/高颜值完成态与细节对比，瞬间抓住目标买家；"
+            "3.2-7.5s 镜头2(macro_proof 核心卖点拆解)：特写镜头围绕商品关键结构、接口、质地或材质做清晰展示；"
+            "7.5-11.5s 镜头3(human_interaction 日常场景实拍)：真实自然的使用互动镜头，证明操作省心易用；"
+            "11.5-15.0s 镜头4(space_dolly 转化收尾)：整洁商业场景全景展示商品与核心卖点总结。"
+        ),
+    },
+    "bp_gen_lifestyle_ugc": {
+        "id": "bp_gen_lifestyle_ugc",
+        "name": "真实生活种草",
+        "tag": "UGC 原生感",
+        "hook_formula": "0–3s 随手生活化开场 → 自然上手互动体验 → 核心卖点沉浸展示 → 温和种草",
+        "default_duration": 15,
+        "notes": (
+            "0.0-3.5s 镜头1(ugc_talking 生活开场)：贴近真实买家的自然日常光线与视角，毫无硬广感地引出目标商品；"
+            "3.5-7.5s 镜头2(human_interaction 上手互动)：真实手持、轻触或日常使用演示，突出好用与贴心设计；"
+            "7.5-11.5s 镜头3(macro_proof 细节背书)：近景展现扎实做工、真材实料与细节品质；"
+            "11.5-15.0s 镜头4(space_dolly 种草收尾)：自然生活场景里的美好瞬间定格，引导点击了解。"
+        ),
+    },
+}
+
+# Universal TikTok Hook Remix Variants (non-sofa)
+GENERIC_HOOK_VARIANTS: list[tuple[str, str]] = [
+    ("痛点反差开头", "前 3 秒用目标品类最戳痛点的强烈使用前后反差或直击提问瞬间留住手指"),
+    ("质感微距高光开头", "前 3 秒直接给商品最有诱惑力的材质、光泽、质地或开箱微距高光镜头"),
+    ("实测结果前置开头", "前 3 秒把最终高光使用效果前置呈现，立刻建立真实可信的购买欲望"),
+]
+
+# Category-Agnostic Human Presence Rules (ZERO sofa/backrest/cushion bias!)
+GENERIC_HUMAN_PRESENCE_RULES: dict[str, str] = {
+    "auto_match_ref": (
+        "Dynamically match the reference video's talent presence: if the reference video features a person demonstrating/using/speaking, "
+        "feature a fresh natural local resident (distinct original face for copyright safety); if hands-only, use clean hands-only interaction; "
+        "if pure product showcase, zero humans."
+    ),
+    "hands_only": (
+        "Hands-only tactile product interaction ONLY (camera framed tightly on hands + target product; NEVER depict disembodied torsos "
+        "or awkward cropped heads; use one single hand or one left + one right hand of the same person entering naturally from frame edges "
+        "with physically accurate grip, pouring, unboxing, applying, or tactile contact)."
+    ),
+    "local_talent": (
+        "Consistent natural local resident matching the target region's demographics in tasteful cohesive attire contrasting cleanly with the product "
+        "across ALL shots (fresh original face — NEVER clone the reference video's exact face). Keep full face and upper body naturally framed "
+        "during personal demonstration, tasting, skincare application, or lifestyle usage. Only move lips when explicitly speaking on camera."
+    ),
+    "none": (
+        "Pure editorial commercial product cinematography with zero humans — ultra-clean studio or natural lifestyle film with smooth single-axis "
+        "camera motion and authentic micro-physics (natural daylight reflections, liquid sheen, gentle steam, fabric drape, crisp texture)."
+    ),
+}
+
 # Sofa-specific TikTok Hook Remix Variants
 SOFA_HOOK_VARIANTS: list[tuple[str, str]] = [
     ("泼污防抓强反差开头", "前 3 秒用浅色沙发泼咖啡/红酒水珠滚落并一纸擦净的极强视觉反差留住手指"),
@@ -337,6 +423,53 @@ REP_STEP0_PROMPT = """你是全球顶级的跨境电商短视频「商业编导�
   ]
 }
 """
+
+GENERIC_REP_STEP1_PROMPT = """你是全球跨境电商全品类视觉总监 + AI 视频防穿帮结构分析师（覆盖食品保健、美妆个护、3C 数码、厨卫小家电、服装配饰、家居日用、母婴宠物、户外轻奢等所有品类）。
+结合上传的目标商品多角度实物图、场景策略（`scene_strategy`: `follow_ref_vibe` 复刻原片氛围 | `regional_localize` 按目标市场本土生活化 | `studio_clean` 极简商业影棚）及目标国家/区域市场特征，输出严谨的商品数字档案 JSON。
+
+【视觉事实第一铁律（最高优先级）】：
+1. **实物图永远覆盖冲突文字**：先仔细审视上传的所有商品图片！100% 以实物图中真实可见的商品品类、造型轮廓、包装文字位置、颜色主调、尺寸比例与配件为唯一真相，严禁脑补未出现的配件或套用不相关品类（如把小件商品硬放进客厅沙发场景）。
+2. **刚体锁定 vs 柔体/动态物理明确拆分 + 区分可见面与隐藏面**：
+   - `rigid_lock_parts`：写**正常正面/侧面/3/4 视角下真实可见**且绝不可变形增减的刚性结构（如瓶身/礼盒轮廓、机身金属按键、Logo/标签位置与配色、主色相防偏色、扣件与比例）；严禁把底面/内部隐藏细节塞进刚体锁定导致 AI 乱画或翻转商品。
+   - `deformable_physics_parts`：允许真实自然物理动态的部位（如液体倾倒与光泽流动、膏体/精华涂抹延展、热气轻烟、织物自然垂坠、弹性材质微形变等；纯刚体商品写光影高光反射与微距质感变化）。
+3. **逐图角色分拣、唯一主色锁定与脏图去污（直喂视频模型防串味核心）**：
+   - 锁定唯一主视觉款 `primary_color_version` 及最清晰的正面主体图序号 `primary_image_index`（从 1 开始）；
+   - 为每张上传图片输出 `image_roles`（角色、要保留的真实外观结构、必须剔除的污染项如电商促销字/水印/箭头/拼图边框/杂乱背景）；
+   - 若商品需要自然放置平面或承托道具（如大理石台面、原木餐桌、梳妆台、极简托盘等），在 `support_object_needed` 中明确锁定唯一台面/道具；纯手持或独立落地品留空或简述。
+4. **场景与品类 100% 契合铁律（严禁强行套用无关客厅！）**：
+   - 当 `scene_strategy == "follow_ref_vibe"` 且输入含非空 `ref_scene_vibe` 时，**忠实保留原片的自然光影、氛围质感与环境基调**，并自然适配当前商品的真实体量与合理摆放面；
+   - 当 `scene_strategy == "regional_localize"` 时，根据**当前商品真实品类 + 目标市场本土审美**设计最真实高转化的生活商业空间（如燕窝/食品用暖阳原木餐桌或精致早餐台、护肤品用晨光大理石洗漱台/梳妆台、3C 数码用极简北欧书桌、家电用现代开放式厨房台面、户外用品用自然庭院/露营光影）；
+   - 当 `scene_strategy == "studio_clean"` 时，采用极简高级商业摄影棚软光与干净中性背景。
+   - `master_scene_prompt_en` 严禁出现文字或水印。
+
+只输出单个严格 JSON 对象：
+{
+  "product_category": "beauty_skincare|food_beverage|consumer_electronics|apparel_fashion|kitchen_dining|home_living|pet_supplies|outdoor_sports|mother_baby|jewelry_watch|general_product",
+  "form_mismatch_note": "若表单文字与实物图存在偏差则写明修正说明，一致则留空",
+  "primary_image_index": 1,
+  "primary_color_version": "全片锁定的唯一商品主色与包装主视觉（严禁中途变色或换包装）",
+  "image_roles": [
+    {"index": 1, "role": "primary_product", "keep": "锁定正面轮廓、唯一主色、真实标签排版与核心比例", "exclude": "不带入促销文字、水印、尺寸线、拼图框与杂背景"}
+  ],
+  "product_identity": "基于实物图的唯一商品品类、造型、核心部件、材质与颜色精确描述（中英双语关键特征）",
+  "support_object_needed": "自然摆放台面或必备承托物（如 warm sunlit travertine vanity / natural oak dining table），独立品留空",
+  "material_and_tactile": "核心材质、表面光泽/哑光质感与真实触感描述",
+  "dimension_and_scale_anchor": "真实体量大小与手掌/环境比例锚点（防止小商品被画得过大或过小）",
+  "rigid_lock_parts": ["刚体锁死项1（精确轮廓/主色/关键部件不形变）", "刚体锁死项2"],
+  "deformable_physics_parts": ["允许真实物理动态的部位（如液体流动/膏体质地/光影反光/织物微动）"],
+  "dirty_image_isolation": ["剔除促销字与贴纸", "剔除杂背景与拼图边框"],
+  "visual_lock_rules": ["核心视觉一致性规则1", "核心视觉一致性规则2"],
+  "lighting_anchor_en": "Single consistent natural lighting direction, color temperature, and true neutral white balance",
+  "natural_setting_en": "Authentic commercial environment matching this exact product category and scene_strategy (English, rich lighting & surface detail, ZERO unrelated furniture)",
+  "master_scene_prompt_en": "Clean editorial commercial photograph placing the EXACT target product from the reference image into the exact natural_setting_en with realistic contact shadows and single soft daylight, ZERO people, ZERO hands, ZERO text, ZERO watermark",
+  "market_cultural_fit": {
+    "living_room_setting": "Mirror of natural_setting_en for unified downstream compatibility",
+    "local_pain_points": ["目标市场买家最关心的3大痛点与买点"],
+    "tone_of_voice": "地道本土口播语气与节奏风格"
+  }
+}
+"""
+
 
 REP_STEP1_PROMPT = """你是全球跨境家居与消费品视觉总监 + AI 视频防穿帮结构分析师。
 结合上传的目标商品多角度实物图、业务模式（`ready_to_ship` 成品现货 vs `made_to_order` 定制）、场景策略（`scene_strategy`: `follow_ref_vibe` 复刻原片氛围 | `regional_localize` 按目标市场本土化 | `studio_clean` 极简影棚）及目标国家人文规则，输出严谨的商品数字档案 JSON。
@@ -484,7 +617,8 @@ def _save_asset(
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_bytes(data)
     resolved_org_id = org_id
-    if resolved_org_id is None:
+    resolved_user_id: str | None = None
+    if resolved_org_id is None or resolved_user_id is None:
         from app.pipelines.contracts import get_current_task_id
 
         _tid = (meta or {}).get("task_id") if isinstance(meta, dict) else None
@@ -492,10 +626,13 @@ def _save_asset(
         if _tid:
             _t = db.get(Task, _tid)
             if _t:
-                resolved_org_id = _t.org_id
+                if resolved_org_id is None:
+                    resolved_org_id = _t.org_id
+                resolved_user_id = _t.user_id
     a = Asset(
         id=aid,
         org_id=resolved_org_id,
+        created_by=resolved_user_id,
         kind=kind,
         title=Path(filename).stem[:180],
         category=category,
@@ -748,11 +885,16 @@ def _audit_rep_script(
     return issues
 
 
-def _sanitize_rep_shots_deterministic(shots: list[dict[str, Any]], *, human_presence: str) -> None:
+def _sanitize_rep_shots_deterministic(
+    shots: list[dict[str, Any]],
+    *,
+    human_presence: str,
+    is_generic: bool = False,
+) -> None:
     """Apply safe deterministic fallbacks so high-glitch patterns never slip into paid video generation."""
     for sh in shots:
         mp = str(sh.get("video_motion_prompt") or "")
-        if human_presence == "hands_only" and _HANDS_ONLY_GLITCH_RE.search(mp):
+        if not is_generic and human_presence == "hands_only" and _HANDS_ONLY_GLITCH_RE.search(mp):
             sh["video_motion_prompt"] = (
                 "Fixed medium-close 45-degree front camera. One left hand and one right hand (two hands total of the same person) "
                 "enter naturally from the lower-front frame edges and firmly press downward into the center of the seat cushion, "
@@ -769,10 +911,12 @@ def _sanitize_rep_shots_deterministic(shots: list[dict[str, Any]], *, human_pres
             )
             sh["video_motion_prompt"] = mp
         if _RIGID_CONFLICT_RE.search(mp):
-            mp = _RIGID_CONFLICT_RE.sub(
-                "frame, tuft layout, straps and color stay rigidly locked while foam allows natural elastic compression and rebound",
-                mp,
+            replacement = (
+                "product silhouette, branding details and true color stay rigidly locked while natural materials show authentic realistic physics"
+                if is_generic
+                else "frame, tuft layout, straps and color stay rigidly locked while foam allows natural elastic compression and rebound"
             )
+            mp = _RIGID_CONFLICT_RE.sub(replacement, mp)
             sh["video_motion_prompt"] = mp
         # For local_talent visible-person shots, ensure explicit front portrait face framing so model never crops the head
         if _shot_has_visible_person(sh, human_presence) and not re.search(
@@ -831,13 +975,19 @@ def _resolve_effective_scene_setting(
     r0: dict[str, Any],
     r1: dict[str, Any],
     market_info: dict[str, Any],
+    *,
+    is_generic: bool = False,
 ) -> str:
     """Resolve authoritative, deduplicated scene scenery description honoring `follow_ref_vibe` (default) vs regional/studio."""
     strat = (scene_strategy or "follow_ref_vibe").strip().lower()
     raw_ref_vibe = str((r0.get("style_blueprint") or {}).get("ref_scene_vibe") or "").strip()
     support_obj = str(r1.get("support_object_needed") or "").strip()
-    ref_vibe = _strip_conflicting_ref_furniture(raw_ref_vibe, support_obj)
-    r1_setting = str((r1.get("market_cultural_fit") or {}).get("living_room_setting") or "").strip()
+    ref_vibe = raw_ref_vibe if is_generic else _strip_conflicting_ref_furniture(raw_ref_vibe, support_obj)
+    r1_setting = str(
+        r1.get("natural_setting_en")
+        or (r1.get("market_cultural_fit") or {}).get("living_room_setting")
+        or ""
+    ).strip()
     if strat == "follow_ref_vibe" and ref_vibe:
         if r1_setting and "suburban living room" not in r1_setting.lower():
             # Avoid duplicate concatenation when r1_setting already mirrors ref_vibe!
@@ -845,12 +995,14 @@ def _resolve_effective_scene_setting(
             t_r1 = set(re.findall(r"[a-z0-9]+", r1_setting.lower()))
             overlap = (len(t_ref & t_r1) / max(1, min(len(t_ref), len(t_r1)))) if (t_ref and t_r1) else 0.0
             if overlap >= 0.45:
-                # Pick the cleaner/richer single sentence (prefer r1_setting if clean & furniture-free)
-                return _strip_conflicting_ref_furniture(r1_setting, support_obj) if len(r1_setting) >= len(ref_vibe) * 0.75 else ref_vibe
+                cleaned_r1 = r1_setting if is_generic else _strip_conflicting_ref_furniture(r1_setting, support_obj)
+                return cleaned_r1 if len(r1_setting) >= len(ref_vibe) * 0.75 else ref_vibe
             return f"{ref_vibe}; {r1_setting}"
         return ref_vibe
     if strat == "studio_clean":
         return "Minimalist architectural photography studio with soft diffused side daylight, refined warm neutral backdrop, zero clutter"
+    if is_generic:
+        return r1_setting or "Bright refined modern lifestyle commercial setting tailored to the target product, soft natural window daylight, clean warm neutral aesthetic"
     return r1_setting or str(market_info.get("living_room_aesthetic") or "")
 
 
@@ -989,12 +1141,13 @@ def _compile_native_multishot_prompt(
     ref_manifest: list[str],
     scene_strategy: str = "follow_ref_vibe",
     fix_prompt: str = "",
+    is_generic: bool = False,
 ) -> str:
     """Compile a commercial-video-director grade multi-shot prompt tailored to Seedance 2.5 / 2.0 / fallback models."""
     rigid_txt, soft_txt = _format_rigid_and_soft_rules(r1)
     light_anchor = str(r1.get("lighting_anchor_en") or "Single consistent soft natural daylight direction, true neutral color with zero color drift.")
     voice_profile = str(r2.get("voice_profile") or f"Natural authentic native {language} speaker voice, warm close-mic indoor room acoustics, zero harsh reverb.")
-    acoustic_style = str(r2.get("acoustic_style") or "Clear native voiceover + subtle realistic fabric/interaction foley, no distracting loud noise.")
+    acoustic_style = str(r2.get("acoustic_style") or "Clear native voiceover + subtle realistic interaction foley, no distracting loud noise.")
     use_native_vo = voiceover_enabled and audio_strategy != "native_asmr_foley" and bool(model_profile.get("native_audio", True))
 
     max_shots = int(model_profile.get("max_shots") or 4)
@@ -1008,11 +1161,12 @@ def _compile_native_multishot_prompt(
             f"{first_motion} Rigid lock: {rigid_txt}. Soft physics: {soft_txt}. {light_anchor} Zero text, zero watermark."
         )
 
-    human_desc = HUMAN_PRESENCE_RULES.get(human_presence, HUMAN_PRESENCE_RULES["hands_only"])
+    hp_map = GENERIC_HUMAN_PRESENCE_RULES if is_generic else HUMAN_PRESENCE_RULES
+    human_desc = hp_map.get(human_presence, hp_map["hands_only"])
     audio_header = (
         f"- 声音与原生配音：开启原生音画同步。全程同一位配音员（{voice_profile}）用自然地道{language}口播，搭配细腻真实的操作物理音效（{acoustic_style}）；不加刺耳杂音。\n"
         if use_native_vo
-        else f"- 声音与原生音效：无旁白口播，仅保留干净真实的材质摩擦/按压回弹 ASMR 物理音效与轻柔自然环境底声（{acoustic_style}）。\n"
+        else f"- 声音与原生音效：无旁白口播，仅保留干净真实的物理交互 ASMR 音效与轻柔自然环境底声（{acoustic_style}）。\n"
     )
 
     shot_blocks: list[str] = []
@@ -1042,7 +1196,7 @@ def _compile_native_multishot_prompt(
         )
 
     fix_block = f"\n\n### 定向改版要求（最高优先级）\n{fix_prompt}" if fix_prompt else ""
-    scene_setting = _resolve_effective_scene_setting(scene_strategy, r0, r1, market_info)
+    scene_setting = _resolve_effective_scene_setting(scene_strategy, r0, r1, market_info, is_generic=is_generic)
     prim_color = str(r1.get("primary_color_version") or "").strip()
     talent_profile = str(r2.get("talent_profile") or "").strip()
     talent_line = (
@@ -1050,16 +1204,17 @@ def _compile_native_multishot_prompt(
         if human_presence == "local_talent" and talent_profile and talent_profile.lower() != "none"
         else ""
     )
+    market_tag = market_info["name"] if is_generic else f"{market_info['name']} · {sofa_type_label}"
     return (
         f"### 全片设定\n"
-        f"- 规格与目标：{duration} 秒，{ratio} 商业广告（{market_info['name']} · {sofa_type_label}），全程画面干净无内嵌文字、无水印、无贴纸。\n"
+        f"- 规格与目标：{duration} 秒，{ratio} 商业广告（{market_tag}），全程画面干净无内嵌文字、无水印、无贴纸。\n"
         f"- 唯一商品事实（视觉锁定）：{r1.get('product_identity', '')}"
         + (f"；全片唯一颜色版本：{prim_color}（严禁中途变色）" if prim_color else "")
-        + (f"；固定承托物（全片同一款式同一位置不移动）：{r1.get('support_object_needed')}" if r1.get("support_object_needed") else "") + "\n"
+        + (f"；自然摆放台面/承托物（全片保持一致）：{r1.get('support_object_needed')}" if r1.get("support_object_needed") else "") + "\n"
         f"- 单一场景与景色锁死（全片忠实保持此真实景色与氛围，不中途换房间或换时段）：{scene_setting}\n"
         f"{talent_line}"
         f"- 刚体锁死（严禁变形/漂移）：{rigid_txt}\n"
-        f"- 柔体真实物理（允许自然弹性反馈）：{soft_txt}\n"
+        f"- 自然物理动态（允许真实材质/液体/光影/弹性反馈）：{soft_txt}\n"
         f"- 单一光源与真色锚点：{light_anchor}\n"
         f"- 人物与空间防穿帮协议：{human_desc}\n"
         f"{audio_header}\n"
@@ -1083,22 +1238,24 @@ def _compile_single_shot_prompt(
     r2: dict[str, Any],
     ref_manifest: list[str],
     fix_instruction: str = "",
+    is_generic: bool = False,
 ) -> str:
     """Compile a model-aware 5s single-shot prompt with rigid-vs-soft physics and optional native voiceover/foley."""
     rigid_txt, soft_txt = _format_rigid_and_soft_rules(r1)
     light_anchor = str(r1.get("lighting_anchor_en") or "Single consistent soft natural daylight direction, true neutral color.")
     motion = str(shot.get("video_motion_prompt") or "Fixed editorial camera showcasing exact product texture and natural daylight.")
     sd = shot.get("sound_design") or {}
-    foley = str(sd.get("foley_cue") or "subtle realistic fabric and room foley")
+    foley = str(sd.get("foley_cue") or "subtle realistic product interaction and ambient foley")
     vo = str(shot.get("voiceover_line") or "").strip()
     voice_profile = str(r2.get("voice_profile") or f"Warm natural native {language} voice, clean indoor room acoustics.")
     routing_class = str(shot.get("shot_routing_class") or "space_dolly")
     fix_txt = f"\n定向修改要求：{fix_instruction}" if fix_instruction else ""
 
     if model_profile.get("prompt_style") == "concise_single_action_en":
+        phys_txt = "authentic natural physical interaction." if is_generic else "natural soft-body physics on cushion/fabric."
         return (
             f"5-second photorealistic {ratio} commercial shot strictly continuing @图片1 framing and @图片2 product texture. "
-            f"{motion} Rigidly preserve product structure and color; natural soft-body physics on cushion/fabric. "
+            f"{motion} Rigidly preserve product structure and color; {phys_txt} "
             f"{light_anchor} Zero text, zero watermark."
             + (f" Update: {fix_instruction}" if fix_instruction else "")
         )
@@ -1107,7 +1264,7 @@ def _compile_single_shot_prompt(
         return (
             f"### 1080p 空间/材质质感单镜（5秒 · {ratio} · {routing_class}）\n"
             f"- 唯一商品：{r1.get('product_identity', '')}\n"
-            f"- 刚体锁死：{rigid_txt} | 柔体自然物理：{soft_txt}\n"
+            f"- 刚体锁死：{rigid_txt} | 自然物理：{soft_txt}\n"
             f"- 光源锚点：{light_anchor}\n"
             f"- 单一镜头动作：{motion}{fix_txt}\n"
             f"- 画面纯净：严禁文字、水印、闪烁或突然跳切。\n\n"
@@ -1124,12 +1281,14 @@ def _compile_single_shot_prompt(
     else:
         sound_block = f"无口播旁白，仅保留干净细腻的真实物理音效：{foley}，无杂音。"
 
-    human_rule = HUMAN_PRESENCE_RULES.get(human_presence, HUMAN_PRESENCE_RULES["hands_only"])
+    hp_map = GENERIC_HUMAN_PRESENCE_RULES if is_generic else HUMAN_PRESENCE_RULES
+    human_rule = hp_map.get(human_presence, hp_map["hands_only"])
+    shot_heading = "商业广告单镜实拍" if is_generic else "商业家居广告单镜实拍"
     return (
-        f"### 商业家居广告单镜实拍（5秒 · {ratio} · {market_info['name']} · {routing_class}）\n"
+        f"### {shot_heading}（5秒 · {ratio} · {market_info['name']} · {routing_class}）\n"
         f"- 商品实物事实：{r1.get('product_identity', '')}\n"
         f"- 刚体锁死（绝不变形/增减部件）：{rigid_txt}\n"
-        f"- 柔体物理（允许真实弹性反馈）：{soft_txt}\n"
+        f"- 自然物理（允许真实材质/液体/弹性反馈）：{soft_txt}\n"
         f"- 单一光源与色彩：{light_anchor}\n"
         f"- 人物与空间防穿帮：{human_rule}\n\n"
         f"### 本镜唯一动作与运镜调度\n{motion}{fix_txt}\n\n"
@@ -1288,6 +1447,7 @@ def _generate_single_shot_video_clip(
         r2=r2 or {},
         ref_manifest=ref_manifest,
         fix_instruction=fix_instruction,
+        is_generic=(task.pipeline_type == "video_replicate"),
     )
 
     clip_mp4 = settings.media_path / "generated" / f"{task.id}_shot{shot_no}_v{version_no}.mp4"
@@ -1356,6 +1516,16 @@ def _generate_single_shot_video_clip(
     )
 
 
+def _resolve_rep_binding(db: Session, pipeline_type: str, step_key: str, **kwargs: Any):
+    """Resolve PipelineBinding for `video_replicate` or `sofa_replicate`, falling back cleanly to `sofa_replicate`."""
+    try:
+        return resolve_step_binding(db, pipeline_type, step_key, **kwargs)
+    except Exception:
+        if pipeline_type != "sofa_replicate":
+            return resolve_step_binding(db, "sofa_replicate", step_key, **kwargs)
+        raise
+
+
 def redraw_single_sofa_keyframe(
     db: Session,
     *,
@@ -1363,10 +1533,11 @@ def redraw_single_sofa_keyframe(
     shot_no: int,
     custom_prompt_note: str = "",
 ) -> dict[str, Any]:
-    """Surgical ¥0.15 single-shot keyframe redraw preserving Master Living Room Anchor + Sofa Lock."""
+    """Surgical ¥0.15 single-shot keyframe redraw preserving Master Scene Anchor + Product Lock."""
     task = db.get(Task, task_id)
-    if not task or task.pipeline_type != "sofa_replicate":
-        raise ValueError("沙发复刻任务不存在")
+    if not task or task.pipeline_type not in {"sofa_replicate", "video_replicate"}:
+        raise ValueError("视频复刻任务不存在")
+    is_generic = task.pipeline_type == "video_replicate"
     upstream = load_upstream_contracts(db, task_id)
     r1 = upstream.get("rep_step1_sofa_market") or {}
     r2 = upstream.get("rep_step2_script") or {}
@@ -1408,12 +1579,12 @@ def redraw_single_sofa_keyframe(
     light_suffix = f" LIGHTING: {light_anchor}." if light_anchor else ""
     note_suffix = f" USER ART DIRECTION UPDATE: {custom_prompt_note.strip()}." if custom_prompt_note.strip() else ""
     if is_master_shared:
-        base_fp = str(r1.get("master_living_room_prompt_en") or (shot or {}).get("scene_fusion_prompt_en") or "")
+        base_fp = str(r1.get("master_scene_prompt_en") or r1.get("master_living_room_prompt_en") or (shot or {}).get("scene_fusion_prompt_en") or "")
         fp = f"{base_fp}{lock_suffix}{light_suffix}{note_suffix} STRICTLY ZERO people, ZERO hands, ZERO text, ZERO logo, ZERO watermark.".strip()
     else:
         fp = f"{(shot or {}).get('scene_fusion_prompt_en') or ''}{lock_suffix}{light_suffix}{note_suffix} Zero text, zero watermark.".strip()
 
-    binding = resolve_step_binding(db, "sofa_replicate", "rep_step3_keyframe_fusion")
+    binding = _resolve_rep_binding(db, task.pipeline_type, "rep_step3_keyframe_fusion")
     img_res = generate_fused_scene_image(binding.primary, binding.fallbacks, ref_paths=ref_paths, prompt=fp, aspect_ratio=ratio)
 
     out = dict(s3.output_contract or {})
@@ -1468,6 +1639,8 @@ def execute_sofa_replicate_step(db: Session, task_id: str, step_key: str) -> dic
     if step.status == "succeeded":
         return step.output_contract
 
+    is_generic = task.pipeline_type == "video_replicate"
+    ptype = task.pipeline_type
     snap = task.input_snapshot or {}
     upstream = load_upstream_contracts(db, task_id)
     params = snap.get("params") or {"resolution": "720p", "duration": 15, "ratio": "9:16", "language": "英文"}
@@ -1487,12 +1660,17 @@ def execute_sofa_replicate_step(db: Session, task_id: str, step_key: str) -> dic
     scene_strategy = str(snap.get("scene_strategy") or "follow_ref_vibe")
     audio_strategy = str(snap.get("audio_strategy") or "auto")
     overlay_style = str(snap.get("overlay_style") or "minimal_editorial")
+    review_mode = str(
+        snap.get("review_mode")
+        or ("always" if snap.get("pause_before_render") else ("smart" if is_generic else "never"))
+    ).strip().lower()
     shot_budget = _shot_budget_for_duration(duration)
+    hp_rules_map = GENERIC_HUMAN_PRESENCE_RULES if is_generic else HUMAN_PRESENCE_RULES
 
     sofa_assets = [db.get(Asset, aid) for aid in (snap.get("image_asset_ids") or [])]
     sofa_assets = [a for a in sofa_assets if a and Path(a.file_path).is_file()]
     if not sofa_assets:
-        raise RuntimeError("沙发视频复刻至少需要上传 1 张目标沙发图片")
+        raise RuntimeError("视频复刻至少需要上传 1 张目标商品图片" if is_generic else "沙发视频复刻至少需要上传 1 张目标沙发图片")
 
     # ------------------------------------------------------------------
     # rep_step0_deconstruct: Real FFmpeg Scene Cuts + Audio Track Multimodal Viral Attribution
@@ -1502,9 +1680,14 @@ def execute_sofa_replicate_step(db: Session, task_id: str, step_key: str) -> dic
         ref_video_url = snap.get("reference_video_url") or ""
         ref_notes = snap.get("reference_video_notes") or ""
         blueprint_id = str(snap.get("blueprint_id") or "").strip()
-        blueprint = SOFA_VIRAL_BLUEPRINTS.get(blueprint_id) if blueprint_id else None
-        if not ref_video_id and not ref_video_url and not ref_notes and not blueprint:
-            blueprint = SOFA_VIRAL_BLUEPRINTS["bp_custom_fit" if sofa_type == "made_to_order" else "bp_spill_wipe"]
+        if is_generic:
+            blueprint = GENERIC_VIRAL_BLUEPRINTS.get(blueprint_id) or SOFA_VIRAL_BLUEPRINTS.get(blueprint_id) if blueprint_id else None
+            if not ref_video_id and not ref_video_url and not ref_notes and not blueprint:
+                blueprint = GENERIC_VIRAL_BLUEPRINTS["bp_gen_pain_proof"]
+        else:
+            blueprint = SOFA_VIRAL_BLUEPRINTS.get(blueprint_id) if blueprint_id else None
+            if not ref_video_id and not ref_video_url and not ref_notes and not blueprint:
+                blueprint = SOFA_VIRAL_BLUEPRINTS["bp_custom_fit" if sofa_type == "made_to_order" else "bp_spill_wipe"]
 
         scene_segments: list[dict[str, Any]] = []
         frame_images: list[tuple[str, Path]] = []
@@ -1569,7 +1752,7 @@ def execute_sofa_replicate_step(db: Session, task_id: str, step_key: str) -> dic
             "target_duration_sec": duration,
             "shot_budget": shot_budget,
             "target_region": region_code,
-            "sofa_type": sofa_type,
+            **({"product_scope": "universal_ecommerce_product"} if is_generic else {"sofa_type": sofa_type}),
         }
         ensure_not_cancelled(task_id)
         step.status = "running"
@@ -1580,7 +1763,7 @@ def execute_sofa_replicate_step(db: Session, task_id: str, step_key: str) -> dic
         recalc_task_progress(db, task)
         db.commit()
 
-        binding = resolve_step_binding(db, "sofa_replicate", "rep_step0_deconstruct")
+        binding = _resolve_rep_binding(db, ptype, "rep_step0_deconstruct")
         res = invoke_llm(
             binding.primary,
             binding.fallbacks,
@@ -1674,22 +1857,37 @@ def execute_sofa_replicate_step(db: Session, task_id: str, step_key: str) -> dic
     if step_key == "rep_step1_sofa_market":
         r0 = upstream.get("rep_step0_deconstruct") or {}
         style_bp = r0.get("style_blueprint") or {}
-        inp = {
-            "sofa_name": snap.get("product_name") or "",
-            "sofa_type": sofa_type,
-            "sofa_detail": snap.get("product_detail") or "",
-            "sofa_dimensions": snap.get("sofa_dimensions") or "",
-            "fabric_swatches": snap.get("fabric_swatches") or "",
-            "custom_options": snap.get("custom_options") or "",
-            "human_presence": human_presence,
-            "human_presence_rule": HUMAN_PRESENCE_RULES.get(human_presence, HUMAN_PRESENCE_RULES["hands_only"]),
-            "scene_strategy": scene_strategy,
-            "ref_scene_vibe": style_bp.get("ref_scene_vibe") or "",
-            "narrative_archetype": style_bp.get("narrative_archetype") or "",
-            "target_region": region_code,
-            "market_playbook": market_info,
-            "image_count": len(sofa_assets),
-        }
+        if is_generic:
+            inp = {
+                "product_name": snap.get("product_name") or "",
+                "product_detail": snap.get("product_detail") or "",
+                "human_presence": human_presence,
+                "human_presence_rule": hp_rules_map.get(human_presence, hp_rules_map["hands_only"]),
+                "scene_strategy": scene_strategy,
+                "ref_scene_vibe": style_bp.get("ref_scene_vibe") or "",
+                "narrative_archetype": style_bp.get("narrative_archetype") or "",
+                "target_region": region_code,
+                "market_name": market_info.get("name", region_code),
+                "default_language": language,
+                "image_count": len(sofa_assets),
+            }
+        else:
+            inp = {
+                "sofa_name": snap.get("product_name") or "",
+                "sofa_type": sofa_type,
+                "sofa_detail": snap.get("product_detail") or "",
+                "sofa_dimensions": snap.get("sofa_dimensions") or "",
+                "fabric_swatches": snap.get("fabric_swatches") or "",
+                "custom_options": snap.get("custom_options") or "",
+                "human_presence": human_presence,
+                "human_presence_rule": hp_rules_map.get(human_presence, hp_rules_map["hands_only"]),
+                "scene_strategy": scene_strategy,
+                "ref_scene_vibe": style_bp.get("ref_scene_vibe") or "",
+                "narrative_archetype": style_bp.get("narrative_archetype") or "",
+                "target_region": region_code,
+                "market_playbook": market_info,
+                "image_count": len(sofa_assets),
+            }
         step.status = "running"
         step.input_contract = inp
         step.started_at = utc_now()
@@ -1697,13 +1895,14 @@ def execute_sofa_replicate_step(db: Session, task_id: str, step_key: str) -> dic
         recalc_task_progress(db, task)
         db.commit()
 
-        binding = resolve_step_binding(db, "sofa_replicate", "rep_step1_sofa_market")
+        binding = _resolve_rep_binding(db, ptype, "rep_step1_sofa_market")
+        img_prefix = "目标商品实物图" if is_generic else "目标沙发实物图"
         res = invoke_llm(
             binding.primary,
             binding.fallbacks,
-            system_instruction=REP_STEP1_PROMPT,
+            system_instruction=GENERIC_REP_STEP1_PROMPT if is_generic else REP_STEP1_PROMPT,
             user_text=json.dumps(inp, ensure_ascii=False, indent=2),
-            images=[(f"目标沙发实物图{i + 1}", Path(a.file_path)) for i, a in enumerate(sofa_assets[:4])],
+            images=[(f"{img_prefix}{i + 1}", Path(a.file_path)) for i, a in enumerate(sofa_assets[:4])],
             response_json=True,
             temperature=0.25,
         )
@@ -1720,7 +1919,7 @@ def execute_sofa_replicate_step(db: Session, task_id: str, step_key: str) -> dic
         step.validation_report = {
             "ok": bool(out.get("product_identity")),
             "visual_lock_count": len(lock_rules),
-            "warnings": [] if lock_rules else ["未生成沙发刚性锁形约束规则"],
+            "warnings": [] if lock_rules else ["未生成商品刚性锁形约束规则" if is_generic else "未生成沙发刚性锁形约束规则"],
         }
         step.finished_at = utc_now()
         ensure_not_cancelled(task_id)
@@ -1751,7 +1950,7 @@ def execute_sofa_replicate_step(db: Session, task_id: str, step_key: str) -> dic
             "audio_strategy": eff_audio_strategy,
             "scene_strategy": scene_strategy,
             "human_presence": human_presence,
-            "human_presence_rule": HUMAN_PRESENCE_RULES.get(human_presence, HUMAN_PRESENCE_RULES["hands_only"]),
+            "human_presence_rule": hp_rules_map.get(human_presence, hp_rules_map["hands_only"]),
             "language": language,
             "target_region": region_code,
             "creative_requirements": snap.get("creative_requirements") or "",
@@ -1764,7 +1963,7 @@ def execute_sofa_replicate_step(db: Session, task_id: str, step_key: str) -> dic
         recalc_task_progress(db, task)
         db.commit()
 
-        binding = resolve_step_binding(db, "sofa_replicate", "rep_step2_script")
+        binding = _resolve_rep_binding(db, ptype, "rep_step2_script")
         res = invoke_llm(
             binding.primary,
             binding.fallbacks,
@@ -1855,8 +2054,8 @@ def execute_sofa_replicate_step(db: Session, task_id: str, step_key: str) -> dic
             except Exception as exc:
                 logger.warning("Step 2 QA auto-repair skipped (applying deterministic fallback): %s", exc)
 
-        # Deterministic safety net ensures critical behind-backrest/rigid conflicts NEVER reach video generation
-        _sanitize_rep_shots_deterministic(shots, human_presence=human_presence)
+        # Deterministic safety net ensures critical glitches NEVER reach video generation
+        _sanitize_rep_shots_deterministic(shots, human_presence=human_presence, is_generic=is_generic)
         out["shots"] = shots
         out["full_voiceover"] = " ".join(
             str(s.get("voiceover_line") or "").strip() for s in shots if str(s.get("voiceover_line") or "").strip()
@@ -1869,8 +2068,9 @@ def execute_sofa_replicate_step(db: Session, task_id: str, step_key: str) -> dic
         out["direct_ref_manifest"] = direct_manifest
         out["requested_human_presence"] = requested_human_presence
         out["effective_human_presence"] = human_presence
-        out["effective_scene_setting"] = _resolve_effective_scene_setting(scene_strategy, r0, r1, market_info)
+        out["effective_scene_setting"] = _resolve_effective_scene_setting(scene_strategy, r0, r1, market_info, is_generic=is_generic)
 
+        has_critical_qa = any(i.get("severity") == "critical" for i in remaining_qa)
         step.status = "succeeded"
         step.output_contract = out
         step.tool_code = res["tool_code"]
@@ -1880,7 +2080,7 @@ def execute_sofa_replicate_step(db: Session, task_id: str, step_key: str) -> dic
         step.prompt_tokens = total_ptok
         step.completion_tokens = total_ctok
         step.validation_report = {
-            "ok": bool(shots) and not any(i.get("severity") == "critical" for i in remaining_qa),
+            "ok": bool(shots) and not has_critical_qa,
             "shots_count": len(shots),
             "qa_gate": {
                 "initial_issues_count": len(qa_issues),
@@ -1891,19 +2091,23 @@ def execute_sofa_replicate_step(db: Session, task_id: str, step_key: str) -> dic
         }
         step.finished_at = utc_now()
 
-        # In `script_direct` mode (0-fusion unified dispatch), pause right after Step 2 (~¥0.18) so user reviews
-        # the real director script + @图片1..N original assets before spending video credits!
+        # Smart Auto-Approve vs Manual Script Review Gate in `script_direct` mode
         gen_mode_s2 = str(snap.get("generation_mode") or "script_direct")
         has_mounted_s2 = bool(snap.get("mounted_shot_clips"))
         ensure_not_cancelled(task_id)
-        if (
-            bool(snap.get("pause_before_render"))
-            and not bool(snap.get("keyframes_approved"))
-            and gen_mode_s2 == "script_direct"
-            and not has_mounted_s2
-        ):
-            task.status = "paused"
-            task.current_step = "rep_step2_script"
+        if not bool(snap.get("keyframes_approved")) and gen_mode_s2 == "script_direct" and not has_mounted_s2:
+            if review_mode == "always":
+                task.status = "paused"
+                task.current_step = "rep_step2_script"
+            elif review_mode == "smart":
+                if shots and not has_critical_qa:
+                    new_snap = dict(snap)
+                    new_snap["auto_approved_by_ai"] = True
+                    new_snap["keyframes_approved"] = True
+                    task.input_snapshot = new_snap
+                else:
+                    task.status = "paused"
+                    task.current_step = "rep_step2_script"
         recalc_task_progress(db, task)
         db.commit()
         return out
@@ -1963,13 +2167,13 @@ def execute_sofa_replicate_step(db: Session, task_id: str, step_key: str) -> dic
         db.commit()
 
         started = time.monotonic()
-        binding = resolve_step_binding(db, "sofa_replicate", "rep_step3_keyframe_fusion")
+        binding = _resolve_rep_binding(db, ptype, "rep_step3_keyframe_fusion")
         # Pick Step 1's verified primary product photo for cutout & cleanly ranked product photos for fusion!
         sorted_prod_refs, _, _ = _build_direct_product_refs(sofa_assets, r1, max_images=2, start_index=1)
         primary_prod_path = sorted_prod_refs[0][0] if sorted_prod_refs else Path(sofa_assets[0].file_path)
         cut_bytes, cw, ch, cut_engine = remove_background(primary_prod_path.read_bytes(), prefer_rembg=True)
         cut_asset = _save_asset(
-            db, kind="image", filename="sofa_cutout.png", content_type="image/png",
+            db, kind="image", filename="prod_cutout.png" if is_generic else "sofa_cutout.png", content_type="image/png",
             data=cut_bytes, meta={"task_id": task_id, "engine": cut_engine, "w": cw, "h": ch},
         )
         artifact_ids = [cut_asset.id]
@@ -1983,10 +2187,12 @@ def execute_sofa_replicate_step(db: Session, task_id: str, step_key: str) -> dic
 
         # PASS 1: Generate 100% CLEAN Master Scene Anchor (ZERO people, ZERO fake hands, ZERO text!)
         ensure_not_cancelled(task_id)
+        fallback_setting = _resolve_effective_scene_setting(scene_strategy, upstream.get("rep_step0_deconstruct") or {}, r1, market_info, is_generic=is_generic)
         master_prompt = (
             str(
-                r1.get("master_living_room_prompt_en")
-                or f"Editorial interior photography placing the EXACT target product from the reference images into a {market_info['living_room_aesthetic']}, preserving exact silhouette, seams, tufts, straps, legs and true color 100%, natural window daylight, realistic contact shadows."
+                r1.get("master_scene_prompt_en")
+                or r1.get("master_living_room_prompt_en")
+                or f"Editorial commercial photography placing the EXACT target product from the reference images into a {fallback_setting}, preserving exact silhouette, label details, material and true color 100%, natural soft daylight, realistic contact shadows."
             )
             + f"{lock_suffix}{light_suffix}{fix_suffix} STRICTLY ZERO people, ZERO hands, ZERO text, ZERO logo, ZERO watermark."
         ).strip()
@@ -2098,9 +2304,18 @@ def execute_sofa_replicate_step(db: Session, task_id: str, step_key: str) -> dic
 
         # Human-in-the-Loop Keyframe Review Pause Gate
         ensure_not_cancelled(task_id)
-        if bool(snap.get("pause_before_render")) and not bool(snap.get("keyframes_approved")):
-            task.status = "paused"
-            task.current_step = "rep_step3_keyframe_fusion"
+        if not bool(snap.get("keyframes_approved")):
+            if review_mode == "always":
+                task.status = "paused"
+                task.current_step = "rep_step3_keyframe_fusion"
+            elif review_mode == "smart" and not fused_frames:
+                task.status = "paused"
+                task.current_step = "rep_step3_keyframe_fusion"
+            elif review_mode == "smart":
+                new_snap = dict(snap)
+                new_snap["auto_approved_by_ai"] = True
+                new_snap["keyframes_approved"] = True
+                task.input_snapshot = new_snap
         recalc_task_progress(db, task)
         db.commit()
         return out
@@ -2177,8 +2392,8 @@ def execute_sofa_replicate_step(db: Session, task_id: str, step_key: str) -> dic
         db.commit()
 
         started = time.monotonic()
-        binding = resolve_step_binding(
-            db, "sofa_replicate", "rep_step4_shot_video_tts", override_primary_code=snap.get("video_model_id")
+        binding = _resolve_rep_binding(
+            db, ptype, "rep_step4_shot_video_tts", override_primary_code=snap.get("video_model_id")
         )
         settings = get_settings()
         step_warnings: list[str] = []
@@ -2235,6 +2450,7 @@ def execute_sofa_replicate_step(db: Session, task_id: str, step_key: str) -> dic
                 ref_manifest=ref_manifest,
                 scene_strategy=scene_strategy,
                 fix_prompt=fix_prompt,
+                is_generic=is_generic,
             )
             raw_mp4 = settings.media_path / "generated" / f"{task.id}_rep_raw.mp4"
             video_client = build_video_client(binding.primary)
@@ -2504,12 +2720,17 @@ def execute_sofa_replicate_step(db: Session, task_id: str, step_key: str) -> dic
         vid = VideoRecord(
             id=vid_id,
             org_id=task.org_id,
+            created_by=task.user_id,
             task_id=task.id,
             product_id=task.product_id,
             name=task.name,
             pipeline_type=task.pipeline_type,
             mode_label=task.mode_label,
-            spec_summary=f"{duration}s · {r4.get('resolution', resolution)} · {ratio} · {region_code} · {sofa_type_label}",
+            spec_summary=(
+                f"{duration}s · {r4.get('resolution', resolution)} · {ratio} · {region_code}"
+                if is_generic
+                else f"{duration}s · {r4.get('resolution', resolution)} · {ratio} · {region_code} · {sofa_type_label}"
+            ),
             version=task.version,
             revision_summary=task.revision_summary or "",
             file_path=str(final_mp4),

@@ -131,14 +131,14 @@ def infer_family(model: str) -> str:
     return "haomao"
 
 
-def resolve_model_id(tool: ResolvedTool, requested_model_id: str | None) -> str:
+def resolve_model_id(tool: ResolvedTool, requested_model_id: str | None, label: str = "好猫") -> str:
     """Prefer an explicit non-Yingyue model id; otherwise fall back to the tool row's own model."""
     requested = (requested_model_id or "").strip()
     if requested and not requested.startswith("yy-"):
         return requested
     model = (tool.model_name or "").strip()
     if not model:
-        raise RuntimeError(f"好猫工具 {tool.code} 未配置模型名（model_name），无法生成视频")
+        raise RuntimeError(f"{label}工具 {tool.code} 未配置模型名（model_name），无法生成视频")
     return model
 
 
@@ -214,11 +214,14 @@ def validate_request(
 class HaomaoVideoClient:
     """Submit → poll → download against the Haomao relay's Volc-compatible video API."""
 
+    label = "好猫"
+    default_base_url = DEFAULT_BASE_URL
+
     def __init__(self, tool: ResolvedTool):
         if not tool.api_key:
-            raise RuntimeError(f"好猫 API Key 未配置，请在管理后台 → 基础模型工具配置中填写 {tool.code} 的密钥")
+            raise RuntimeError(f"{self.label} API Key 未配置，请在管理后台 → 基础模型工具配置中填写 {tool.code} 的密钥")
         self.tool = tool
-        self.base_url = (tool.base_url or DEFAULT_BASE_URL).rstrip("/")
+        self.base_url = (tool.base_url or self.default_base_url).rstrip("/")
         self.api_key = tool.api_key
 
     # ---- HTTP helpers -------------------------------------------------------
@@ -236,7 +239,7 @@ class HaomaoVideoClient:
         with self._client(40.0) as client:
             resp = client.get(f"{self.base_url}{MODELS_PATH}", headers={"Authorization": f"Bearer {self.api_key}"})
         if resp.status_code >= 400:
-            raise RuntimeError(f"好猫 /v1/models 失败 {format_haomao_error(resp.status_code, resp.text)}")
+            raise RuntimeError(f"{self.label} /v1/models 失败 {format_haomao_error(resp.status_code, resp.text)}")
         payload = resp.json()
         items = payload.get("data", payload) if isinstance(payload, dict) else payload
         return [m for m in items if isinstance(m, dict)] if isinstance(items, list) else []
@@ -253,6 +256,40 @@ class HaomaoVideoClient:
         }
 
     # ---- Generation ---------------------------------------------------------
+    def model_for(self, requested_model_id: str | None) -> str:
+        """Model id to send upstream (subclasses may pin their own catalog)."""
+        return resolve_model_id(self.tool, requested_model_id, self.label)
+
+    def family_for(self, model: str) -> str:
+        """Model family reported back to the pipelines (overridden by subclasses)."""
+        return infer_family(model)
+
+    def build_request_body(
+        self,
+        *,
+        model: str,
+        prompt: str,
+        duration: int,
+        ratio: str,
+        resolution: str,
+        image_urls: list[str],
+        audio_urls: list[str],
+        caps: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Override point for relays that accept the Ark shape but reject some fields."""
+        return build_volc_body(
+            model=model,
+            prompt=prompt,
+            duration=duration,
+            ratio=ratio,
+            resolution=resolution,
+            image_urls=image_urls,
+            audio_urls=audio_urls,
+            generate_audio=bool(caps.get("generate_audio", True)),
+            watermark=bool(caps.get("watermark", False)),
+            seed=caps.get("seed") if isinstance(caps.get("seed"), int) else None,
+        )
+
     def generate_video(
         self,
         db: Session,
@@ -272,7 +309,15 @@ class HaomaoVideoClient:
         on_submitted: Any = None,
         idempotency_seed: str | None = None,
         submit_retry_delays: tuple[int, ...] = (),
+        **_: Any,
     ) -> dict[str, Any]:
+        """Extra keyword arguments are accepted and ignored on purpose.
+
+        The pipelines call every video client with the same keyword set (Yingyue-only
+        knobs such as `preferred_models` / `tier_scoped` included). A relay that speaks
+        the Ark shape has no use for them, but it must not raise TypeError when a task
+        explicitly selects it.
+        """
         tos_cfg = self.tool.extra_config or {}
         tos = VolcTosClient(
             bucket=tos_cfg.get("tos_bucket") or None,
@@ -281,7 +326,7 @@ class HaomaoVideoClient:
             public_read=tos_cfg.get("tos_public_read"),
         )
         if (image_paths or audio_paths) and not tos.configured:
-            raise RuntimeError("火山引擎 TOS 凭证未配置，无法上传好猫参考素材链接")
+            raise RuntimeError(f"火山引擎 TOS 凭证未配置，无法上传{self.label}参考素材链接")
 
         settings = get_settings()
         clean_images = bool(settings.YINGYUE_CLEAN_IMAGES)
@@ -304,7 +349,7 @@ class HaomaoVideoClient:
             [u.split("?", 1)[0] for u in image_urls],
         )
 
-        model = resolve_model_id(self.tool, requested_model_id)
+        model = self.model_for(requested_model_id)
         caps = {**DEFAULT_CAPABILITIES, **model_capabilities(model), **(self.tool.capabilities or {})}
         supported_res = [str(r) for r in (caps.get("resolutions") or [])]
         actual_res = (
@@ -322,7 +367,7 @@ class HaomaoVideoClient:
             audio_count=len(audio_urls),
         )
 
-        body = build_volc_body(
+        body = self.build_request_body(
             model=model,
             prompt=prompt,
             duration=duration,
@@ -330,9 +375,7 @@ class HaomaoVideoClient:
             resolution=actual_res,
             image_urls=image_urls,
             audio_urls=audio_urls,
-            generate_audio=bool(caps.get("generate_audio", True)),
-            watermark=bool(caps.get("watermark", False)),
-            seed=caps.get("seed") if isinstance(caps.get("seed"), int) else None,
+            caps=caps,
         )
 
         started = time.monotonic()
@@ -342,14 +385,14 @@ class HaomaoVideoClient:
             except (httpx.TimeoutException, httpx.RemoteProtocolError, httpx.ConnectError) as exc:
                 # Never resubmit automatically: a paid task may already exist upstream.
                 raise RuntimeError(
-                    f"好猫提交网络/超时异常（为避免重复计费未自动重发，请先核对后台任务列表）：{exc}"
+                    f"{self.label}提交网络/超时异常（为避免重复计费未自动重发，请先核对后台任务列表）：{exc}"
                 ) from exc
             if resp.status_code >= 400:
-                raise RuntimeError(f"好猫提交失败 ({model}): {format_haomao_error(resp.status_code, resp.text)}")
+                raise RuntimeError(f"{self.label}提交失败 ({model}): {format_haomao_error(resp.status_code, resp.text)}")
             task_data = resp.json()
             task_id = str(task_data.get("id") or task_data.get("task_id") or "").strip()
             if not task_id:
-                raise RuntimeError(f"好猫返回缺少 task_id: {task_data}")
+                raise RuntimeError(f"{self.label}返回缺少 task_id: {task_data}")
             if on_submitted:
                 on_submitted(task_id, model)
 
@@ -360,30 +403,30 @@ class HaomaoVideoClient:
                 st_resp = client.get(f"{self.base_url}{TASK_PATH}/{urllib.parse.quote(task_id)}", headers=self._headers())
                 if st_resp.status_code >= 500:
                     if time.monotonic() >= deadline:
-                        raise RuntimeError(f"好猫轮询超时，保留原任务 task_id={task_id}")
+                        raise RuntimeError(f"{self.label}轮询超时，保留原任务 task_id={task_id}")
                     continue
                 if st_resp.status_code >= 400:
                     raise RuntimeError(
-                        f"好猫查询任务失败 {format_haomao_error(st_resp.status_code, st_resp.text)} (task_id={task_id})"
+                        f"{self.label}查询任务失败 {format_haomao_error(st_resp.status_code, st_resp.text)} (task_id={task_id})"
                     )
                 last = st_resp.json()
                 status = str(last.get("status") or "").lower()
                 if status in SUCCESS_STATUSES:
                     video_url = str((last.get("content") or {}).get("video_url") or "").strip()
                     if not video_url:
-                        raise RuntimeError(f"好猫任务成功但缺少 video_url: {last}")
+                        raise RuntimeError(f"{self.label}任务成功但缺少 video_url: {last}")
                     dl = client.get(video_url, timeout=300.0)
                     dl.raise_for_status()
                     video_bytes = dl.content
                     if not video_bytes or b"ftyp" not in video_bytes[:64]:
-                        raise RuntimeError("好猫下载的内容不是合法 MP4 文件")
+                        raise RuntimeError(f"{self.label}下载的内容不是合法 MP4 文件")
                     output_path.parent.mkdir(parents=True, exist_ok=True)
                     output_path.write_bytes(video_bytes)
                     latency_ms = int((time.monotonic() - started) * 1000)
                     cost = self.tool.calc_cost(calls=1, seconds=float(duration))
                     return {
                         "model": str(last.get("model") or model),
-                        "family": infer_family(str(last.get("model") or model)),
+                        "family": self.family_for(str(last.get("model") or model)),
                         "resolution": str(last.get("resolution") or actual_res),
                         "task_id": task_id,
                         "yy_task_id": task_id,  # pipeline contract keeps this key name
@@ -400,10 +443,10 @@ class HaomaoVideoClient:
                         "fallback_errors": [],
                     }
                 if status in FAILURE_STATUSES:
-                    raise RuntimeError(f"好猫任务 {status} (task_id={task_id}): {last.get('error') or last}")
+                    raise RuntimeError(f"{self.label}任务 {status} (task_id={task_id}): {last.get('error') or last}")
                 if time.monotonic() >= deadline:
                     raise RuntimeError(
-                        f"好猫视频生成超时，任务仍在运行中 (task_id={task_id}, 最后状态={last.get('status')})"
+                        f"{self.label}视频生成超时，任务仍在运行中 (task_id={task_id}, 最后状态={last.get('status')})"
                     )
 
 

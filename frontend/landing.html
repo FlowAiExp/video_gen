@@ -1751,7 +1751,7 @@
         <h2>升级您的全球商业短视频生产力</h2>
         <p>立即开通专属企业团队空间或个人工作台，3 分钟体验从商品实拍图到海外高转化爆款成片的完整闭环。</p>
         <div class="cta-actions">
-          <button class="btn btn-gold btn-lg" onclick="openAuth('enterprise')">免费开通企业空间</button>
+          <button class="btn btn-gold btn-lg" onclick="openAuth('enterprise')">申请开通企业空间</button>
           <button class="btn btn-glass btn-lg" onclick="openAuth('personal')">个人注册体验</button>
           <button class="btn btn-glass btn-lg" onclick="openAuth('login')">账号登录</button>
         </div>
@@ -1834,7 +1834,11 @@
           <span id="perMeterText">密码强度</span>
         </div>
       </div>
-      <button type="submit" class="btn btn-primary btn-lg btn-full" id="btnPerSubmit" style="margin-top:6px;">免费开通个人空间（赠 100 算力）</button>
+      <div class="field">
+        <label>内测 / 商务邀请码 *</label>
+        <input id="perInviteCode" type="text" required maxlength="64" autocomplete="off" placeholder="请输入有效邀请码" style="text-transform:uppercase;letter-spacing:0.04em;" />
+      </div>
+      <button type="submit" class="btn btn-primary btn-lg btn-full" id="btnPerSubmit" style="margin-top:6px;">凭邀请码开通个人空间（赠 20 体验算力）</button>
       <div class="auth-note">开通后自动创建独立私有工作空间，个人素材与视频严格隔离。</div>
     </form>
 
@@ -1878,8 +1882,12 @@
           <span id="entMeterText">密码强度</span>
         </div>
       </div>
-      <button type="submit" class="btn btn-gold btn-lg btn-full" id="btnEntSubmit" style="margin-top:6px;">开通企业专属空间（赠 1,000 算力）</button>
-      <div class="auth-note">注册人即成为企业管理员，开通后可在企业管理后台自由分配员工账号与角色权限。</div>
+      <div class="field">
+        <label>企业入驻邀请码 *</label>
+        <input id="entInviteCode" type="text" required maxlength="64" autocomplete="off" placeholder="请输入商务发放的企业邀请码" style="text-transform:uppercase;letter-spacing:0.04em;" />
+      </div>
+      <button type="submit" class="btn btn-gold btn-lg btn-full" id="btnEntSubmit" style="margin-top:6px;">凭邀请码提交企业入驻申请</button>
+      <div class="auth-note">提交后将由平台审核开通企业专属空间与配额，审核通过即可在企业后台自由分配成员权限。</div>
     </form>
   </div>
 </div>
@@ -2074,7 +2082,18 @@ function switchAuthTab(tab) {
 }
 function showAuthErr(msg) {
   const el = document.getElementById('authErr');
+  el.style.background = '';
+  el.style.borderColor = '';
+  el.style.color = '';
   el.textContent = msg || '操作失败，请检查输入';
+  el.classList.add('show');
+}
+function showAuthOk(msg) {
+  const el = document.getElementById('authErr');
+  el.style.background = '#ecfdf5';
+  el.style.borderColor = '#a7f3d0';
+  el.style.color = '#047857';
+  el.textContent = msg || '申请已提交';
   el.classList.add('show');
 }
 function clearAuthErr() {
@@ -2117,6 +2136,12 @@ async function postAuth(url, payload, btnId, busyText, defaultNext = '/studio') 
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.detail || `请求失败 (${res.status})`);
     try { localStorage.removeItem('flowai_token'); } catch (_) {}
+    if (data.pending_approval) {
+      showAuthOk(data.message || '企业入驻申请已提交，平台审核通过后即可登录使用。');
+      btn.disabled = false;
+      btn.textContent = '已提交审核 ✓';
+      return;
+    }
     window.location.href = getSafeNextUrl(data.user, defaultNext);
   } catch (err) {
     showAuthErr(err.message);
@@ -2139,7 +2164,8 @@ function submitPersonal(e) {
     phone: document.getElementById('perPhone').value.trim(),
     email: document.getElementById('perEmail').value.trim(),
     password: document.getElementById('perPassword').value,
-  }, 'btnPerSubmit', '正在创建私有工作空间...');
+    invite_code: (document.getElementById('perInviteCode')?.value || '').trim().toUpperCase(),
+  }, 'btnPerSubmit', '正在验证邀请码并创建空间...');
 }
 function submitEnterprise(e) {
   e.preventDefault();
@@ -2150,7 +2176,8 @@ function submitEnterprise(e) {
     email: document.getElementById('entEmail').value.trim(),
     phone: document.getElementById('entPhone').value.trim(),
     password: document.getElementById('entPassword').value,
-  }, 'btnEntSubmit', '正在开通企业专属空间...', '/enterprise');
+    invite_code: (document.getElementById('entInviteCode')?.value || '').trim().toUpperCase(),
+  }, 'btnEntSubmit', '正在提交企业入驻申请...', '/enterprise');
 }
 
 async function logoutFromHome() {

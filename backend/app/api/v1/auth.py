@@ -1,6 +1,8 @@
 """Hardened Authentication, ToB/ToC Registration & Multi-Tenant RBAC Dependencies."""
 from __future__ import annotations
 
+import hmac
+import os
 import uuid
 from datetime import timedelta
 
@@ -30,11 +32,15 @@ MODE_PERM_MAP = {
     "anchor": "studio.avatar",
     "anchor_lean": "studio.avatar",
     "img2vid": "studio.img2vid",
+    "replicate": "studio.video_replicate",
+    "video_replicate": "studio.video_replicate",
     "clone": "studio.sofa_replicate",
     "sofa_replicate": "studio.sofa_replicate",
     "sofa_studio": "studio.sofa_studio",
     "drama": "studio.drama",
+    "drama_commerce": "studio.drama",
     "ugc": "studio.ugc",
+    "ugc_seeding": "studio.ugc",
 }
 
 TOKEN_TTL_SECONDS = 86400 * 7
@@ -52,6 +58,7 @@ class RegisterPersonalRequest(BaseModel):
     email: str = Field(..., min_length=5, max_length=160)
     password: str = Field(..., min_length=8, max_length=128)
     phone: str = Field(default="", max_length=32)
+    invite_code: str = Field(default="", max_length=64)
 
 
 class RegisterEnterpriseRequest(BaseModel):
@@ -61,6 +68,58 @@ class RegisterEnterpriseRequest(BaseModel):
     email: str = Field(..., min_length=5, max_length=160)
     password: str = Field(..., min_length=8, max_length=128)
     phone: str = Field(default="", max_length=32)
+    invite_code: str = Field(default="", max_length=64)
+
+
+def _get_registration_policy(db: Session) -> dict:
+    """Load anti-abuse registration policy from PlatformConfig (editable live by super_admin)."""
+    cfg = db.get(PlatformConfig, "registration_security")
+    raw = cfg.value if (cfg and isinstance(cfg.value, dict)) else {}
+    codes: list[str] = []
+    for c in (raw.get("invite_codes") or []):
+        if isinstance(c, str) and c.strip():
+            codes.append(c.strip().upper())
+        elif isinstance(c, dict) and c.get("enabled", True) and str(c.get("code") or "").strip():
+            codes.append(str(c["code"]).strip().upper())
+    env_codes = (os.environ.get("REGISTRATION_INVITE_CODES") or "").strip()
+    if env_codes:
+        for c in env_codes.split(","):
+            if c.strip():
+                codes.append(c.strip().upper())
+    return {
+        "require_invite_code": bool(raw.get("require_invite_code", True)),
+        "invite_codes": list(dict.fromkeys(codes)),
+        "personal_initial_credits": max(0, min(500, int(raw.get("personal_initial_credits", 20)))),
+        "enterprise_initial_credits": max(0, min(5000, int(raw.get("enterprise_initial_credits", 50)))),
+        "enterprise_require_approval": bool(raw.get("enterprise_require_approval", True)),
+    }
+
+
+def _verify_invite_code(db: Session, raw_code: str, ip: str, scope: str) -> tuple[dict, str]:
+    policy = _get_registration_policy(db)
+    code = (raw_code or "").strip().upper()
+    if not policy["require_invite_code"]:
+        return policy, code
+    valid_codes = policy["invite_codes"]
+    if not code:
+        raise HTTPException(status_code=400, detail="当前为受邀注册制，请输入有效的邀请码")
+    ok_inv, retry_inv = check_rate_limit("invite_try_ip", ip, max_requests=12, window_seconds=1800)
+    if not ok_inv:
+        raise HTTPException(status_code=429, detail=f"邀请码尝试次数过多，请 {retry_inv} 秒后重试")
+    if not valid_codes or not any(hmac.compare_digest(code, v) for v in valid_codes):
+        db.add(
+            AuditLog(
+                org_id=None,
+                actor=f"ip:{ip}",
+                module="安全告警",
+                detail=f"{scope} 注册邀请码校验失败 (IP={ip})",
+                meta={"ip": ip, "scope": scope},
+                ok=False,
+            )
+        )
+        db.commit()
+        raise HTTPException(status_code=403, detail="邀请码无效或已过期，请联系平台顾问获取有效邀请码")
+    return policy, code
 
 
 class ChangePasswordRequest(BaseModel):
@@ -173,8 +232,10 @@ def can_access_org(
 
 def _user_dto(db: Session, user: User, role: Role | None) -> dict:
     org = db.get(Organization, user.org_id) if user.org_id else None
+    org_type = org.org_type if org else "personal"
     is_plat = is_platform_admin(user, role)
-    is_ent_admin = is_org_admin(user, role)
+    # Only enterprise-org admins get the enterprise portal; ToC personal spaces have no admin portal
+    is_ent_admin = (not is_plat) and org_type == "enterprise" and is_org_admin(user, role)
     org_quota = int(org.monthly_quota_credits or 0) if org else 0
     org_used = int(org.used_credits or 0) if org else 0
     return {
@@ -192,7 +253,7 @@ def _user_dto(db: Session, user: User, role: Role | None) -> dict:
         "status": user.status,
         "org_id": user.org_id or "",
         "org_name": org.name if org else "个人工作空间",
-        "org_type": org.org_type if org else "personal",
+        "org_type": org_type,
         "org_status": org.status if org else "active",
         "org_max_members": int(org.max_members or 1) if org else 1,
         "org_monthly_quota_credits": org_quota,
@@ -202,8 +263,8 @@ def _user_dto(db: Session, user: User, role: Role | None) -> dict:
         "is_org_admin": is_ent_admin,
         "can_access_admin": is_plat or is_ent_admin,
         "portal_url": "/admin" if is_plat else ("/enterprise" if is_ent_admin else None),
-        "portal_short_label": "平台后台" if is_plat else ("企业管理中心" if is_ent_admin else None),
-        "portal_full_label": "平台超级管理后台" if is_plat else ("进入企业管理中心" if is_ent_admin else None),
+        "portal_short_label": "平台管理后台" if is_plat else ("企业管理后台" if is_ent_admin else None),
+        "portal_full_label": "平台超级管理后台" if is_plat else ("进入企业管理后台" if is_ent_admin else None),
     }
 
 
@@ -259,7 +320,12 @@ def get_current_user(
     if u.org_id:
         org = db.get(Organization, u.org_id)
         if org and org.status != "active":
-            raise HTTPException(status_code=403, detail="所属企业/工作空间已暂停使用，请联系平台管理员")
+            msg = (
+                "企业入驻申请正在审核中，审核通过后即可登录使用，请联系平台顾问加速开通"
+                if org.status == "pending"
+                else "所属企业/工作空间已暂停使用，请联系平台管理员"
+            )
+            raise HTTPException(status_code=403, detail=msg)
     return u, db.get(Role, u.role_id)
 
 
@@ -301,7 +367,13 @@ def enforce_studio_access(
     cfg = db.get(PlatformConfig, "modules")
     modules = cfg.value if cfg and isinstance(cfg.value, list) else []
     mod_map = {m.get("id"): m.get("status") for m in modules if isinstance(m, dict)}
-    norm = "clone" if mode in {"clone", "sofa_replicate"} else ("avatar" if mode in {"anchor", "anchor_lean"} else mode)
+    norm = (
+        "clone" if mode in {"clone", "sofa_replicate"}
+        else ("replicate" if mode in {"replicate", "video_replicate"}
+        else ("drama" if mode in {"drama", "drama_commerce"}
+        else ("ugc" if mode in {"ugc", "ugc_seeding"}
+        else ("avatar" if mode in {"anchor", "anchor_lean"} else mode))))
+    )
     st = mod_map.get(norm, "live")
     perms = set(role.permissions or []) if role else set()
     is_admin_or_lead = bool(
@@ -322,10 +394,11 @@ def enforce_studio_access(
         )
 
     if int(batch_hooks or 1) > 1:
+        is_ugc_matrix = norm == "ugc" and int(batch_hooks or 1) <= 3
         batch_st = mod_map.get("batch", "live")
         if batch_st in {"coming", "hidden"} or (batch_st == "beta" and not is_admin_or_lead):
             raise HTTPException(status_code=403, detail="平台已关闭「批量裂变量产」功能")
-        if not is_super and "studio.batch" not in perms:
+        if not is_super and not is_ugc_matrix and "studio.batch" not in perms:
             raise HTTPException(status_code=403, detail="当前角色未开通「批量裂变量产」权限")
 
     if credits_needed > 0:
@@ -399,7 +472,12 @@ def login(body: LoginRequest, request: Request, response: Response, db: Session 
 
     org = db.get(Organization, user.org_id) if user.org_id else None
     if org and org.status != "active":
-        raise HTTPException(status_code=403, detail="所属企业/工作空间已暂停使用，请联系平台管理员")
+        msg = (
+            "企业入驻申请正在审核中，审核通过后即可登录使用，请联系平台顾问加速开通"
+            if org.status == "pending"
+            else "所属企业/工作空间已暂停使用，请联系平台管理员"
+        )
+        raise HTTPException(status_code=403, detail=msg)
 
     user.failed_login_attempts = 0
     user.locked_until = None
@@ -419,11 +497,13 @@ def register_personal(
     response: Response,
     db: Session = Depends(get_db),
 ):
-    """ToC 个人创作者自助注册：自动创建独立私有个人工作空间并登录。"""
+    """ToC 个人创作者受邀自助注册：校验邀请码后创建独立私有空间并授予体验算力。"""
     ip = _client_ip(request)
     ok_ip, retry_ip = check_rate_limit("reg_ip", ip, max_requests=8, window_seconds=3600)
     if not ok_ip:
         raise HTTPException(status_code=429, detail=f"注册过于频繁，请 {retry_ip} 秒后重试")
+
+    policy, used_code = _verify_invite_code(db, body.invite_code, ip, "ToC个人")
 
     email = body.email.strip().lower()
     if not validate_email(email):
@@ -439,6 +519,7 @@ def register_personal(
     if db.scalars(select(User).where(User.email == email)).first():
         raise HTTPException(status_code=409, detail="该邮箱已被注册，请直接登录或更换邮箱")
 
+    init_credits = int(policy["personal_initial_credits"])
     org_id = new_id("org")
     user_id = new_id("usr")
     org = Organization(
@@ -450,7 +531,7 @@ def register_personal(
         contact_name=name,
         contact_phone=phone,
         owner_user_id=user_id,
-        monthly_quota_credits=100,
+        monthly_quota_credits=init_credits,
         used_credits=0,
         max_members=1,
         status="active",
@@ -464,7 +545,7 @@ def register_personal(
         password_hash=hash_password(body.password),
         department="个人工作台",
         role_id="personal_creator",
-        monthly_quota_credits=100,
+        monthly_quota_credits=init_credits,
         used_credits=0,
         status="active",
         token_version=1,
@@ -478,8 +559,8 @@ def register_personal(
             org_id=org_id,
             actor=name,
             module="租户注册",
-            detail=f"ToC 个人用户自助注册：{name} ({email})",
-            meta={"ip": ip, "org_type": "personal"},
+            detail=f"ToC 个人受邀注册：{name} ({email}) · 初始配额 {init_credits} 点",
+            meta={"ip": ip, "org_type": "personal", "invite_code_tail": used_code[-4:] if used_code else ""},
             ok=True,
         )
     )
@@ -498,11 +579,13 @@ def register_enterprise(
     response: Response,
     db: Session = Depends(get_db),
 ):
-    """ToB 企业主体入驻注册：创建独立隔离企业租户，注册人成为企业管理员，可自由分配企业成员账号。"""
+    """ToB 企业主体受邀入驻：校验邀请码，默认进入待审核队列防白嫖，审核通过后启用企业空间。"""
     ip = _client_ip(request)
     ok_ip, retry_ip = check_rate_limit("reg_ip", ip, max_requests=8, window_seconds=3600)
     if not ok_ip:
         raise HTTPException(status_code=429, detail=f"注册过于频繁，请 {retry_ip} 秒后重试")
+
+    policy, used_code = _verify_invite_code(db, body.invite_code, ip, "ToB企业")
 
     email = body.email.strip().lower()
     if not validate_email(email):
@@ -522,6 +605,10 @@ def register_enterprise(
     if db.scalars(select(User).where(User.email == email)).first():
         raise HTTPException(status_code=409, detail="该邮箱已被注册，请直接登录或更换企业邮箱")
 
+    init_credits = int(policy["enterprise_initial_credits"])
+    need_approval = bool(policy["enterprise_require_approval"])
+    org_status = "pending" if need_approval else "active"
+
     org_id = new_id("org")
     user_id = new_id("usr")
     org = Organization(
@@ -533,10 +620,10 @@ def register_enterprise(
         contact_name=admin_name,
         contact_phone=phone,
         owner_user_id=user_id,
-        monthly_quota_credits=1000,
+        monthly_quota_credits=init_credits,
         used_credits=0,
         max_members=20,
-        status="active",
+        status=org_status,
     )
     user = User(
         id=user_id,
@@ -547,7 +634,7 @@ def register_enterprise(
         password_hash=hash_password(body.password),
         department="企业管理中心",
         role_id="org_admin",
-        monthly_quota_credits=1000,
+        monthly_quota_credits=init_credits,
         used_credits=0,
         status="active",
         token_version=1,
@@ -561,12 +648,24 @@ def register_enterprise(
             org_id=org_id,
             actor=admin_name,
             module="租户注册",
-            detail=f"ToB 企业入驻开通：{company_name}（管理员：{admin_name} / {email}）",
-            meta={"ip": ip, "org_type": "enterprise", "industry": industry},
+            detail=(
+                f"ToB 企业受邀提交入驻申请（待审核）：{company_name}（{admin_name} / {email}）"
+                if need_approval
+                else f"ToB 企业受邀入驻开通：{company_name}（{admin_name} / {email} · 试用 {init_credits} 点）"
+            ),
+            meta={"ip": ip, "org_type": "enterprise", "industry": industry, "pending": need_approval, "invite_code_tail": used_code[-4:] if used_code else ""},
             ok=True,
         )
     )
     db.commit()
+
+    if need_approval:
+        return {
+            "pending_approval": True,
+            "org_id": org_id,
+            "org_name": company_name,
+            "message": f"企业「{company_name}」入驻申请已提交！平台管理员审核通过后即可登录使用企业专属空间与配额。",
+        }
 
     role = db.get(Role, user.role_id)
     token = _issue_user_token(user)
